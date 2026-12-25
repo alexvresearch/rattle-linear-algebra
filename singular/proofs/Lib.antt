@@ -1,0 +1,860 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.matrices.specs as tables
+use Rattle.singular.crate.needs {𝓁} as goal
+use Rattle.singular.specs as specs
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
+from Rattle.matrices.specs.Cells use in-table
+from Rattle.matrices.types use Error, Matrix
+from Rattle.singular.types use Svd
+from Rattle.rotations.specs use cosine, largest, place, rows, tangent
+use Rattle.spectra.specs as spectra
+from Rattle.rotations.specs.Lines use
+    cond-no, cond-yes, grown, last-or, pushed-new, pushed-old, read, rows-agree, seen, Turned
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIeee.Arithmetic use add, div, mul, sqrt
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb-eq-true_iff, leb, ltb, ltb-eq-true_iff
+from native.List use length, length-append, length-set
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append, length-set)
+
+-- One more item of a list.
+listed : (see : Float → Float) (cell : ℕ → Float) (i i-new : ℕ) (list new : List Float) (value : Float)
+    → i-new ≡ i + 1 → new ≡ list ++ value ∷ [] → length list ≡ i → see value ≡ cell i
+    → ((k : ℕ) → k < i → see (tables.item list k) ≡ cell k)
+    → (length new ≡ i-new) × ((k : ℕ) → k < i-new → see (tables.item new k) ≡ cell k)
+listed see cell i i-new list new value next push long gives before =
+    let joined = length-append list (value ∷ []) in
+    ( ap length push ∙ joined ∙ omega only (long, next)
+    , λ k less. elim (last-or k i (omega only (less, next))) [
+        | inl under ↦ ap see (pushed-old list new value k push (omega only (under, long))) ∙ before k under
+        | inr same ↦ ap see (pushed-new list new value k push (omega only (same, long))) ∙ gives ∙ ap cell (sym same)
+        ] )
+
+paired-same : (a a' b b' : ℕ → Float) (count : ℕ) → ((k : ℕ) → k < count → a k ≡ a' k) → ((k : ℕ) → k < count → b k ≡ b' k)
+    → specs.paired a b count ≡ specs.paired a' b' count
+paired-same a a' b b' zero one two = refl
+paired-same a a' b b' (suc count) one two =
+    ap₂ (add binary64)
+      (paired-same a a' b b' count (λ k less. one k (omega only less)) (λ k less. two k (omega only less)))
+      (ap₂ (mul binary64) (one count (omega only)) (two count (omega only)))
+
+pub lifted-loop-k-preserved : goal.lifted-loop-k-preserved-goal
+lifted-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let inside = at_bound cells k known.element-cells.is in
+    let next = known.k.is in
+    let cell = read cells k known.element-cells.value tables.nought known.element-cells.is in
+    let more = listed (λ value. value) (λ k. tables.number (tables.item cells k)) k known.k.result known.loop-k.out known.borrow-push.new
+      known.float.result next known.push.ensures.value old.long (known.float.ensures.value ∙ ap tables.number (sym cell)) old.done in
+    record { inside = omega only (inside, next); long = more.0; done = more.1; }
+
+pub products-loop-k-preserved : goal.products-loop-k-preserved-goal
+products-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let work = known.args.work.now in
+    let first = known.args.first in
+    let second = known.args.second in
+    let test = known.loop-k-test.is in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let x-is = sym (read work (first + k) known.element-work.value tables.nought known.element-work.is) in
+    let y-is = sym (read work (second + k) known.element-work-2.value tables.nought known.element-work-2.is) in
+    let step : (a b : ℕ → Float) → specs.paired a b (suc k) ≡ specs.paired a b known.k.result = λ a b. ap (specs.paired a b) (sym next) in
+    let one : ℕ → Float = λ k. tables.item work (first + k) in
+    let two : ℕ → Float = λ k. tables.item work (second + k) in
+    record {
+      inside = omega only (test, next);
+      one = known.one.is ∙ ap₂ (add binary64) old.one (ap₂ (mul binary64) x-is x-is) ∙ step one one;
+      two = known.two.is ∙ ap₂ (add binary64) old.two (ap₂ (mul binary64) y-is y-is) ∙ step two two;
+      both = known.both.is ∙ ap₂ (add binary64) old.both (ap₂ (mul binary64) x-is y-is) ∙ step one two;
+    }
+
+-- The three products of lines `p` and `q`, whether they count as at right
+-- angles, and the lines turned.
+abbrev Sums : Type 0
+Sums = Float × Float × Float
+
+abbrev triple : Float → Float → Float → Sums
+triple x y z = (x, y, z)
+
+abbrev sums : (width p q : ℕ) → specs.Pair → Sums
+sums width p q pair =
+    (specs.paired (pair.0 p) (pair.0 p) width, specs.paired (pair.0 q) (pair.0 q) width, specs.paired (pair.0 p) (pair.0 q) width)
+
+abbrev fits : (small : Float) → Sums → Bool
+fits small it = specs.right small it.0 it.1 it.2
+
+abbrev next : (width p q : ℕ) → specs.Pair → specs.Pair
+next width p q pair = specs.swung p q (tangent (sums width p q pair).0 (sums width p q pair).1 (sums width p q pair).2) pair
+
+-- The products as the code finds them are those of the grid.
+abbrev found : (width up down : ℕ) → List Float → Sums
+found width up down work =
+    ( specs.paired (λ k. tables.item work (up + k)) (λ k. tables.item work (up + k)) width
+    , specs.paired (λ k. tables.item work (down + k)) (λ k. tables.item work (down + k)) width
+    , specs.paired (λ k. tables.item work (up + k)) (λ k. tables.item work (down + k)) width )
+
+summed : (size width p q up down : ℕ) (pair : specs.Pair) (work : List Float) → up ≡ p * width → down ≡ q * width → p < size → q < size
+    → tables.Agrees size width pair.0 work → found width up down work ≡ sums width p q pair
+summed size width p q up down pair work up-is down-is p-in q-in agree =
+    let grid = pair.0 in
+    let one : (k : ℕ) → k < width → tables.item work (up + k) ≡ grid p k =
+      λ k less. ap (λ it. tables.item work (it + k)) up-is ∙ agree p k p-in less in
+    let two : (k : ℕ) → k < width → tables.item work (down + k) ≡ grid q k =
+      λ k less. ap (λ it. tables.item work (it + k)) down-is ∙ agree q k q-in less in
+    let a : ℕ → Float = λ k. tables.item work (up + k) in
+    let b : ℕ → Float = λ k. tables.item work (down + k) in
+    let first = paired-same a (grid p) a (grid p) width one one in
+    let second = paired-same b (grid q) b (grid q) width two two in
+    let third = paired-same a (grid p) b (grid q) width one two in
+    ap (λ (x : Float). triple x (specs.paired b b width) (specs.paired a b width)) first
+      ∙ ap (λ (x : Float). triple (specs.paired (grid p) (grid p) width) x (specs.paired a b width)) second
+      ∙ ap (triple (specs.paired (grid p) (grid p) width) (specs.paired (grid q) (grid q) width)) third
+
+pub level-returns-then-abs-small-clause-levelled : goal.level-returns-then-abs-small-clause-levelled-goal
+level-returns-then-abs-small-clause-levelled known pair agree =
+    let args = known.args in
+    let sides = known.requires.inside in
+    let small = args.small in
+    let found = known.products-sums.ensures.value
+      ∙ summed args.size args.width args.p args.q known.up.result known.down.result pair args.work.old known.up.is known.down.is
+          (omega only sides) sides.1 agree.0 in
+    let test-is : fits small known.products-sums.result ≡ true =
+      sym (ap₂ le known.abs.ensures.value
+        (ap₂ (add binary64) (ap (mul binary64 small) (ap₂ (mul binary64) known.sqrt.ensures.value known.sqrt-2.ensures.value)) known.float.ensures.value))
+      ∙ known.if-abs-small.is in
+    let test = sym (ap (fits small) found) ∙ test-is in
+    let same : (pair, false) ≡ specs.levelled small args.width args.p args.q (pair, false) =
+      sym (ap (λ it. cond it (pair, false) (next args.width args.p args.q pair, true)) test) in
+    subst (λ it. specs.Agree args.size args.width it.0 args.work.new args.turns.new × (false ≡ it.1)) same
+      ( ( subst (tables.Agrees args.size args.width pair.0) (sym known.end-work) agree.0
+        , subst (tables.Agrees args.size args.size pair.1) (sym known.end-turns) agree.1 )
+      , refl )
+
+pub level-returns-clause-levelled : goal.level-returns-clause-levelled-goal
+level-returns-clause-levelled known pair agree =
+    let args = known.args in
+    let size = args.size in
+    let width = args.width in
+    let p = args.p in
+    let q = args.q in
+    let sides = known.requires.inside in
+    let small = args.small in
+    let p-in : p < size = omega only sides in
+    let q-in : q < size = sides.1 in
+    let found = known.products-sums.ensures.value
+      ∙ summed size width p q known.up.result known.down.result pair args.work.old known.up.is known.down.is p-in q-in agree.0 in
+    let test-is : fits small known.products-sums.result ≡ false =
+      sym (ap₂ le known.abs.ensures.value
+        (ap₂ (add binary64) (ap (mul binary64 small) (ap₂ (mul binary64) known.sqrt.ensures.value known.sqrt-2.ensures.value)) known.float.ensures.value))
+      ∙ known.if-abs-small.is in
+    let test = sym (ap (fits small) found) ∙ test-is in
+    let same : (next width p q pair, true) ≡ specs.levelled small width p q (pair, false) =
+      sym (ap (λ it. cond it (pair, false) (next width p q pair, true)) test) in
+    let t-is : known.tangent-t.result ≡ tangent (sums width p q pair).0 (sums width p q pair).1 (sums width p q pair).2 =
+      known.tangent-t.ensures.value ∙ ap (λ it. tangent it.0 it.1 it.2) found in
+    let c = known.cosine-c.result in
+    let s = known.s.result in
+    let c-is = known.cosine-c.ensures.value ∙ ap cosine t-is in
+    let s-is = known.s.is ∙ ap₂ (mul binary64) t-is c-is in
+    let one = known.turn.ensures in
+    let two = known.turn-2.ensures in
+    let moved = subst (λ a. Turned a (q * width) 1 width c s args.work.old known.borrow-turn.new) known.up.is
+      (subst (λ b. Turned known.up.result b 1 width c s args.work.old known.borrow-turn.new) known.down.is (one.firsts, one.seconds, one.rest)) in
+    let first = rows-agree size width p q c s pair.0 args.work.old known.borrow-turn.new p-in q-in agree.0 moved in
+    let second = rows-agree size size p q c s pair.1 args.turns.old known.borrow-turn-2.new p-in q-in agree.1 (two.firsts, two.seconds, two.rest) in
+    let grid-is : (rows p q c s pair.0, rows p q c s pair.1) ≡ next width p q pair =
+      ap₂ (λ c s. (rows p q c s pair.0, rows p q c s pair.1)) c-is s-is in
+    subst (λ it. specs.Agree size width it.0 args.work.new args.turns.new × (true ≡ it.1)) (ap (λ it. (it, true)) grid-is ∙ same)
+      ( ( subst (tables.Agrees size width (rows p q c s pair.0)) (sym known.end-work) first
+        , subst (tables.Agrees size size (rows p q c s pair.1)) (sym known.end-turns) second )
+      , refl )
+
+-- Whether an earlier pair was turned does not change the lines.
+abbrev chosen : (test moved : Bool) (a b : specs.Pair) → specs.State
+chosen test moved a b = cond test (a, moved) (b, true)
+
+either-lines : (test moved : Bool) (a b : specs.Pair) → (chosen test false a b).0 ≡ (chosen test moved a b).0
+either-lines true moved a b = refl
+either-lines false moved a b = refl
+
+either-moved : (test result moved new : Bool) (a b : specs.Pair) → result ≡ (chosen test false a b).1
+    → ((result ≡ true) × (new ≡ true)) ⊎ ((result ≡ false) × (new ≡ moved)) → new ≡ (chosen test moved a b).1
+either-moved true result moved new a b is (inl it) = absurd (grind only (is, it.0))
+either-moved true result moved new a b is (inr it) = it.1
+either-moved false result moved new a b is (inl it) = it.1
+either-moved false result moved new a b is (inr it) = absurd (grind only (is, it.0))
+
+pub sweep-loop-q-preserved : goal.sweep-loop-q-preserved-goal
+sweep-loop-q-preserved known =
+    let old = known.loop-q.invariant in
+    let args = known.args in
+    let small = args.small in
+    let width = args.width in
+    let size = args.size in
+    let p = known.loop-p.p in
+    let q = known.loop-q.q in
+    let after = old.after in
+    let next-is : known.q-2.result ≡ suc q = omega only known.q-2.is in
+    let test = known.loop-q-test.is in
+    let long = known.level.ensures.long in
+    let count : known.q-2.result - suc p ≡ suc (q - suc p) = omega only (next-is, after) in
+    let spot : p + 1 + (q - suc p) ≡ q = omega only after in
+    record {
+      after = omega only (after, next-is);
+      inside = omega only (test, next-is);
+      work = long.0;
+      turns = long.1;
+      done = λ pair agree.
+        let start = specs.swept small width size p pair in
+        let so-far = specs.across small width p (q - suc p) start in
+        let before = old.done pair agree in
+        let here = known.level.ensures.levelled so-far.0 before.0 in
+        let right = fits small (sums width p q so-far.0) in
+        let turned = next width p q so-far.0 in
+        let same : specs.levelled small width p q so-far ≡ specs.across small width p (known.q-2.result - suc p) start =
+          sym (ap (λ it. specs.across small width p it start) count ∙ ap (λ it. specs.levelled small width p it so-far) spot) in
+        let moved = either-moved right known.level.result so-far.1 known.if-level.moved so-far.0 turned here.1
+          (elim known.if-level.branch [
+            | inl way ↦ inl (way.if-level.is, way.moved-is)
+            | inr way ↦ inr (way.if-level.is, way.moved-is ∙ before.1)
+            ]) in
+        subst (λ it. specs.Agree size width it.0 known.borrow-level-2.new known.borrow-level.new × (known.if-level.moved ≡ it.1)) same
+          ( subst (λ it. specs.Agree size width it known.borrow-level-2.new known.borrow-level.new)
+              (either-lines right so-far.1 so-far.0 turned) here.0
+          , moved );
+    }
+
+pub lengths-loop-k-preserved : goal.lengths-loop-k-preserved-goal
+lengths-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let j = known.loop-j.j in
+    let work = known.args.work.now in
+    let width = known.args.width in
+    let test = known.loop-k-test.is in
+    let next-is : known.k.result ≡ suc k = omega only known.k.is in
+    let x-is = sym (read work (j * width + k) known.element-work.value tables.nought known.element-work.is) in
+    let line = tables.cells width work j in
+    record {
+      inside = omega only (test, next-is);
+      done = known.sum.is ∙ ap₂ (add binary64) old.done (ap₂ (mul binary64) x-is x-is) ∙ ap (specs.paired line line) (sym next-is);
+    }
+
+pub lengths-loop-j-preserved : goal.lengths-loop-j-preserved-goal
+lengths-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let inner = known.loop-k.invariant in
+    let j = known.loop-j.j in
+    let work = known.args.work.now in
+    let width = known.args.width in
+    let test = known.loop-j-test.is in
+    let over = known.loop-k-test.is in
+    let inside = inner.inside in
+    let all : known.loop-k.k ≡ width = omega only (over, inside) in
+    let next = known.j.is in
+    let line = tables.cells width work j in
+    let gives = known.plain.ensures.value ∙ known.sqrt.ensures.value ∙ ap (sqrt binary64) (inner.done ∙ ap (specs.paired line line) all) in
+    let more = listed tables.number (λ j. specs.long (tables.cells width work j) width) j known.j.result known.loop-j.out known.borrow-push.new
+      known.plain.result next known.push.ensures.value old.long gives old.done in
+    record { inside = omega only (test, next); long = more.0; done = more.1; }
+
+pub all_finite-returns-then-not-is_finite-clause-no : goal.all_finite-returns-then-not-is_finite-clause-no-goal
+all_finite-returns-then-not-is_finite-clause-no known _ =
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let cell = read cells k known.element-cells.value tables.nought known.element-cells.is in
+    (k, at_bound cells k known.element-cells.is, ap is_finite cell ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is)
+
+pub all_finite-loop-k-preserved : goal.all_finite-loop-k-preserved-goal
+all_finite-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let inside = at_bound cells k known.element-cells.is in
+    let cell = read cells k known.element-cells.value tables.nought known.element-cells.is in
+    record {
+      inside = omega only (inside, next);
+      done = λ l less. elim (last-or l k (omega only (less, next))) [
+        | inl under ↦ old.done l under
+        | inr same ↦
+            ap (λ it. is_finite (tables.item cells it)) same ∙ ap is_finite cell ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+        ];
+    }
+
+pub stretched-loop-k-preserved : goal.stretched-loop-k-preserved-goal
+stretched-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let by = known.args.by in
+    let inside = at_bound cells k known.element-cells.is in
+    let next = known.k.is in
+    let cell = read cells k known.element-cells.value tables.nought known.element-cells.is in
+    let gives = known.plain.ensures.value
+      ∙ ap₂ (mul binary64) (known.float.ensures.value ∙ ap tables.number (sym cell)) known.float-2.ensures.value in
+    let more = listed tables.number (λ k. tables.times (tables.item cells k) by) k known.k.result known.loop-k.out known.borrow-push.new
+      known.plain.result next known.push.ensures.value old.long gives old.done in
+    record { inside = omega only (inside, next); long = more.0; done = more.1; }
+
+pub ranked-in_bounds-cells : goal.ranked-in_bounds-cells-goal
+ranked-in_bounds-cells known =
+    let order = known.args.order.now in
+    let cells = known.args.cells.now in
+    let test = known.loop-j-test.is in
+    let long = known.len-2.ensures.value in
+    let at : specs.back order (length cells) known.loop-j.j ≡ known.element-order.value =
+      ap (λ n. place order (n - 1 - known.loop-j.j)) (sym known.len-3.ensures.value)
+        ∙ read order (known.len-3.result - 1 - known.loop-j.j) known.element-order.value 0 known.element-order.is in
+    subst (λ it. it < length cells) at (known.requires.inside (length cells - 1 - known.loop-j.j) (omega only (test, long)))
+
+pub ranked-loop-j-preserved : goal.ranked-loop-j-preserved-goal
+ranked-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let order = known.args.order.now in
+    let cells = known.args.cells.now in
+    let j = known.loop-j.j in
+    let test = known.loop-j-test.is in
+    let long = known.len-2.ensures.value in
+    let next = known.j.is in
+    let at : specs.back order (length cells) j ≡ known.element-order.value =
+      ap (λ n. place order (n - 1 - j)) (sym known.len-3.ensures.value)
+        ∙ read order (known.len-3.result - 1 - j) known.element-order.value 0 known.element-order.is in
+    let gives = sym (ap (tables.item cells) at ∙ read cells known.element-order.value known.element-cells.value tables.nought known.element-cells.is) in
+    let more = listed (λ value. value) (λ j. tables.item cells (specs.back order (length cells) j)) j known.j.result known.loop-j.out known.borrow-push.new
+      known.element-cells.value next known.push.ensures.value old.long gives old.done in
+    record { inside = omega only (test, long, next); long = more.0; done = more.1; }
+
+pub columns-in_bounds-lines : goal.columns-in_bounds-lines-goal
+columns-in_bounds-lines known =
+    let args = known.args in
+    let order = args.order.now in
+    let test = known.loop-j-test.is in
+    let at = read order (args.size - 1 - known.loop-j.j) known.element-order.value 0 known.element-order.is in
+    let from-in : known.element-order.value < args.size =
+      subst (λ it. it < args.size) at (known.requires.inside (args.size - 1 - known.loop-j.j) (omega only test)) in
+    let spot = in-table args.width args.size known.element-order.value known.loop-i.i from-in known.loop-i-test.is in
+    let long = known.requires.long.0 in
+    omega only (spot, long)
+
+pub columns-overflow_add-from : goal.columns-overflow_add-from-goal
+columns-overflow_add-from known =
+    let args = known.args in
+    let order = args.order.now in
+    let test = known.loop-j-test.is in
+    let at = read order (args.size - 1 - known.loop-j.j) known.element-order.value 0 known.element-order.is in
+    let from-in : known.element-order.value < args.size =
+      subst (λ it. it < args.size) at (known.requires.inside (args.size - 1 - known.loop-j.j) (omega only test)) in
+    let spot = in-table args.width args.size known.element-order.value known.loop-i.i from-in known.loop-i-test.is in
+    let long = known.requires.long.0 in
+    let len-is = known.len.ensures.value in
+    let range = known.len.range in
+    omega only (spot, long, len-is, range)
+
+pub columns-overflow_mul-from : goal.columns-overflow_mul-from-goal
+columns-overflow_mul-from known =
+    let args = known.args in
+    let order = args.order.now in
+    let test = known.loop-j-test.is in
+    let at = read order (args.size - 1 - known.loop-j.j) known.element-order.value 0 known.element-order.is in
+    let from-in : known.element-order.value < args.size =
+      subst (λ it. it < args.size) at (known.requires.inside (args.size - 1 - known.loop-j.j) (omega only test)) in
+    let spot = in-table args.width args.size known.element-order.value known.loop-i.i from-in known.loop-i-test.is in
+    let long = known.requires.long.0 in
+    let len-is = known.len.ensures.value in
+    let range = known.len.range in
+    omega only (spot, long, len-is, range)
+
+pub columns-loop-j-preserved : goal.columns-loop-j-preserved-goal
+columns-loop-j-preserved known =
+    let args = known.args in
+    let old = known.loop-j.invariant in
+    let order = args.order.now in
+    let lines = args.lines.now in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    let from = known.element-order.value in
+    let part = known.float-part.result in
+    let cell = known.element-lines.value in
+    let at : specs.back order args.size j ≡ from = read order (args.size - 1 - j) from 0 known.element-order.is in
+    let cell-is : cell ≡ tables.cells args.width lines (specs.back order args.size j) i =
+      sym (ap (λ it. tables.cells args.width lines it i) at ∙ read lines (from * args.width + i) cell tables.nought known.element-lines.is) in
+    let part-is : part ≡ tables.number (tables.item args.by.now j) =
+      known.float-part.ensures.value ∙ ap tables.number (sym (read args.by.now j known.element-by.value tables.nought known.element-by.is)) in
+    let test-is : le (abs part) tables.nought ≡ le known.abs.result known.float.result =
+      sym (ap₂ le known.abs.ensures.value known.float.ensures.value) in
+    let value : known.if-abs-float.value ≡ specs.shared cell part = elim known.if-abs-float.branch [
+      | inl way ↦ way.value-is ∙ way.float-then-abs-float.ensures.value
+          ∙ sym (cond-yes (le (abs part) tables.nought) tables.nought (div binary64 cell part) (test-is ∙ way.if-abs-float.is))
+      | inr way ↦ way.value-is ∙ sym (cond-no (le (abs part) tables.nought) tables.nought (div binary64 cell part) (test-is ∙ way.if-abs-float.is))
+      ] in
+    let grid : tables.Grid = λ i j. specs.shared (tables.cells args.width lines (specs.back order args.size j) i) (tables.number (tables.item args.by.now j)) in
+    record {
+      inside = omega only (test, next);
+      done = grown args.size tables.number grid i j known.j.result known.loop-j.out known.borrow-push.new known.plain.result
+        test next known.push.ensures.value (known.plain.ensures.value ∙ value ∙ ap₂ specs.shared cell-is part-is) old.done;
+    }
+
+pub ones-loop-k-preserved : goal.ones-loop-k-preserved-goal
+ones-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let test = known.loop-k-test.is in
+    let next = known.k.is in
+    let more = listed tables.number (λ _. tables.one) known.loop-k.k known.k.result known.loop-k.out known.borrow-push.new
+      tables.one next known.push.ensures.value old.long refl old.done in
+    record { inside = omega only (test, next); long = more.0; done = more.1; }
+
+-- The first rotations are square and as many as the lines, so they fit.
+fits-together : (left right : Matrix) → left.width ≡ right.height → left.height * right.width < 2 ^ 64 → tables.product_fault left right ≡ None
+fits-together left right wide room =
+    ap (λ it. tables.needs (it && ltb (left.height * right.width) (2 ^ 64))) ((eqb-eq-true_iff left.width right.height).1 wide)
+      ∙ ap tables.needs ((ltb-eq-true_iff (left.height * right.width) (2 ^ 64)).1 room)
+
+abbrev Held : Matrix → Matrix → Result Matrix Error → Type 0
+Held left right result = elim result [ Err error ↦ tables.product_fault left right ≡ Some error | Ok _ ↦ tables.product_fault left right ≡ None ]
+
+pub begin-returns-in_err-work-clause-told : goal.begin-returns-in_err-work-clause-told-goal
+begin-returns-in_err-work-clause-told known =
+    let flat = known.args.flat.now in
+    let gram = known.in_ok-gram.field-0 in
+    let eigen = known.in_ok-found.field-0 in
+    let turns = known.transpose-turns.result in
+    let vectors = known.vectors.result.now in
+    let gram-is = known.multiply-gram.ensures.cells gram known.in_ok-gram.is in
+    let order = (known.new-found.ensures.found eigen known.in_ok-found.is).5 in
+    let flipped = known.transpose-turns.ensures.value in
+    let same = known.vectors.ensures.value in
+    let high : turns.height ≡ flat.height = flipped.0 ∙ ap (λ (it : Matrix). it.width) same ∙ order.4 ∙ gram-is.0 in
+    let wide : turns.width ≡ flat.height = flipped.1 ∙ ap (λ (it : Matrix). it.height) same ∙ order.3 ∙ gram-is.0 in
+    let none = fits-together turns flat wide (subst (λ it. it * flat.width < 2 ^ 64) (sym high) known.requires.room) in
+    let some = subst (Held turns flat) known.in_err-work.is known.multiply-work.ensures.told in
+    absurd (grind only (none, some))
+
+peak-is : (list : List Float) (cell : ℕ → Float) (count : ℕ) → ((k : ℕ) → k < count → tables.item list k ≡ cell k)
+    → largest list count ≡ specs.peak cell count
+peak-is list cell zero same = refl
+peak-is list cell (suc count) same =
+    ap₂ greatest (peak-is list cell count (λ k less. same k (omega only less))) (ap abs (same count (omega only)))
+
+abbrev Largest : List Float → Option Float → Type 0
+Largest work result = elim result [
+  | None ↦ (k : ℕ) × (k < length work) × (is_finite (tables.item work k) ≡ false)
+  | Some it ↦ (it ≡ largest work (length work)) × ((k : ℕ) → k < length work → is_finite (tables.item work k) ≡ true)
+  ]
+
+-- What `lifted` gives.
+abbrev Lifted : (cells out : List Float) → Type 0
+Lifted cells out = (length out ≡ length cells) × ((k : ℕ) → k < length cells → tables.item out k ≡ tables.number (tables.item cells k))
+
+top-is : (matrix : Matrix) (cells now : List Float) (found : Option Float) (top : Float) → Lifted matrix.values cells → now ≡ cells
+    → found ≡ Some top → Largest now found → top ≡ specs.top matrix
+top-is matrix cells now found top held same is told =
+    let first = (subst (Largest cells) is (subst (λ it. Largest it found) same told)).0 in
+    first ∙ ap (largest cells) held.0 ∙ peak-is cells (λ k. tables.number (tables.item matrix.values k)) (length matrix.values) held.1
+
+-- The matrix after scaling, whichever way it lies.
+shrunk-tall : (matrix across flat : Matrix) (by top : Float) → specs.tall matrix ≡ true → tables.number by ≡ specs.shrink top
+    → top ≡ specs.top matrix → specs.Flipped matrix across
+    → tables.Holds across.height across.width tables.number (λ i j. tables.times (tables.cell across i j) by) flat → specs.Shrunk matrix flat
+shrunk-tall matrix across flat by top tall by-is top-same flipped held =
+    subst (λ it. cond it
+        (tables.Holds matrix.width matrix.height tables.number (λ i j. mul binary64 (tables.number (tables.cell matrix j i)) (specs.shrink (specs.top matrix))) flat)
+        (tables.Holds matrix.height matrix.width tables.number (λ i j. mul binary64 (tables.number (tables.cell matrix i j)) (specs.shrink (specs.top matrix))) flat))
+      (sym tall)
+      ( held.0 ∙ flipped.0, held.1 ∙ flipped.1
+      , λ i j i-in j-in.
+          held.2 i j (subst (λ it. i < it) (sym flipped.0) i-in) (subst (λ it. j < it) (sym flipped.1) j-in)
+            ∙ ap₂ (mul binary64) (ap tables.number (flipped.2 i j i-in j-in)) (by-is ∙ ap specs.shrink top-same) )
+
+shrunk-wide : (matrix flat : Matrix) (by top : Float) → specs.tall matrix ≡ false → tables.number by ≡ specs.shrink top
+    → top ≡ specs.top matrix
+    → tables.Holds matrix.height matrix.width tables.number (λ i j. tables.times (tables.cell matrix i j) by) flat → specs.Shrunk matrix flat
+shrunk-wide matrix flat by top tall by-is top-same held =
+    subst (λ it. cond it
+        (tables.Holds matrix.width matrix.height tables.number (λ i j. mul binary64 (tables.number (tables.cell matrix j i)) (specs.shrink (specs.top matrix))) flat)
+        (tables.Holds matrix.height matrix.width tables.number (λ i j. mul binary64 (tables.number (tables.cell matrix i j)) (specs.shrink (specs.top matrix))) flat))
+      (sym tall)
+      ( held.0, held.1
+      , λ i j i-in j-in.
+          held.2 i j i-in j-in ∙ ap (mul binary64 (tables.number (tables.cell matrix i j))) (by-is ∙ ap specs.shrink top-same) )
+
+lifted-agree : (matrix : Matrix) (out : List Float) (height width : ℕ) → matrix.height ≡ height → matrix.width ≡ width
+    → length matrix.values ≡ matrix.height * matrix.width → Lifted matrix.values out
+    → tables.Agrees height width (λ i j. tables.number (tables.cell matrix i j)) out
+lifted-agree matrix out height width high wide shape held i j i-in j-in =
+    let inside = in-table matrix.width matrix.height i j (subst (λ it. i < it) (sym high) i-in) (subst (λ it. j < it) (sym wide) j-in) in
+    ap (λ it. tables.item out (i * it + j)) (sym wide) ∙ held.1 (i * matrix.width + j) (subst (λ it. i * matrix.width + j < it) (sym shape) inside)
+
+abbrev Rounded : (small : Float) (width size : ℕ) (pair : specs.Pair) (work turns : List Float) (done : Bool) → Type 0
+Rounded small width size pair work turns done =
+    (count : ℕ) × specs.Agree size width (specs.rounds small width size count pair).0 work turns
+      × specs.Busy small width size count pair × specs.Ended (specs.rounds small width size count pair).1 count done
+
+-- What the rounds leave, said with the matrices.
+settled : (flat work turns : Matrix) (width size : ℕ) (small : Float) (work-old turns-old work-new turns-new : List Float) (done : Bool)
+    → width ≡ flat.width → size ≡ flat.height → small ≡ specs.tolerance width
+    → specs.Agree flat.height flat.width (specs.start work turns) work-old turns-old
+    → ((pair : specs.Pair) → specs.Agree size width pair work-old turns-old
+        → (count : ℕ) × specs.Agree size width (specs.rounds small width size count pair).0 work-new turns-new
+          × specs.Busy small width size count pair × specs.Ended (specs.rounds small width size count pair).1 count done)
+    → (count : ℕ) × specs.Agree flat.height flat.width (specs.after flat work turns count).0 work-new turns-new
+        × specs.Busy (specs.tolerance flat.width) flat.width flat.height count (specs.start work turns)
+        × specs.Ended (specs.after flat work turns count).1 count done
+settled flat work turns width size small work-old turns-old work-new turns-new done wide high small-is agree all =
+    subst (λ s. Rounded s flat.width flat.height (specs.start work turns) work-new turns-new done) small-same
+      (subst (λ h. (pair : specs.Pair) → specs.Agree h flat.width pair work-old turns-old → Rounded small flat.width h pair work-new turns-new done) high
+        (subst (λ w. (pair : specs.Pair) → specs.Agree size w pair work-old turns-old → Rounded small w size pair work-new turns-new done) wide all) (specs.start work turns) agree)
+  where
+    small-same : small ≡ specs.tolerance flat.width
+    small-same = small-is ∙ ap specs.tolerance wide
+
+long-same : (a b : ℕ → Float) (width : ℕ) → ((k : ℕ) → k < width → a k ≡ b k) → specs.long a width ≡ specs.long b width
+long-same a b width same = ap (sqrt binary64) (paired-same a b a b width same same)
+
+-- The same parts for tables that agree.
+finished-moved : (width size : ℕ) (by : Float) (tall : Bool) (work turns : List Float) (pair : specs.Pair) (values : List Float) (left right : Matrix)
+    → specs.Agree size width pair work turns
+    → specs.Finished width size by tall (tables.cells width work, tables.cells size turns) values left right
+    → specs.Finished width size by tall pair values left right
+finished-moved width size by tall work turns pair values left right agree it =
+    let order = it.0 in
+    let arranged = it.1 in
+    let inside : (j : ℕ) → j < size → specs.back order size j < size = λ j less. arranged.1 (size - 1 - j) (omega only less) in
+    let line : (j : ℕ) → j < size → specs.long (tables.cells width work j) width ≡ specs.long (pair.0 j) width =
+      λ j less. long-same (tables.cells width work j) (pair.0 j) width (λ k k-in. agree.0 j k less k-in) in
+    let key : (j : ℕ) → j < size → specs.scaled width by (tables.cells width work) j ≡ specs.scaled width by pair.0 j =
+      λ j less. ap (λ it. mul binary64 it by) (line j less) in
+    let one = it.4 in
+    let two = it.5 in
+    ( order
+    , ( arranged.0, arranged.1, arranged.2
+      , λ j k before less.
+          sym (ap₂ lt (key (place order k) (arranged.1 k less)) (key (place order j) (arranged.1 j (omega only (before, less)))))
+            ∙ arranged.3 j k before less )
+    , it.2
+    , λ j less. it.3 j less ∙ key (specs.back order size j) (inside j less)
+    , ( one.0, one.1
+      , λ i j i-in j-in. one.2 i j i-in j-in
+          ∙ ap₂ specs.shared (agree.0 (specs.back order size j) i (inside j j-in) i-in) (line (specs.back order size j) (inside j j-in)) )
+    , ( two.0, two.1
+      , λ i j i-in j-in. two.2 i j i-in j-in
+          ∙ ap (λ it. specs.shared it tables.one) (agree.1 (specs.back order size j) i (inside j j-in) i-in) ) )
+
+broken-moved : (width size : ℕ) (by : Float) (work turns : List Float) (pair : specs.Pair) (error : Error)
+    → specs.Agree size width pair work turns → specs.Overflowed width size by (tables.cells width work) error
+    → specs.Overflowed width size by pair.0 error
+broken-moved width size by work turns pair error agree it =
+    let k = it.1.0 in
+    let line = long-same (tables.cells width work k) (pair.0 k) width (λ i i-in. agree.0 k i it.1.1 i-in) in
+    (it.0, (k, it.1.1, sym (ap (λ it. is_finite (mul binary64 it by)) line) ∙ it.1.2))
+begun-size : (flat work turns : Matrix) → specs.Begun flat work turns
+    → (work.height ≡ flat.height) × (work.width ≡ flat.width) × (turns.height ≡ flat.height) × (turns.width ≡ flat.height)
+begun-size flat work turns it =
+    let gram-high = it.1.2.0 in
+    let side = it.2 in
+    let order = side.2.5 in
+    let flipped = side.3 in
+    let high : turns.height ≡ flat.height = flipped.0 ∙ order.4 ∙ gram-high in
+    (it.3.0 ∙ high, it.3.1, high, flipped.1 ∙ order.3 ∙ gram-high)
+
+abbrev Began : Matrix → Result (Matrix × Matrix) Error → Type 0
+Began flat result = elim result [ Err error ↦ specs.Unbegun flat error | Ok _ ↦ flat.height ≡ flat.height ]
+
+abbrev Told : Matrix → Result Svd Error → Type 0
+Told matrix result = elim result [ Err error ↦ specs.Refused matrix error | Ok _ ↦ matrix.height ≡ matrix.height ]
+
+abbrev Closed : (width size : ℕ) (by : Float) → List Float → Result Svd Error → Type 0
+Closed width size by work result = elim result [
+  | Err error ↦ specs.Overflowed width size by (tables.cells width work) error
+  | Ok _ ↦ size ≡ size
+  ]
+
+told : (matrix : Matrix) (width size : ℕ) (by : Float) (work : List Float) (result : Result Svd Error)
+    → ((error : Error) → specs.Overflowed width size by (tables.cells width work) error → specs.Refused matrix error)
+    → Closed width size by work result → Told matrix result
+told matrix width size by work (Err error) refuse it = refuse error it
+told matrix width size by work (Ok _) refuse it = refl
+
+pub impl-Svd-new-returns-in_err-start-clause-told : goal.impl-Svd-new-returns-in_err-start-clause-told-goal
+impl-Svd-new-returns-in_err-start-clause-told known =
+    let matrix = known.args.matrix.now in
+    let flat = known.if-tall.flat in
+    let top-same = top-is matrix known.lifted-cells.result known.deref.result.now known.largest-top.result known.in-Some.field-0
+      (subst (λ it. Lifted it known.lifted-cells.result) known.data.ensures.value (known.lifted-cells.ensures.long, known.lifted-cells.ensures.same))
+      known.deref.ensures.value known.in-Some.is known.largest-top.ensures.value in
+    let tall-is : known.tall.result ≡ specs.tall matrix = known.tall.is ∙ ap₂ leb known.cols.ensures.value known.rows.ensures.value in
+    let by = known.shrinking-by.ensures.value in
+    let shrunk : specs.Shrunk matrix flat = elim known.if-tall.branch [
+      | inl way ↦ subst (specs.Shrunk matrix) (sym way.flat-is)
+          (shrunk-tall matrix way.transpose.result way.scale-flat.result known.shrinking-by.result.0 known.in-Some.field-0
+            (sym tall-is ∙ way.if-tall.is) by.0 top-same way.transpose.ensures.value way.scale-flat.ensures.value)
+      | inr way ↦ subst (specs.Shrunk matrix) (sym way.flat-is)
+          (shrunk-wide matrix way.scale-flat-else-tall.result known.shrinking-by.result.0 known.in-Some.field-0
+            (sym tall-is ∙ way.if-tall.is) by.0 top-same way.scale-flat-else-tall.ensures.value)
+      ] in
+    inr (inl (flat, shrunk, subst (Began flat) known.in_err-start.is known.begin-start.ensures.told))
+
+pub impl-Svd-new-returns-then-not-settle-clause-told : goal.impl-Svd-new-returns-then-not-settle-clause-told-goal
+impl-Svd-new-returns-then-not-settle-clause-told known =
+    let matrix = known.args.matrix.now in
+    let flat = known.if-tall.flat in
+    let top-same = top-is matrix known.lifted-cells.result known.deref.result.now known.largest-top.result known.in-Some.field-0
+      (subst (λ it. Lifted it known.lifted-cells.result) known.data.ensures.value (known.lifted-cells.ensures.long, known.lifted-cells.ensures.same))
+      known.deref.ensures.value known.in-Some.is known.largest-top.ensures.value in
+    let tall-is : known.tall.result ≡ specs.tall matrix = known.tall.is ∙ ap₂ leb known.cols.ensures.value known.rows.ensures.value in
+    let by = known.shrinking-by.ensures.value in
+    let shrunk : specs.Shrunk matrix flat = elim known.if-tall.branch [
+      | inl way ↦ subst (specs.Shrunk matrix) (sym way.flat-is)
+          (shrunk-tall matrix way.transpose.result way.scale-flat.result known.shrinking-by.result.0 known.in-Some.field-0
+            (sym tall-is ∙ way.if-tall.is) by.0 top-same way.transpose.ensures.value way.scale-flat.ensures.value)
+      | inr way ↦ subst (specs.Shrunk matrix) (sym way.flat-is)
+          (shrunk-wide matrix way.scale-flat-else-tall.result known.shrinking-by.result.0 known.in-Some.field-0
+            (sym tall-is ∙ way.if-tall.is) by.0 top-same way.scale-flat-else-tall.ensures.value)
+      ] in
+    let start = known.in_ok-start.field-0 in
+    let work = start.0 in
+    let turns = start.1 in
+    let begun = known.begin-start.ensures.begun start known.in_ok-start.is in
+    let sizes = begun-size flat work turns begun in
+    let wide = known.cols-width.ensures.value in
+    let high = known.rows-size.ensures.value in
+    let work-agree = lifted-agree work known.lifted-work.result flat.height flat.width sizes.0 sizes.1
+      known.ranges-value-field-0.start-field-0-invariant.shape
+      (subst (λ it. Lifted it known.lifted-work.result) known.data-2.ensures.value (known.lifted-work.ensures.long, known.lifted-work.ensures.same)) in
+    let turns-agree = lifted-agree turns known.lifted-turns.result flat.height flat.height sizes.2 sizes.3
+      known.ranges-value-field-0.start-field-1-invariant.shape
+      (subst (λ it. Lifted it known.lifted-turns.result) known.data-3.ensures.value (known.lifted-turns.ensures.long, known.lifted-turns.ensures.same)) in
+    let gone = settled flat work turns known.cols-width.result known.rows-size.result known.tolerance.result
+      known.deref_mut.result.old known.deref_mut-2.result.old known.deref_mut.result.new known.deref_mut-2.result.new known.settle.result
+      wide high known.tolerance.ensures.value
+      ( subst (tables.Agrees flat.height flat.width (specs.start work turns).0) (sym known.deref_mut.ensures.before) work-agree
+      , subst (tables.Agrees flat.height flat.height (specs.start work turns).1) (sym known.deref_mut-2.ensures.before) turns-agree )
+      known.settle.ensures.done in
+    let count = gone.0 in
+    let ended = subst (specs.Ended (specs.after flat work turns count).1 count) known.if-not-settle.is gone.3 in
+    let reached : specs.Reached matrix flat work turns count = (shrunk, begun, gone.2) in
+    let whole = subst (λ n. specs.Reached matrix flat work turns n × ((specs.after flat work turns n).1 ≡ true)) ended.1 (reached, ended.0) in
+    inr (inr (inl (refl, (flat, work, turns, whole.0, whole.1))))
+
+pub impl-Svd-new-returns-clause-found : goal.impl-Svd-new-returns-clause-found-goal
+impl-Svd-new-returns-clause-found known it same =
+    let matrix = known.args.matrix.now in
+    let flat = known.if-tall.flat in
+    let top-same = top-is matrix known.lifted-cells.result known.deref.result.now known.largest-top.result known.in-Some.field-0
+      (subst (λ it. Lifted it known.lifted-cells.result) known.data.ensures.value (known.lifted-cells.ensures.long, known.lifted-cells.ensures.same))
+      known.deref.ensures.value known.in-Some.is known.largest-top.ensures.value in
+    let tall-is : known.tall.result ≡ specs.tall matrix = known.tall.is ∙ ap₂ leb known.cols.ensures.value known.rows.ensures.value in
+    let by = known.shrinking-by.ensures.value in
+    let shrunk : specs.Shrunk matrix flat = elim known.if-tall.branch [
+      | inl way ↦ subst (specs.Shrunk matrix) (sym way.flat-is)
+          (shrunk-tall matrix way.transpose.result way.scale-flat.result known.shrinking-by.result.0 known.in-Some.field-0
+            (sym tall-is ∙ way.if-tall.is) by.0 top-same way.transpose.ensures.value way.scale-flat.ensures.value)
+      | inr way ↦ subst (specs.Shrunk matrix) (sym way.flat-is)
+          (shrunk-wide matrix way.scale-flat-else-tall.result known.shrinking-by.result.0 known.in-Some.field-0
+            (sym tall-is ∙ way.if-tall.is) by.0 top-same way.scale-flat-else-tall.ensures.value)
+      ] in
+    let start = known.in_ok-start.field-0 in
+    let work = start.0 in
+    let turns = start.1 in
+    let begun = known.begin-start.ensures.begun start known.in_ok-start.is in
+    let sizes = begun-size flat work turns begun in
+    let wide = known.cols-width.ensures.value in
+    let high = known.rows-size.ensures.value in
+    let work-agree = lifted-agree work known.lifted-work.result flat.height flat.width sizes.0 sizes.1
+      known.ranges-value-field-0.start-field-0-invariant.shape
+      (subst (λ it. Lifted it known.lifted-work.result) known.data-2.ensures.value (known.lifted-work.ensures.long, known.lifted-work.ensures.same)) in
+    let turns-agree = lifted-agree turns known.lifted-turns.result flat.height flat.height sizes.2 sizes.3
+      known.ranges-value-field-0.start-field-1-invariant.shape
+      (subst (λ it. Lifted it known.lifted-turns.result) known.data-3.ensures.value (known.lifted-turns.ensures.long, known.lifted-turns.ensures.same)) in
+    let gone = settled flat work turns known.cols-width.result known.rows-size.result known.tolerance.result
+      known.deref_mut.result.old known.deref_mut-2.result.old known.deref_mut.result.new known.deref_mut-2.result.new known.settle.result
+      wide high known.tolerance.ensures.value
+      ( subst (tables.Agrees flat.height flat.width (specs.start work turns).0) (sym known.deref_mut.ensures.before) work-agree
+      , subst (tables.Agrees flat.height flat.height (specs.start work turns).1) (sym known.deref_mut-2.ensures.before) turns-agree )
+      known.settle.ensures.done in
+    let count = gone.0 in
+    let ended = subst (specs.Ended (specs.after flat work turns count).1 count) known.if-not-settle.is gone.3 in
+    let reached : specs.Reached matrix flat work turns count = (shrunk, begun, gone.2) in
+    let pair = (specs.after flat work turns count).0 in
+    let agree : specs.Agree flat.height flat.width pair known.deref-2.result.now known.deref-3.result.now =
+      ( subst (tables.Agrees flat.height flat.width pair.0) (known.deref_mut.ensures.after ∙ sym known.deref-2.ensures.value) gone.1.0
+      , subst (tables.Agrees flat.height flat.height pair.1) (known.deref_mut-2.ensures.after ∙ sym known.deref-3.ensures.value) gone.1.1 ) in
+    let back-is = by.1 ∙ ap specs.regrow top-same in
+    let done = known.finish.ensures.found it same in
+    let first = subst (λ w. specs.Finished w known.rows-size.result (tables.number known.shrinking-by.result.1) known.tall.result
+        (tables.cells w known.deref-2.result.now, tables.cells known.rows-size.result known.deref-3.result.now) it.values it.left it.right) wide done in
+    let second = subst (λ h. specs.Finished flat.width h (tables.number known.shrinking-by.result.1) known.tall.result
+        (tables.cells flat.width known.deref-2.result.now, tables.cells h known.deref-3.result.now) it.values it.left it.right) high first in
+    let third = subst (λ b. specs.Finished flat.width flat.height b known.tall.result
+        (tables.cells flat.width known.deref-2.result.now, tables.cells flat.height known.deref-3.result.now) it.values it.left it.right) back-is second in
+    let fourth = subst (λ b. specs.Finished flat.width flat.height (specs.regrow (specs.top matrix)) b
+        (tables.cells flat.width known.deref-2.result.now, tables.cells flat.height known.deref-3.result.now) it.values it.left it.right) tall-is third in
+    (flat, work, turns, count, reached, ended,
+      finished-moved flat.width flat.height (specs.regrow (specs.top matrix)) (specs.tall matrix) known.deref-2.result.now known.deref-3.result.now pair
+        it.values it.left it.right agree fourth)
+
+pub impl-Svd-new-returns-clause-told : goal.impl-Svd-new-returns-clause-told-goal
+impl-Svd-new-returns-clause-told known =
+    let matrix = known.args.matrix.now in
+    let flat = known.if-tall.flat in
+    let top-same = top-is matrix known.lifted-cells.result known.deref.result.now known.largest-top.result known.in-Some.field-0
+      (subst (λ it. Lifted it known.lifted-cells.result) known.data.ensures.value (known.lifted-cells.ensures.long, known.lifted-cells.ensures.same))
+      known.deref.ensures.value known.in-Some.is known.largest-top.ensures.value in
+    let tall-is : known.tall.result ≡ specs.tall matrix = known.tall.is ∙ ap₂ leb known.cols.ensures.value known.rows.ensures.value in
+    let by = known.shrinking-by.ensures.value in
+    let shrunk : specs.Shrunk matrix flat = elim known.if-tall.branch [
+      | inl way ↦ subst (specs.Shrunk matrix) (sym way.flat-is)
+          (shrunk-tall matrix way.transpose.result way.scale-flat.result known.shrinking-by.result.0 known.in-Some.field-0
+            (sym tall-is ∙ way.if-tall.is) by.0 top-same way.transpose.ensures.value way.scale-flat.ensures.value)
+      | inr way ↦ subst (specs.Shrunk matrix) (sym way.flat-is)
+          (shrunk-wide matrix way.scale-flat-else-tall.result known.shrinking-by.result.0 known.in-Some.field-0
+            (sym tall-is ∙ way.if-tall.is) by.0 top-same way.scale-flat-else-tall.ensures.value)
+      ] in
+    let start = known.in_ok-start.field-0 in
+    let work = start.0 in
+    let turns = start.1 in
+    let begun = known.begin-start.ensures.begun start known.in_ok-start.is in
+    let sizes = begun-size flat work turns begun in
+    let wide = known.cols-width.ensures.value in
+    let high = known.rows-size.ensures.value in
+    let work-agree = lifted-agree work known.lifted-work.result flat.height flat.width sizes.0 sizes.1
+      known.ranges-value-field-0.start-field-0-invariant.shape
+      (subst (λ it. Lifted it known.lifted-work.result) known.data-2.ensures.value (known.lifted-work.ensures.long, known.lifted-work.ensures.same)) in
+    let turns-agree = lifted-agree turns known.lifted-turns.result flat.height flat.height sizes.2 sizes.3
+      known.ranges-value-field-0.start-field-1-invariant.shape
+      (subst (λ it. Lifted it known.lifted-turns.result) known.data-3.ensures.value (known.lifted-turns.ensures.long, known.lifted-turns.ensures.same)) in
+    let gone = settled flat work turns known.cols-width.result known.rows-size.result known.tolerance.result
+      known.deref_mut.result.old known.deref_mut-2.result.old known.deref_mut.result.new known.deref_mut-2.result.new known.settle.result
+      wide high known.tolerance.ensures.value
+      ( subst (tables.Agrees flat.height flat.width (specs.start work turns).0) (sym known.deref_mut.ensures.before) work-agree
+      , subst (tables.Agrees flat.height flat.height (specs.start work turns).1) (sym known.deref_mut-2.ensures.before) turns-agree )
+      known.settle.ensures.done in
+    let count = gone.0 in
+    let ended = subst (specs.Ended (specs.after flat work turns count).1 count) known.if-not-settle.is gone.3 in
+    let reached : specs.Reached matrix flat work turns count = (shrunk, begun, gone.2) in
+    let pair = (specs.after flat work turns count).0 in
+    let agree : specs.Agree flat.height flat.width pair known.deref-2.result.now known.deref-3.result.now =
+      ( subst (tables.Agrees flat.height flat.width pair.0) (known.deref_mut.ensures.after ∙ sym known.deref-2.ensures.value) gone.1.0
+      , subst (tables.Agrees flat.height flat.height pair.1) (known.deref_mut-2.ensures.after ∙ sym known.deref-3.ensures.value) gone.1.1 ) in
+    let back-is = by.1 ∙ ap specs.regrow top-same in
+    told matrix known.cols-width.result known.rows-size.result (tables.number known.shrinking-by.result.1) known.deref-2.result.now known.finish.result
+      (λ error it.
+        let first = subst (λ w. specs.Overflowed w known.rows-size.result (tables.number known.shrinking-by.result.1) (tables.cells w known.deref-2.result.now) error) wide it in
+        let second = subst (λ h. specs.Overflowed flat.width h (tables.number known.shrinking-by.result.1) (tables.cells flat.width known.deref-2.result.now) error) high first in
+        let third = subst (λ b. specs.Overflowed flat.width flat.height b (tables.cells flat.width known.deref-2.result.now) error) back-is second in
+        inr (inr (inr (flat, work, turns, count, reached, ended,
+          broken-moved flat.width flat.height (specs.regrow (specs.top matrix)) known.deref-2.result.now known.deref-3.result.now pair error agree third))))
+      known.finish.ensures.told
+
+pub shares-loop-k-preserved : goal.shares-loop-k-preserved-goal
+shares-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let values = known.args.values.now in
+    let seen = known.args.seen.now in
+    let cutoff = known.args.cutoff in
+    let inside = at_bound values k known.element-values.is in
+    let value-is = sym (read values k known.element-values.value tables.nought known.element-values.is) in
+    let seen-is = sym (read seen k known.element-seen.value tables.nought known.element-seen.is) in
+    let more = listed tables.number (λ k. specs.share cutoff (tables.item values k) (tables.item seen k)) k known.k.result known.loop-k.out
+      known.borrow-push.new known.share.result known.k.is known.push.ensures.value old.long
+      (known.share.ensures.value ∙ ap₂ (specs.share cutoff) value-is seen-is) old.done in
+    let next = known.k.is in
+    record { inside = omega only (inside, next); long = more.0; done = more.1; }
+
+pub spread-loop-j-preserved : goal.spread-loop-j-preserved-goal
+spread-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let side = known.args.side.now in
+    let values = known.args.values.now in
+    let cutoff = known.args.cutoff in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let width = known.cols-width.result in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    let value-is = sym (read values j known.element-values.value tables.nought known.element-values.is) in
+    let cell-is : known.element-cells.value ≡ tables.cell side i j =
+      sym (read known.data-cells.result.now (i * width + j) known.element-cells.value tables.nought known.element-cells.is)
+        ∙ ap₂ (λ list w. tables.item list (i * w + j)) known.data-cells.ensures.value known.cols-width.ensures.value in
+    record {
+      inside = omega only (test, next);
+      done = grown width tables.number (λ i j. specs.share cutoff (tables.item values j) (tables.cell side i j)) i j known.j.result
+        known.loop-j.out known.borrow-push.new known.share.result test next known.push.ensures.value
+        (known.share.ensures.value ∙ ap₂ (specs.share cutoff) value-is cell-is) old.done;
+    }
+
+pick-yes : (test : Bool) (a b : ℕ) → test ≡ true → cond test a b ≡ a
+pick-yes test a b is = ap (λ it. cond it a b) is
+
+pick-no : (test : Bool) (a b : ℕ) → test ≡ false → cond test a b ≡ b
+pick-no test a b is = ap (λ it. cond it a b) is
+
+pub impl-Svd-rank-loop-k-preserved : goal.impl-Svd-rank-loop-k-preserved-goal
+impl-Svd-rank-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let few = old.few in
+    let k = known.loop-k.k in
+    let count = known.loop-k.count in
+    let values = known.args.self.now.values in
+    let cutoff = known.args.self.now.cutoff in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let same = ap length known.deref.ensures.value in
+    let inside = at_bound known.deref.result.now k known.element-value.is in
+    let value-is = sym (seen values known.deref.result.now k known.element-value.value tables.nought known.deref.ensures.value known.element-value.is) in
+    let above = lt (tables.number cutoff) (tables.number (tables.item values k)) in
+    let test-is : above ≡ lt known.float.result known.float-2.result =
+      sym (ap₂ lt known.float.ensures.value (known.float-2.ensures.value ∙ ap tables.number value-is)) in
+    let before = specs.counted cutoff values k in
+    record {
+      inside = omega only (inside, same, next);
+      few = elim known.if-float-float.branch [
+        | inl way ↦ let it = way.count-is in let up = way.count.is in omega only (it, up, few, next)
+        | inr way ↦ let it = way.count-is in omega only (it, few, next)
+        ];
+      done = elim known.if-float-float.branch [
+        | inl way ↦
+            let up : way.count.result ≡ suc count = omega only way.count.is in
+            way.count-is ∙ up ∙ ap suc old.done ∙ sym (pick-yes above (suc before) before (test-is ∙ way.if-float-float.is))
+        | inr way ↦ way.count-is ∙ old.done ∙ sym (pick-no above (suc before) before (test-is ∙ way.if-float-float.is))
+        ] ∙ ap (specs.counted cutoff values) (sym next);
+    }
+
+pub impl-Svd-condition-returns : goal.impl-Svd-condition-returns-goal
+impl-Svd-condition-returns known =
+    let values = known.args.self.now.values in
+    let count-is = known.len-count.ensures.value in
+    let first = known.float-first.result in
+    let last = known.float-last.result in
+    let first-is : first ≡ tables.number (tables.item values 0) =
+      known.float-first.ensures.value ∙ ap tables.number
+        (sym (seen values known.deref.result.now 0 known.element-value.value tables.nought known.deref.ensures.value known.element-value.is)) in
+    let last-is : last ≡ tables.number (tables.item values (length values - 1)) =
+      known.float-last.ensures.value ∙ ap tables.number
+        (sym (seen values known.deref-2.result.now (known.len-count.result - 1) known.element-value-2.value tables.nought known.deref-2.ensures.value known.element-value-2.is)
+          ∙ ap (λ n. tables.item values (n - 1)) count-is) in
+    let test-is : le last tables.nought ≡ le last known.float.result = ap (le last) (sym known.float.ensures.value) in
+    let value : known.if-last-float.value ≡ cond (le last tables.nought) specs.infinity (div binary64 first last) = elim known.if-last-float.branch [
+      | inl way ↦ way.value-is ∙ way.float-then-last-float.ensures.value
+          ∙ sym (cond-yes (le last tables.nought) specs.infinity (div binary64 first last) (test-is ∙ way.if-last-float.is))
+      | inr way ↦ way.value-is ∙ sym (cond-no (le last tables.nought) specs.infinity (div binary64 first last) (test-is ∙ way.if-last-float.is))
+      ] in
+    let some = known.if-count-eq0.is in
+    ( omega only (some, count-is)
+    , known.plain.ensures.value ∙ value ∙ ap₂ (λ a b. cond (le b tables.nought) specs.infinity (div binary64 a b)) first-is last-is )

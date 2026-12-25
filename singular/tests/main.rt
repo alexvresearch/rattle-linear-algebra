@@ -1,0 +1,141 @@
+use linear_algebra::{Error, Matrix, Svd};
+
+fn at(matrix: &Matrix, i: usize, j: usize) -> f64 { matrix.get(i, j).unwrap() }
+
+/// The parts multiply back to the matrix, the columns are at right angles, and
+/// the values are in order.
+fn check(a: &Matrix, found: &Svd) {
+    let count = if a.rows() < a.cols() { a.rows() } else { a.cols() };
+    let values = found.values();
+    assert!(values.len() == count && found.left().rows() == a.rows() && found.right().rows() == a.cols());
+    let mut top = 0.0f64;
+    let mut i = 0usize;
+    while i < a.data().len() { top = top.max(a.data()[i].abs()); i += 1; }
+    i = 0;
+    while i < a.rows() {
+        let mut j = 0usize;
+        while j < a.cols() {
+            let mut sum = 0.0;
+            let mut k = 0usize;
+            while k < count { sum += at(found.left(), i, k) * values[k] * at(found.right(), j, k); k += 1; }
+            assert!((sum - at(a, i, j)).abs() <= 1e-12 * top);
+            j += 1;
+        }
+        i += 1;
+    }
+    for side in [found.left(), found.right()] {
+        let square = side.transpose().multiply(side).unwrap();
+        i = 0;
+        while i < count {
+            let mut j = 0usize;
+            while j < count {
+                let own = at(&square, i, j);
+                assert!((own - if i == j { 1.0 } else { 0.0 }).abs() < 1e-12 || (own == 0.0 && values[i] == 0.0));
+                j += 1;
+            }
+            i += 1;
+        }
+    }
+    i = 1;
+    while i < count { assert!(values[i - 1] >= values[i] && values[i] >= 0.0); i += 1; }
+}
+
+fn filled(rows: usize, cols: usize, seed: usize) -> Matrix {
+    let mut state = seed;
+    let mut cells = Vec::new();
+    let mut i = 0usize;
+    while i < rows * cols {
+        state = (state * 1103515245 + 12345) % 2147483648;
+        cells.push(state as f64 / 1073741824.0 - 1.0);
+        i += 1;
+    }
+    Matrix::new(rows, cols, cells).unwrap()
+}
+
+fn main() {
+    // By hand: the values of this one are the roots of 45 and 5.
+    let a = Matrix::new(2, 2, vec![3.0, 0.0, 4.0, 5.0]).unwrap();
+    let found = Svd::new(&a).unwrap();
+    assert!((found.values()[0] - 45.0f64.sqrt()).abs() < 1e-14 && (found.values()[1] - 5.0f64.sqrt()).abs() < 1e-14);
+    check(&a, &found);
+
+    for (rows, cols) in [(1usize, 1usize), (1, 5), (5, 1), (3, 2), (2, 3), (20, 20), (60, 7), (7, 60), (45, 50)] {
+        let a = filled(rows, cols, rows * 100 + cols);
+        check(&a, &Svd::new(&a).unwrap());
+    }
+
+    // Scales near both ends, zeros, and no cells.
+    for scale in [1e-300, 1e-160, 1e160, 1e300] {
+        let a = filled(6, 4, 3).scale(scale);
+        check(&a, &Svd::new(&a).unwrap());
+    }
+    let small = Svd::new(&Matrix::new(2, 2, vec![3e-310, 0.0, 4e-310, 5e-310]).unwrap()).unwrap();
+    assert!((small.values()[0] / 1e-310 - 45.0f64.sqrt()).abs() < 1e-12);
+    let none = Svd::new(&Matrix::new(3, 2, vec![0.0; 6]).unwrap()).unwrap();
+    assert!(none.values() == &[0.0, 0.0][..] && none.left().data() == &[0.0; 6][..]);
+    assert_eq!(Svd::new(&Matrix::new(0, 3, vec![]).unwrap()).unwrap().values().len(), 0);
+    assert_eq!(Svd::new(&Matrix::new(4, 0, vec![]).unwrap()).unwrap().values().len(), 0);
+
+    // Small values keep their digits when the columns differ in size.
+    let a = Matrix::new(3, 3, vec![1.0, 0.0, 0.0, 0.0, 1e-20, 0.0, 0.0, 0.0, 1e-40]).unwrap();
+    let values = Svd::new(&a).unwrap();
+    assert!((values.values()[1] / 1e-20 - 1.0).abs() < 1e-14 && (values.values()[2] / 1e-40 - 1.0).abs() < 1e-14);
+
+    // Columns that depend on each other.
+    let a = filled(30, 4, 9).multiply(&filled(4, 12, 5)).unwrap();
+    let found = Svd::new(&a).unwrap();
+    assert!(found.values()[3] > 0.1 && found.values()[4] < 1e-13);
+    check(&a, &found);
+
+    for bad in [f64::NAN, f64::INFINITY] {
+        assert_eq!(Svd::new(&Matrix::new(2, 1, vec![1.0, bad]).unwrap()).unwrap_err(), Error::NonFinite);
+    }
+    assert_eq!(Svd::new(&Matrix::new(2, 2, vec![1.7e308; 4]).unwrap()).unwrap_err(), Error::NonFinite);
+
+    // Rank, condition number, solutions and inverses.
+    let a = Matrix::new(3, 2, vec![1.0, 1.0, 1.0, 2.0, 1.0, 3.0]).unwrap();
+    let found = Svd::new(&a).unwrap();
+    assert_eq!(found.rank(), 2);
+    let fit = found.solve(&[1.0, 2.0, 2.0]).unwrap();
+    assert!((fit[0] - 2.0 / 3.0).abs() < 1e-14 && (fit[1] - 0.5).abs() < 1e-14);
+    assert_eq!(found.solve(&[1.0, 2.0]).unwrap_err(), Error::Shape);
+    assert_eq!(found.solve(&[1.0, 2.0, f64::NAN]).unwrap_err(), Error::NonFinite);
+    let ratio = found.condition().unwrap();
+    assert!((ratio - found.values()[0] / found.values()[1]).abs() < 1e-14);
+
+    // The four conditions that define the inverse, also with dependent columns.
+    for (a, rank) in [(a, 2usize), (filled(9, 3, 2).multiply(&filled(3, 6, 4)).unwrap(), 3), (filled(4, 8, 6), 4)] {
+        let found = Svd::new(&a).unwrap();
+        assert_eq!(found.rank(), rank);
+        let inverse = found.pseudo_inverse().unwrap();
+        assert!(inverse.rows() == a.cols() && inverse.cols() == a.rows());
+        let there = a.multiply(&inverse).unwrap();
+        let back = inverse.multiply(&a).unwrap();
+        let far = |x: &Matrix, y: &Matrix| x.subtract(y).unwrap().norm();
+        assert!(far(&there.multiply(&a).unwrap(), &a) < 1e-12 && far(&back.multiply(&inverse).unwrap(), &inverse) < 1e-12);
+        assert!(far(&there, &there.transpose()) < 1e-12 && far(&back, &back.transpose()) < 1e-12);
+        // The shortest of the best answers is the inverse times the right side.
+        let mut right = Vec::new();
+        let mut i = 0usize;
+        while i < a.rows() { right.push(i as f64 - 1.5); i += 1; }
+        let one = found.solve(&right).unwrap();
+        let two = inverse.apply(&right).unwrap();
+        i = 0;
+        while i < one.len() { assert!((one[i] - two[i]).abs() < 1e-12); i += 1; }
+    }
+
+    // A cutoff drops small values.
+    let a = Matrix::new(2, 2, vec![4.0, 0.0, 0.0, 1e-3]).unwrap();
+    let found = Svd::new(&a).unwrap();
+    assert!(found.rank() == 2 && found.cutoff() > 0.0 && found.cutoff() < 1e-14);
+    let found = found.with_cutoff(0.01);
+    assert!(found.rank() == 1 && found.cutoff() == 0.01);
+    assert!(found.solve(&[8.0, 1.0]).unwrap() == vec![2.0, 0.0]);
+
+    let none = Svd::new(&Matrix::new(2, 2, vec![0.0; 4]).unwrap()).unwrap();
+    assert!(none.rank() == 0 && none.condition() == Some(f64::INFINITY));
+    assert!(none.solve(&[1.0, 2.0]).unwrap() == vec![0.0, 0.0]);
+    let empty = Svd::new(&Matrix::new(0, 3, vec![]).unwrap()).unwrap();
+    assert!(empty.rank() == 0 && empty.condition() == None && empty.solve(&[]).unwrap() == vec![0.0; 3]);
+    println!("singular: ok");
+}

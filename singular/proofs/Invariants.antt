@@ -1,0 +1,162 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.matrices.specs as tables
+use Rattle.singular.crate.given {𝓁} as goal
+use Rattle.singular.specs as specs
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs.Cells use Filled
+from native.List use length
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+abbrev pub lifted : goal.lifted-given {0}
+lifted = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.cells.now;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → tables.item now.out k ≡ tables.number (tables.item now.cells.now k);
+  };
+}
+
+abbrev pub products : goal.products-given {0}
+products = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.count;
+    one : now.one ≡ specs.paired (λ k. tables.item now.work.now (now.first + k)) (λ k. tables.item now.work.now (now.first + k)) now.k;
+    two : now.two ≡ specs.paired (λ k. tables.item now.work.now (now.second + k)) (λ k. tables.item now.work.now (now.second + k)) now.k;
+    both : now.both ≡ specs.paired (λ k. tables.item now.work.now (now.first + k)) (λ k. tables.item now.work.now (now.second + k)) now.k;
+  };
+}
+
+abbrev pub sweep : goal.sweep-given {0}
+sweep = record {
+  loop-p = λ now. record {
+    inside : now.p ≤ now.size;
+    work : length now.work.old ≡ now.size * now.width;
+    turns : length now.turns.old ≡ now.size * now.size;
+    done : (pair : specs.Pair) → specs.Agree now.size now.width pair now.args.work.old now.args.turns.old
+      → specs.Agree now.size now.width (specs.swept now.small now.width now.size now.p pair).0 now.work.old now.turns.old
+        × (now.moved ≡ (specs.swept now.small now.width now.size now.p pair).1);
+  };
+  loop-q = λ now. record {
+    after : now.p < now.q;
+    inside : now.q ≤ now.size;
+    work : length now.work.old ≡ now.size * now.width;
+    turns : length now.turns.old ≡ now.size * now.size;
+    done : (pair : specs.Pair) → specs.Agree now.size now.width pair now.args.work.old now.args.turns.old
+      → specs.Agree now.size now.width
+          (specs.across now.small now.width now.p (now.q - suc now.p) (specs.swept now.small now.width now.size now.p pair)).0 now.work.old now.turns.old
+        × (now.moved ≡ (specs.across now.small now.width now.p (now.q - suc now.p) (specs.swept now.small now.width now.size now.p pair)).1);
+  };
+}
+
+abbrev pub settle : goal.settle-given {0}
+settle = record {
+  loop-moved = λ now. record {
+    few : now.count ≤ 60;
+    work : length now.work.old ≡ now.size * now.width;
+    turns : length now.turns.old ≡ now.size * now.size;
+    done : (pair : specs.Pair) → specs.Agree now.size now.width pair now.args.work.old now.args.turns.old
+      → specs.Agree now.size now.width (specs.rounds now.small now.width now.size now.count pair).0 now.work.old now.turns.old
+        × (now.moved ≡ (specs.rounds now.small now.width now.size now.count pair).1)
+        × specs.Busy now.small now.width now.size now.count pair;
+  };
+}
+
+abbrev pub lengths : goal.lengths-given {0}
+lengths = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    long : length now.out ≡ now.j;
+    done : (j : ℕ) → j < now.j → tables.number (tables.item now.out j) ≡ specs.long (tables.cells now.width now.work.now j) now.width;
+  };
+  loop-k = λ now. record {
+    inside : now.k ≤ now.width;
+    done : now.sum ≡ specs.paired (tables.cells now.width now.work.now now.j) (tables.cells now.width now.work.now now.j) now.k;
+  };
+}
+
+abbrev pub all_finite : goal.all_finite-given {0}
+all_finite = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.cells.now;
+    done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
+  };
+}
+
+abbrev pub stretched : goal.stretched-given {0}
+stretched = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.cells.now;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → tables.number (tables.item now.out k) ≡ tables.times (tables.item now.cells.now k) now.by;
+  };
+}
+
+abbrev pub ranked : goal.ranked-given {0}
+ranked = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ length now.cells.now;
+    long : length now.out ≡ now.j;
+    done : (j : ℕ) → j < now.j → tables.item now.out j ≡ tables.item now.cells.now (specs.back now.order.now (length now.cells.now) j);
+  };
+}
+
+abbrev pub columns : goal.columns-given {0}
+columns = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.width;
+    done : Filled now.size tables.number
+      (λ i j. specs.shared (tables.cells now.width now.lines.now (specs.back now.order.now now.size j) i) (tables.number (tables.item now.by.now j)))
+      now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size tables.number
+      (λ i j. specs.shared (tables.cells now.width now.lines.now (specs.back now.order.now now.size j) i) (tables.number (tables.item now.by.now j)))
+      now.i now.j now.out;
+  };
+}
+
+abbrev pub ones : goal.ones-given {0}
+ones = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.size;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → tables.number (tables.item now.out k) ≡ tables.one;
+  };
+}
+
+abbrev pub shares : goal.shares-given {0}
+shares = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.values.now;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k
+      → tables.number (tables.item now.out k) ≡ specs.share now.cutoff (tables.item now.values.now k) (tables.item now.seen.now k);
+  };
+}
+
+abbrev pub spread : goal.spread-given {0}
+spread = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.height;
+    done : Filled now.width tables.number
+      (λ i j. specs.share now.cutoff (tables.item now.values.now j) (tables.cell now.args.side.now i j)) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+    done : Filled now.width tables.number
+      (λ i j. specs.share now.cutoff (tables.item now.values.now j) (tables.cell now.args.side.now i j)) now.i now.j now.out;
+  };
+}
+
+abbrev pub impl-Svd-rank : goal.impl-Svd-rank-given {0}
+impl-Svd-rank = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.args.self.now.values;
+    few : now.count ≤ now.k;
+    done : now.count ≡ specs.counted now.args.self.now.cutoff now.args.self.now.values now.k;
+  };
+}

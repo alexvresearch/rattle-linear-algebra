@@ -1,0 +1,522 @@
+//! Singular values of a matrix, and what follows from them: rank, condition
+//! number, pseudo-inverse and least squares for any columns.
+//!
+//! A contract names the exact 64-bit operations and their order. None claims
+//! how near a rounded result is to the real one.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use matrices::{Error, Matrix, plain};
+use rotations::{arranged, cosine, largest, tangent, turn};
+use spectra::Eigen;
+use std::num::MaybeNan;
+use std::num::casts::FloatCast;
+
+ghost { use Rattle.matrices.specs as tables };
+ghost { from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌ };
+ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
+ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
+ghost { from RattleIeee.Compare use lt };
+ghost { from native.List use length };
+ghost { from std.Bool use false, true };
+ghost { from std.Path use ◌≡◌ };
+
+type Float = MaybeNan<f64>;
+
+fn float(value: f64) -> Float
+    ensures { result ≡ tables.number value }
+{ MaybeNan::new(value) }
+
+fn lifted(cells: &[f64]) -> Vec<Float>
+    ensures long { length result ≡ length cells.now }
+    ensures same { (k : ℕ) → k < length cells.now → tables.item result k ≡ tables.number (tables.item cells.now k) }
+{
+    let mut out = Vec::with_capacity(cells.len());
+    let mut k = 0usize;
+    while k < cells.len() {
+        out.push(float(cells[k]));
+        k += 1;
+    }
+    out
+}
+
+/// The products of two lines of `count` cells: the first with itself, the
+/// second with itself, and one with the other.
+fn products(work: &[Float], first: usize, second: usize, count: usize) -> (Float, Float, Float)
+    requires inside { (first + count ≤ length work.now) × (second + count ≤ length work.now) }
+    ensures {
+        result ≡ ( specs.paired (λ k. tables.item work.now (first + k)) (λ k. tables.item work.now (first + k)) count
+          , specs.paired (λ k. tables.item work.now (second + k)) (λ k. tables.item work.now (second + k)) count
+          , specs.paired (λ k. tables.item work.now (first + k)) (λ k. tables.item work.now (second + k)) count )
+    }
+{
+    let mut one = float(0.0);
+    let mut two = float(0.0);
+    let mut both = float(0.0);
+    let mut k = 0usize;
+    while k < count {
+        let x = work[first + k];
+        let y = work[second + k];
+        one = one + x * x;
+        two = two + y * y;
+        both = both + x * y;
+        k += 1;
+    }
+    (one, two, both)
+}
+
+/// Turn lines `p` and `q` to right angles. False if they already are.
+fn level(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, p: usize, q: usize, small: Float) -> bool
+    requires inside { (p < q) × (q < size) }
+    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * size) }
+    requires room { (p * width + width ≤ size * width) × (q * width + width ≤ size * width) × (p * size + size ≤ size * size) × (q * size + size ≤ size * size) }
+    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * size) }
+    ensures levelled {
+        (pair : specs.Pair) → specs.Agree size width pair work.old turns.old
+        → specs.Agree size width (specs.levelled small width p q (pair, false)).0 work.new turns.new
+          × (result ≡ (specs.levelled small width p q (pair, false)).1)
+    }
+{
+    let up = p * width;
+    let down = q * width;
+    let sums = products(work, up, down, width);
+    if sums.2.abs() <= small * (sums.0.sqrt() * sums.1.sqrt()) + float(f64::MIN_POSITIVE) {
+        return false;
+    }
+    let t = tangent(sums.0, sums.1, sums.2);
+    let c = cosine(t);
+    let s = t * c;
+    turn(work, up, down, 1, width, c, s);
+    turn(turns, p * size, q * size, 1, size, c, s);
+    true
+}
+
+/// Every pair of lines once. False if all of them were at right angles.
+fn sweep(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, small: Float) -> bool
+    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * size) }
+    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * size) }
+    ensures swept {
+        (pair : specs.Pair) → specs.Agree size width pair work.old turns.old
+        → specs.Agree size width (specs.round small width size pair).0 work.new turns.new
+          × (result ≡ (specs.round small width size pair).1)
+    }
+{
+    let mut moved = false;
+    let mut p = 0usize;
+    while p < size {
+        let mut q = p + 1;
+        while q < size {
+            if level(work, turns, width, size, p, q, small) {
+                moved = true;
+            }
+            q += 1;
+        }
+        p += 1;
+    }
+    moved
+}
+
+/// Sweeps until one finds nothing to turn. False after 60 that did.
+fn settle(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, small: Float) -> bool
+    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * size) }
+    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * size) }
+    ensures done {
+        (pair : specs.Pair) → specs.Agree size width pair work.old turns.old
+        → (count : ℕ) × specs.Agree size width (specs.rounds small width size count pair).0 work.new turns.new
+          × specs.Busy small width size count pair × specs.Ended (specs.rounds small width size count pair).1 count result
+    }
+{
+    let mut count = 0usize;
+    let mut moved = true;
+    while moved {
+        if count == 60 {
+            return false;
+        }
+        moved = sweep(work, turns, width, size, small);
+        count += 1;
+    }
+    true
+}
+
+/// The length of each line.
+fn lengths(work: &[Float], width: usize, size: usize) -> Vec<f64>
+    requires long { length work.now ≡ size * width }
+    ensures long { length result ≡ size }
+    ensures values {
+        (j : ℕ) → j < size → tables.number (tables.item result j)
+          ≡ specs.long (tables.cells width work.now j) width
+    }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(size);
+    let mut j = 0usize;
+    while j < size {
+        let mut sum = float(0.0);
+        let mut k = 0usize;
+        while k < width {
+            let x = work[j * width + k];
+            sum = sum + x * x;
+            k += 1;
+        }
+        out.push(plain(sum.sqrt()));
+        j += 1;
+    }
+    out
+}
+
+/// Is no number infinite or NaN?
+fn all_finite(cells: &[f64]) -> bool
+    ensures yes { result ≡ true → (k : ℕ) → k < length cells.now → is_finite (tables.item cells.now k) ≡ true }
+    ensures no { result ≡ false → (k : ℕ) × (k < length cells.now) × (is_finite (tables.item cells.now k) ≡ false) }
+{
+    let mut k = 0usize;
+    while k < cells.len() {
+        if !cells[k].is_finite() {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Each number times `by`.
+fn stretched(cells: &[f64], by: f64) -> Vec<f64>
+    ensures long { length result ≡ length cells.now }
+    ensures cells { (k : ℕ) → k < length cells.now → tables.number (tables.item result k) ≡ tables.times (tables.item cells.now k) by }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(cells.len());
+    let mut k = 0usize;
+    while k < cells.len() {
+        out.push(plain(float(cells[k]) * float(by)));
+        k += 1;
+    }
+    out
+}
+
+/// The numbers in this order, last place first.
+fn ranked(cells: &[f64], order: &[usize]) -> Vec<f64>
+    requires paired { length order.now ≡ length cells.now }
+    requires inside { (k : ℕ) → k < length cells.now → specs.place order.now k < length cells.now }
+    ensures long { length result ≡ length cells.now }
+    ensures cells { (j : ℕ) → j < length cells.now → tables.item result j ≡ tables.item cells.now (specs.back order.now (length cells.now) j) }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(cells.len());
+    let mut j = 0usize;
+    while j < cells.len() {
+        out.push(cells[order[cells.len() - 1 - j]]);
+        j += 1;
+    }
+    out
+}
+
+/// A table whose column `j` is the line in place `j` from the end, with each
+/// cell divided by `by[j]`. A column with a zero there is all zeros.
+fn columns(lines: &[Float], width: usize, size: usize, order: &[usize], by: &[f64]) -> Vec<f64>
+    requires long { (length lines.now ≡ size * width) × (length order.now ≡ size) × (length by.now ≡ size) }
+    requires inside { (k : ℕ) → k < size → specs.place order.now k < size }
+    ensures long { length result ≡ width * size }
+    ensures cells {
+        (i j : ℕ) → i < width → j < size
+        → tables.number (tables.cells size result i j)
+          ≡ specs.shared (tables.cells width lines.now (specs.back order.now size j) i) (tables.number (tables.item by.now j))
+    }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(lines.len());
+    let mut i = 0usize;
+    while i < width {
+        let mut j = 0usize;
+        while j < size {
+            let from = order[size - 1 - j];
+            let part = float(by[j]);
+            let cell = lines[from * width + i];
+            out.push(plain(if part.abs() <= float(0.0) { float(0.0) } else { cell / part }));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+fn ones(size: usize) -> Vec<f64>
+    ensures long { length result ≡ size }
+    ensures cells { (k : ℕ) → k < size → tables.number (tables.item result k) ≡ tables.one }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(size);
+    let mut k = 0usize;
+    while k < size {
+        out.push(1.0);
+        k += 1;
+    }
+    out
+}
+
+/// Singular values, largest first, with a column of `left` and one of `right`
+/// for each. The matrix is `left` times the values times `right` transposed.
+#[derive(Clone, Debug, Drop)]
+pub struct Svd {
+    values: Vec<f64>,
+    left: Matrix,
+    right: Matrix,
+    cutoff: f64,
+    ghost paired: { (left.width ≡ length values) × (right.width ≡ length values) },
+}
+
+/// Lines close to right angles, and the rotations that made them so.
+fn begin(flat: &Matrix) -> Result<(Matrix, Matrix), Error>
+    requires room { flat.now.height * flat.now.width < 2 ^ 64 }
+    ensures begun { (it : _) → result ≡ Ok it → specs.Begun flat.now it.0 it.1 }
+    ensures told { elim result [ Err error ↦ specs.Unbegun flat.now error | Ok _ ↦ flat.now.height ≡ flat.now.height ] }
+{
+    let across = flat.transpose();
+    let gram = flat.multiply(&across)?;
+    let found = Eigen::new(&gram)?;
+    let turns = found.vectors().transpose();
+    let work = turns.multiply(flat)?;
+    Ok((work, turns))
+}
+
+/// 2^-52 of the largest value for each row or column, whichever are more.
+fn usual(values: &[f64], longer: usize) -> f64
+    ensures { tables.number result ≡ specs.usual longer values.now }
+{
+    let top = if values.is_empty() { float(0.0) } else { float(values[0]) };
+    let count: Float = FloatCast::cast(longer);
+    plain(float(f64::EPSILON) * count * top)
+}
+
+/// Order the lines by length and divide them by it.
+fn finish(work: &[Float], turns: &[Float], width: usize, size: usize, back: f64, tall: bool, longer: usize) -> Result<Svd, Error>
+    requires long { (length work.now ≡ size * width) × (length turns.now ≡ size * size) }
+    ensures found {
+        (it : _) → result ≡ Ok it
+        → specs.Finished width size (tables.number back) tall (tables.cells width work.now, tables.cells size turns.now) it.values it.left it.right
+    }
+    ensures sorted {
+        (it : _) → result ≡ Ok it → (j k : ℕ) → j < k → k < length it.values
+        → lt (tables.item it.values j) (tables.item it.values k) ≡ false
+    }
+    ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it.values → is_finite (tables.item it.values k) ≡ true }
+    ensures cutoff { (it : _) → result ≡ Ok it → tables.number it.cutoff ≡ specs.usual longer it.values }
+    ensures told {
+        elim result [
+          | Err error ↦ specs.Overflowed width size (tables.number back) (tables.cells width work.now) error
+          | Ok _ ↦ size ≡ size
+          ]
+    }
+{
+    let long = lengths(work, width, size);
+    let full = stretched(&long, back);
+    if !all_finite(&full) {
+        return Err(Error::NonFinite);
+    }
+    let order = arranged(&full);
+    let values = ranked(&full, &order);
+    let parts = ranked(&long, &order);
+    let whole = ones(size);
+    let one = Matrix::new(width, size, columns(work, width, size, &order, &parts))?;
+    let two = Matrix::new(size, size, columns(turns, size, size, &order, &whole))?;
+    let cutoff = usual(&values, longer);
+    if tall { Ok(Svd { values, left: one, right: two, cutoff }) } else { Ok(Svd { values, left: two, right: one, cutoff }) }
+}
+
+/// What to multiply the cells with, and what undoes it.
+fn shrinking(top: Float) -> (f64, f64)
+    ensures { (tables.number result.0 ≡ specs.shrink top) × (tables.number result.1 ≡ specs.regrow top) }
+{
+    let by = plain(float(1.0) / top);
+    if by.is_finite() { (by, plain(top)) } else { (1e300, 1e-300) }
+}
+
+/// What a difference from a right angle may be, for lines of `width` cells.
+fn tolerance(width: usize) -> Float
+    ensures { result ≡ specs.tolerance width }
+{
+    let count: Float = FloatCast::cast(width);
+    float(f64::EPSILON) * count.sqrt()
+}
+
+/// `seen` divided by `value`, or zero if the value is not above the cutoff.
+fn share(seen: f64, value: f64, cutoff: f64) -> f64
+    ensures { tables.number result ≡ specs.share cutoff value seen }
+{
+    let value = float(value);
+    plain(if float(cutoff) < value { float(seen) / value } else { float(0.0) })
+}
+
+fn shares(values: &[f64], seen: &[f64], cutoff: f64) -> Vec<f64>
+    requires paired { length seen.now ≡ length values.now }
+    ensures long { length result ≡ length values.now }
+    ensures cells {
+        (k : ℕ) → k < length values.now
+        → tables.number (tables.item result k) ≡ specs.share cutoff (tables.item values.now k) (tables.item seen.now k)
+    }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(values.len());
+    let mut k = 0usize;
+    while k < values.len() {
+        out.push(share(seen[k], values[k], cutoff));
+        k += 1;
+    }
+    out
+}
+
+/// Each column's shares.
+fn spread(side: &Matrix, values: &[f64], cutoff: f64) -> Vec<f64>
+    requires paired { side.now.width ≡ length values.now }
+    ensures long { length result ≡ side.now.height * side.now.width }
+    ensures cells {
+        (i j : ℕ) → i < side.now.height → j < side.now.width
+        → tables.number (tables.cells side.now.width result i j) ≡ specs.share cutoff (tables.item values.now j) (tables.cell side.now i j)
+    }
+{
+    let cells = side.data();
+    let height = side.rows();
+    let width = side.cols();
+    let mut out: Vec<f64> = Vec::with_capacity(cells.len());
+    let mut i = 0usize;
+    while i < height {
+        let mut j = 0usize;
+        while j < width {
+            out.push(share(cells[i * width + j], values[j], cutoff));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+impl Svd {
+    /// The cells are first divided by the largest one, so that squares neither
+    /// overflow nor vanish. `NoConvergence` means that the eigenvalues or 60 sweeps of
+    /// rotations did not settle.
+    pub fn new(matrix: &Matrix) -> Result<Self, Error>
+        ensures found { (it : _) → result ≡ Ok it → specs.Found matrix.now it.values it.left it.right }
+        ensures sorted {
+            (it : _) → result ≡ Ok it → (j k : ℕ) → j < k → k < length it.values
+            → lt (tables.item it.values j) (tables.item it.values k) ≡ false
+        }
+        ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it.values → is_finite (tables.item it.values k) ≡ true }
+        ensures cutoff { (it : _) → result ≡ Ok it → tables.number it.cutoff ≡ specs.usual (specs.longer matrix.now) it.values }
+        ensures told { elim result [ Err error ↦ specs.Refused matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.height ] }
+    {
+        let cells = lifted(matrix.data());
+        let Some(top) = largest(&cells) else {
+            return Err(Error::NonFinite);
+        };
+        let by = shrinking(top);
+        let tall = matrix.cols() <= matrix.rows();
+        let flat = if tall { matrix.transpose().scale(by.0) } else { matrix.scale(by.0) };
+        let start = begin(&flat)?;
+        let width = flat.cols();
+        let size = flat.rows();
+        let mut work = lifted(start.0.data());
+        let mut turns = lifted(start.1.data());
+        if !settle(&mut work, &mut turns, width, size, tolerance(width)) {
+            return Err(Error::NoConvergence);
+        }
+        finish(&work, &turns, width, size, by.1, tall, if tall { matrix.rows() } else { matrix.cols() })
+    }
+
+    /// The singular values, largest first. As many as the smaller side.
+    pub fn values(&self) -> &[f64]
+        ensures { result.now ≡ self.now.values }
+    { &self.values }
+
+    /// Column `j` belongs to value `j`. It is all zeros if that value is zero.
+    pub fn left(&self) -> &Matrix
+        ensures { result.now ≡ self.now.left }
+    { &self.left }
+
+    /// Column `j` belongs to value `j`.
+    pub fn right(&self) -> &Matrix
+        ensures { result.now ≡ self.now.right }
+    { &self.right }
+
+    /// Values up to this one count as zero. To start with it is the largest
+    /// value times 2^-52 times the number of rows or columns, whichever are
+    /// more.
+    pub fn cutoff(&self) -> f64
+        ensures { result ≡ self.now.cutoff }
+    { self.cutoff }
+
+    /// The same parts with another cutoff.
+    pub fn with_cutoff(self, cutoff: f64) -> Self
+        ensures same { (result.values ≡ self.values) × (result.left ≡ self.left) × (result.right ≡ self.right) }
+        ensures cutoff { result.cutoff ≡ cutoff }
+    { Self { values: self.values, left: self.left, right: self.right, cutoff } }
+
+    /// How many values are above the cutoff.
+    pub fn rank(&self) -> usize
+        ensures { result ≡ specs.counted self.now.cutoff self.now.values (length self.now.values) }
+    {
+        let mut count = 0usize;
+        let mut k = 0usize;
+        while k < self.values.len() {
+            if float(self.cutoff) < float(self.values[k]) {
+                count += 1;
+            }
+            k += 1;
+        }
+        count
+    }
+
+    /// The largest value divided by the smallest, or infinity if that is zero.
+    /// `None` for a matrix without cells. The cutoff plays no part.
+    pub fn condition(&self) -> Option<f64>
+        ensures {
+            elim result [
+              | None ↦ length self.now.values ≡ 0
+              | Some it ↦ (0 < length self.now.values)
+                  × (tables.number it ≡ specs.ratio (tables.item self.now.values 0) (tables.item self.now.values (length self.now.values - 1)))
+              ]
+        }
+    {
+        let count = self.values.len();
+        if count == 0 {
+            return None;
+        }
+        let first = float(self.values[0]);
+        let last = float(self.values[count - 1]);
+        Some(plain(if last <= float(0.0) { float(f64::INFINITY) } else { first / last }))
+    }
+
+    /// The `x` that brings the matrix times `x` nearest to `right`. If several
+    /// do, the shortest of them. Values up to the cutoff play no part, so the
+    /// columns may depend on each other. `NonFinite` if some entry of `x` is
+    /// infinite or NaN.
+    pub fn solve(&self, right: &[f64]) -> Result<Vec<f64>, Error>
+        ensures solved { (it : _) → result ≡ Ok it → specs.Solved self.now right.now it }
+        ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it → is_finite (tables.item it k) ≡ true }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.Unsolved self.now right.now error
+              | Ok _ ↦ self.now.left.height ≡ length right.now
+              ]
+        }
+    {
+        let seen = self.left.transpose().apply(right)?;
+        let part = shares(&self.values, &seen, self.cutoff);
+        let out = self.right.apply(&part)?;
+        if !all_finite(&out) {
+            return Err(Error::NonFinite);
+        }
+        Ok(out)
+    }
+
+    /// The Moore-Penrose inverse: `right`, with each column divided by its
+    /// value, times `left` transposed. Values up to the cutoff play no part.
+    /// `NonFinite` if some cell is infinite or NaN.
+    pub fn pseudo_inverse(&self) -> Result<Matrix, Error>
+        ensures inverted { (it : _) → result ≡ Ok it → specs.Inverted self.now it }
+        ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it.values → is_finite (tables.item it.values k) ≡ true }
+        ensures told { elim result [ Err error ↦ specs.Uninverted self.now error | Ok _ ↦ self.now.left.width ≡ self.now.right.width ] }
+    {
+        let cells = spread(&self.right, &self.values, self.cutoff);
+        let part = Matrix::new(self.right.rows(), self.right.cols(), cells)?;
+        let out = part.multiply(&self.left.transpose())?;
+        if !all_finite(out.data()) {
+            return Err(Error::NonFinite);
+        }
+        Ok(out)
+    }
+}

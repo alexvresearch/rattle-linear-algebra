@@ -5,6 +5,7 @@
 
 pub use factors::Cholesky;
 pub use pivots::{Lu, determinant};
+pub use singular::Svd;
 pub use spectra::Eigen;
 pub use squares::{Triangle, least_squares};
 pub use matrices::{dot, norm, Error, Matrix};

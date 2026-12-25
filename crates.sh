@@ -4,7 +4,8 @@ factors matrices
 squares matrices
 rotations matrices
 spectra matrices,rotations
-pivots matrices'
+pivots matrices
+singular matrices,rotations,spectra'
 
 names=$(echo "$crates" | cut -d' ' -f1)
 sources=$(for name in $names; do echo "$name/src"; done)

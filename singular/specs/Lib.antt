@@ -1,0 +1,246 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
+from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, dotted, item, nought, number, one, pair_fault, product, product_fault, times
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use NoConvergence, NonFinite
+pub from Rattle.rotations.specs use place
+from Rattle.rotations.specs use Arranged, cosine, rows, sine, tangent
+from Rattle.singular.types use Svd
+from Rattle.spectra.specs use epsilon
+use Rattle.spectra.specs as spectra
+from RattleGenerated.Prelude use Option, Some
+from RattleIeee.Arithmetic use add, div, mul, sqrt
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use le, lt
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, binary64
+from RattleIntegers.Integer use pos
+from native.Bool use leb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The first `count` products of two lines, added from left to right.
+abbrev pub paired : (a b : ℕ → Float) → ℕ → Float
+paired a b zero = nought
+paired a b (suc count) = add binary64 (paired a b count) (mul binary64 (a count) (b count))
+
+abbrev pub long : (line : ℕ → Float) → ℕ → Float
+long line width = sqrt binary64 (paired line line width)
+
+-- The lines on their way to right angles, and the rotations so far.
+abbrev pub Pair : Type 0
+Pair = Grid × Grid
+
+abbrev pub Agree : (size width : ℕ) → Pair → List Float → List Float → Type 0
+Agree size width pair work turns = Agrees size width pair.0 work × Agrees size size pair.1 turns
+
+-- The same, and whether anything was turned.
+abbrev pub State : Type 0
+State = Pair × Bool
+
+-- The smallest number with all its digits.
+abbrev pub floor : Float
+floor = number (of_bits binary64 4503599627370496)
+
+-- Two lines with these products count as being at right angles.
+abbrev pub right : (small pp qq pq : Float) → Bool
+right small pp qq pq = le (abs pq) (add binary64 (mul binary64 small (mul binary64 (sqrt binary64 pp) (sqrt binary64 qq))) floor)
+
+abbrev pub swung : (p q : ℕ) (t : Float) → Pair → Pair
+swung p q t pair = (rows p q (cosine t) (sine t) pair.0, rows p q (cosine t) (sine t) pair.1)
+
+abbrev pub levelled : (small : Float) (width p q : ℕ) → State → State
+levelled small width p q state =
+    cond (right small (paired (state.0.0 p) (state.0.0 p) width) (paired (state.0.0 q) (state.0.0 q) width) (paired (state.0.0 p) (state.0.0 q) width))
+      state
+      ( swung p q (tangent (paired (state.0.0 p) (state.0.0 p) width) (paired (state.0.0 q) (state.0.0 q) width) (paired (state.0.0 p) (state.0.0 q) width)) state.0
+      , true )
+
+-- Line `p` with each of the `count` lines after it.
+abbrev pub across : (small : Float) (width p count : ℕ) → State → State
+across small width p zero state = state
+across small width p (suc count) state = levelled small width p (p + 1 + count) (across small width p count state)
+
+-- The first `count` lines, each with every line after it.
+abbrev pub swept : (small : Float) (width size count : ℕ) → Pair → State
+swept small width size zero pair = (pair, false)
+swept small width size (suc count) pair = across small width count (size - suc count) (swept small width size count pair)
+
+-- Every pair of lines once.
+abbrev pub round : (small : Float) (width size : ℕ) → Pair → State
+round small width size pair = swept small width size size pair
+
+abbrev pub rounds : (small : Float) (width size count : ℕ) → Pair → State
+rounds small width size zero pair = (pair, true)
+rounds small width size (suc count) pair = round small width size (rounds small width size count pair).0
+
+-- Each round before this one turned something.
+abbrev pub Busy : (small : Float) (width size count : ℕ) → Pair → Type 0
+Busy small width size count pair = (k : ℕ) → k < count → (rounds small width size k pair).1 ≡ true
+
+abbrev pub Ended : (moved : Bool) (count : ℕ) (done : Bool) → Type 0
+Ended moved count done = cond done (moved ≡ false) ((moved ≡ true) × (count ≡ 60))
+
+-- Place `j` from the end.
+abbrev pub back : List ℕ → (size j : ℕ) → ℕ
+back order size j = place order (size - 1 - j)
+
+abbrev pub shared : (x by : Float) → Float
+shared x by = cond (le (abs by) nought) nought (div binary64 x by)
+
+abbrev pub scaled : (width : ℕ) (by : Float) → Grid → ℕ → Float
+scaled width by grid j = mul binary64 (long (grid j) width) by
+
+-- The lines from the longest to the shortest. Their lengths times `by` are the
+-- values. The lines divided by their lengths are the columns of one side, and
+-- the rotations are the columns of the other.
+abbrev pub Finished : (width size : ℕ) (by : Float) (tall : Bool) → Pair → List Float → (left right : Matrix) → Type 0
+Finished width size by tall pair values left right =
+    (order : List ℕ) × Arranged size (scaled width by pair.0) order
+      × (length values ≡ size)
+      × ((j : ℕ) → j < size → number (item values j) ≡ scaled width by pair.0 (back order size j))
+      × Holds width size number (λ i j. shared (pair.0 (back order size j) i) (long (pair.0 (back order size j)) width)) (cond tall left right)
+      × Holds size size number (λ i j. shared (pair.1 (back order size j) i) one) (cond tall right left)
+
+abbrev pub Overflowed : (width size : ℕ) (by : Float) → Grid → Error → Type 0
+Overflowed width size by grid error = (error ≡ NonFinite) × ((k : ℕ) × (k < size) × (is_finite (scaled width by grid k) ≡ false))
+
+abbrev pub Flipped : (matrix across : Matrix) → Type 0
+Flipped matrix across = Holds matrix.width matrix.height (λ value. value) (λ i j. cell matrix j i) across
+
+abbrev pub Times : (left right out : Matrix) → Type 0
+Times left right out = Holds left.height right.width number (product (cell left) (cell right) left.width) out
+
+-- The matrix times itself, flipped.
+abbrev pub Squared : (flat gram : Matrix) → Type 0
+Squared flat gram = (across : Matrix) × Flipped flat across × Times flat across gram
+
+-- The eigenvectors of that product are the first rotations.
+abbrev pub Begun : (flat work turns : Matrix) → Type 0
+Begun flat work turns =
+    (gram : Matrix) × Squared flat gram
+      × ((values : List Float) × (vectors : Matrix) × spectra.Found gram values vectors × Flipped vectors turns)
+      × Times turns flat work
+
+abbrev pub Unbegun : Matrix → Error → Type 0
+Unbegun flat error =
+    ((across : Matrix) × Flipped flat across × (product_fault flat across ≡ Some error))
+      ⊎ ((gram : Matrix) × Squared flat gram × spectra.Refused gram error)
+
+abbrev pub peak : (ℕ → Float) → ℕ → Float
+peak list zero = nought
+peak list (suc count) = greatest (peak list count) (abs (list count))
+
+-- The largest size of a cell.
+abbrev pub top : Matrix → Float
+top matrix = peak (λ k. number (item matrix.values k)) (length matrix.values)
+
+-- Multiply by one of these before, and by the other after.
+abbrev pub shrink : Float → Float
+shrink top = cond (is_finite (div binary64 one top)) (div binary64 one top) (number (of_bits binary64 9094988921128908188))
+
+abbrev pub regrow : Float → Float
+regrow top = cond (is_finite (div binary64 one top)) top (number (of_bits binary64 118622047889322841))
+
+abbrev pub tolerance : ℕ → Float
+tolerance width = mul binary64 epsilon (sqrt binary64 (of_int binary64 (pos width)))
+
+-- At least as many rows as columns?
+abbrev pub tall : Matrix → Bool
+tall matrix = leb matrix.width matrix.height
+
+-- The scaled matrix, flipped if it is tall.
+abbrev pub Shrunk : (matrix flat : Matrix) → Type 0
+Shrunk matrix flat =
+    cond (tall matrix)
+      (Holds matrix.width matrix.height number (λ i j. mul binary64 (number (cell matrix j i)) (shrink (top matrix))) flat)
+      (Holds matrix.height matrix.width number (λ i j. mul binary64 (number (cell matrix i j)) (shrink (top matrix))) flat)
+
+abbrev pub start : (work turns : Matrix) → Pair
+start work turns = (λ i j. number (cell work i j), λ i j. number (cell turns i j))
+
+abbrev pub after : (flat work turns : Matrix) → ℕ → State
+after flat work turns count = rounds (tolerance flat.width) flat.width flat.height count (start work turns)
+
+-- The method got to this round.
+abbrev pub Reached : (matrix flat work turns : Matrix) → ℕ → Type 0
+Reached matrix flat work turns count =
+    Shrunk matrix flat × Begun flat work turns × Busy (tolerance flat.width) flat.width flat.height count (start work turns)
+
+abbrev pub Found : Matrix → List Float → (left right : Matrix) → Type 0
+Found matrix values left right =
+    (flat work turns : Matrix) × (count : ℕ) × Reached matrix flat work turns count
+      × ((after flat work turns count).1 ≡ false)
+      × Finished flat.width flat.height (regrow (top matrix)) (tall matrix) (after flat work turns count).0 values left right
+
+abbrev pub Refused : Matrix → Error → Type 0
+Refused matrix error =
+    ((error ≡ NonFinite) × ((k : ℕ) × (k < length matrix.values) × (is_finite (item matrix.values k) ≡ false)))
+      ⊎ (((flat : Matrix) × Shrunk matrix flat × Unbegun flat error)
+      ⊎ (((error ≡ NoConvergence)
+          × ((flat work turns : Matrix) × Reached matrix flat work turns 60 × ((after flat work turns 60).1 ≡ true)))
+      ⊎ ((flat work turns : Matrix) × (count : ℕ) × Reached matrix flat work turns count
+          × ((after flat work turns count).1 ≡ false)
+          × Overflowed flat.width flat.height (regrow (top matrix)) (after flat work turns count).0.0 error)))
+
+-- The side with more cells.
+abbrev pub longer : Matrix → ℕ
+longer matrix = cond (tall matrix) matrix.height matrix.width
+
+abbrev pub usual : (longer : ℕ) (values : List Float) → Float
+usual longer values = mul binary64 (mul binary64 epsilon (of_int binary64 (pos longer))) (number (item values 0))
+
+-- How many of the first `count` values are above the cutoff.
+abbrev pub counted : (cutoff : Float) (values : List Float) → ℕ → ℕ
+counted cutoff values zero = zero
+counted cutoff values (suc count) =
+    cond (lt (number cutoff) (number (item values count))) (suc (counted cutoff values count)) (counted cutoff values count)
+
+abbrev pub infinity : Float
+infinity = number (of_bits binary64 9218868437227405312)
+
+abbrev pub ratio : (first last : Float) → Float
+ratio first last = cond (le (number last) nought) infinity (div binary64 (number first) (number last))
+
+abbrev pub share : (cutoff value seen : Float) → Float
+share cutoff value seen = cond (lt (number cutoff) (number value)) (div binary64 (number seen) (number value)) nought
+
+abbrev pub Broken : List Float → Type 0
+Broken list = (k : ℕ) × (k < length list) × (is_finite (item list k) ≡ false)
+
+-- `out` is the matrix times the column.
+abbrev pub Applied : Matrix → (column out : List Float) → Type 0
+Applied matrix column out =
+    (length out ≡ matrix.height) × ((i : ℕ) → i < matrix.height → number (item out i) ≡ dotted (cell matrix i) (item column) matrix.width)
+
+-- What each column on the left sees of `right`, its share of the answer, and
+-- the columns on the right with those shares.
+abbrev pub Solved : Svd → (right out : List Float) → Type 0
+Solved svd right out =
+    (across : Matrix) × (seen part : List Float) × Flipped svd.left across × Applied across right seen
+      × (length part ≡ length svd.values)
+      × ((k : ℕ) → k < length svd.values → number (item part k) ≡ share svd.cutoff (item svd.values k) (item seen k))
+      × Applied svd.right part out
+
+abbrev pub Unsolved : Svd → List Float → Error → Type 0
+Unsolved svd right error =
+    (pair_fault svd.left.height (length right) ≡ Some error)
+      ⊎ ((error ≡ NonFinite) × ((out : List Float) × Solved svd right out × Broken out))
+
+-- The two matrices whose product is the inverse.
+abbrev pub Halves : Svd → (part across : Matrix) → Type 0
+Halves svd part across =
+    Holds svd.right.height svd.right.width number (λ i j. share svd.cutoff (item svd.values j) (cell svd.right i j)) part
+      × Flipped svd.left across
+
+abbrev pub Inverted : Svd → Matrix → Type 0
+Inverted svd out = (part across : Matrix) × Halves svd part across × Times part across out
+
+abbrev pub Uninverted : Svd → Error → Type 0
+Uninverted svd error =
+    ((part across : Matrix) × Halves svd part across × (product_fault part across ≡ Some error))
+      ⊎ ((error ≡ NonFinite) × ((out : Matrix) × Inverted svd out × Broken out.values))
