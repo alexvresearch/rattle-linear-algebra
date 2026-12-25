@@ -1,0 +1,70 @@
+-- The order of finite floats, for sorting.
+mod Order where
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs use number
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, fin, inf, is_nan, nan
+from RattleSep.Proofs.Ieee.Chain use le_of_not-lt, lt_of_lt_of_le
+from RattleSep.Proofs.Ieee.Class use NotNan
+from RattleTriples.Tests use T
+from std.Bool use Bool, false, not, true
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, sym
+
+pub finite-number : (x : Float) → is_finite (number x) ≡ is_finite x
+finite-number (fin _ _ _) = refl
+finite-number (inf _) = refl
+finite-number (nan _ _ _) = refl
+
+finite-same : (x : Float) → is_finite x ≡ true → number x ≡ x
+finite-same (fin _ _ _) _ = refl
+finite-same (inf _) never = grind only never
+finite-same (nan _ _ _) never = grind only never
+
+finite-real : (x : Float) → is_finite x ≡ true → is_nan x ≡ false
+finite-real (fin _ _ _) _ = refl
+finite-real (inf _) _ = refl
+finite-real (nan _ _ _) never = grind only never
+
+-- Making a finite float a number does not move it.
+pub lt-number : (x y : Float) → is_finite x ≡ true → is_finite y ≡ true → lt (number x) (number y) ≡ lt x y
+lt-number x y fine-x fine-y = ap₂ lt (finite-same x fine-x) (finite-same y fine-y)
+
+above : (x y : Float) → lt x y ≡ true → lt y x ≡ false
+above (fin _ _ _) (fin _ _ _) below = grind only below
+above (fin _ _ _) (inf _) below = grind only below
+above (inf _) (fin _ _ _) below = grind only below
+above (inf _) (inf _) below = grind only below
+above (nan _ _ _) _ below = grind only below
+above _ (nan _ _ _) below = grind only below
+
+pub itself : (x : Float) → lt x x ≡ false
+itself x = decide (lt x x) refl
+  where
+    decide : (b : Bool) → lt x x ≡ b → lt x x ≡ false
+    decide false is = is
+    decide true is = above x x is
+
+to_T : {b : Bool} → b ≡ true → T b
+to_T {b = true} _ = grind_qf
+to_T {b = false} never = grind_qf
+
+from_T : {b : Bool} → T b → b ≡ true
+from_T {b = true} _ = refl
+from_T {b = false} never = absurd never
+
+real : (x : Float) → is_nan x ≡ false → NotNan x
+real _ is = grind_qf
+
+-- What is not below the least so far is not below a smaller one.
+pub still-least : (x new best : Float) → is_finite new ≡ true → is_finite best ≡ true
+    → lt x best ≡ false → lt new best ≡ true → lt x new ≡ false
+still-least x new best fine-new fine-best kept smaller = decide (lt x new) refl
+  where
+    under : T (le new best)
+    under = le_of_not-lt best new (real best (finite-real best fine-best)) (real new (finite-real new fine-new))
+      (to_T (ap not (above new best smaller)))
+    decide : (b : Bool) → lt x new ≡ b → lt x new ≡ false
+    decide false is = is
+    decide true is =
+        let chained = from_T (lt_of_lt_of_le x new best (to_T is) under) in
+        absurd (grind only (chained, kept))

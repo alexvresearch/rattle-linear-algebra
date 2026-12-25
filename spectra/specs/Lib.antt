@@ -1,0 +1,157 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
+from Rattle.matrices.specs use Agrees, Grid, cell, cells, item, nought, number, one, unit
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use NoConvergence, NonFinite, Shape
+from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, binary64, neg
+from native.Bool use eqb, ltb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+-- The two sides of a rotation.
+abbrev pub less : (c s x y : Float) → Float
+less c s x y = sub binary64 (mul binary64 c x) (mul binary64 s y)
+
+abbrev pub more : (c s x y : Float) → Float
+more c s x y = add binary64 (mul binary64 s x) (mul binary64 c y)
+
+abbrev pub two : Float
+two = number (of_bits binary64 4611686018427387904)
+
+abbrev pub ratio : (pp qq pq : Float) → Float
+ratio pp qq pq = div binary64 (sub binary64 qq pp) (mul binary64 two pq)
+
+abbrev pub steep : Float → Float
+steep at = div binary64 one (add binary64 (abs at) (sqrt binary64 (add binary64 (mul binary64 at at) one)))
+
+-- The smaller of the two tangents that clear the cell `pq`.
+abbrev pub tangent : (pp qq pq : Float) → Float
+tangent pp qq pq =
+    cond (lt (ratio pp qq pq) nought) (number (neg (steep (ratio pp qq pq)))) (steep (ratio pp qq pq))
+
+abbrev pub cosine : Float → Float
+cosine t = div binary64 one (sqrt binary64 (add binary64 (mul binary64 t t) one))
+
+abbrev pub sine : Float → Float
+sine t = mul binary64 t (cosine t)
+
+-- Rows `p` and `q`, turned into each other.
+abbrev pub rows : (p q : ℕ) (c s : Float) → Grid → Grid
+rows p q c s grid i j =
+    cond (eqb i p) (less c s (grid p j) (grid q j)) (cond (eqb i q) (more c s (grid p j) (grid q j)) (grid i j))
+
+abbrev pub columns : (p q : ℕ) (c s : Float) → Grid → Grid
+columns p q c s grid i j =
+    cond (eqb j p) (less c s (grid i p) (grid i q)) (cond (eqb j q) (more c s (grid i p) (grid i q)) (grid i j))
+
+-- The two cells that a rotation clears are set to zero.
+abbrev pub blank : ℕ → ℕ → Grid → Grid
+blank p q grid i j =
+    cond (eqb i q) (cond (eqb j p) nought (grid i j)) (cond (eqb i p) (cond (eqb j q) nought (grid i j)) (grid i j))
+
+-- The matrix on its way to a diagonal, and the rotations so far. Row `i` of
+-- the rotations belongs to cell `i` of the diagonal.
+abbrev pub Pair : Type 0
+Pair = Grid × Grid
+
+abbrev pub Agree : ℕ → Pair → List Float → List Float → Type 0
+Agree size pair work turns = Agrees size size pair.0 work × Agrees size size pair.1 turns
+
+abbrev pub angle : (p q : ℕ) → Grid → Float
+angle p q grid = tangent (grid p p) (grid q q) (grid p q)
+
+abbrev pub turned : (p q : ℕ) (c s : Float) → Pair → Pair
+turned p q c s pair = (blank p q (rows p q c s (columns p q c s pair.0)), rows p q c s pair.1)
+
+abbrev pub rotated : (tolerance : Float) (p q : ℕ) → Pair → Pair
+rotated tolerance p q pair =
+    cond (le (abs (pair.0 p q)) tolerance) pair
+      (turned p q (cosine (angle p q pair.0)) (sine (angle p q pair.0)) pair)
+
+-- Row `p` with each of the `count` rows after it.
+abbrev pub across : (tolerance : Float) (p count : ℕ) → Pair → Pair
+across tolerance p zero pair = pair
+across tolerance p (suc count) pair = rotated tolerance p (p + 1 + count) (across tolerance p count pair)
+
+-- The first `count` rows, each with every row after it.
+abbrev pub swept : (tolerance : Float) (size count : ℕ) → Pair → Pair
+swept tolerance size zero pair = pair
+swept tolerance size (suc count) pair = across tolerance count (size - suc count) (swept tolerance size count pair)
+
+abbrev pub rounds : (tolerance : Float) (size count : ℕ) → Pair → Pair
+rounds tolerance size zero pair = pair
+rounds tolerance size (suc count) pair = swept tolerance size size (rounds tolerance size count pair)
+
+abbrev pub Settled : Float → ℕ → Grid → Type 0
+Settled tolerance size grid = (i j : ℕ) → i < size → j < size → i ≢ j → le (abs (grid i j)) tolerance ≡ true
+
+abbrev pub Unsettled : Float → ℕ → Grid → Type 0
+Unsettled tolerance size grid =
+    (i : ℕ) × (j : ℕ) × (i < size) × (j < size) × (i ≢ j) × (le (abs (grid i j)) tolerance ≡ false)
+
+abbrev pub largest : List Float → ℕ → Float
+largest list zero = nought
+largest list (suc count) = greatest (largest list count) (abs (item list count))
+
+abbrev pub mirrored : Grid → Grid
+mirrored grid i j = number (cond (ltb i j) (grid j i) (grid i j))
+
+abbrev pub place : List ℕ → ℕ → ℕ
+place order k = get_or order k 0
+
+-- Each place below `size` once, from the smallest key to the largest.
+abbrev pub Arranged : ℕ → (ℕ → Float) → List ℕ → Type 0
+Arranged size key order =
+    (length order ≡ size)
+      × ((k : ℕ) → k < size → place order k < size)
+      × ((j k : ℕ) → j < k → k < size → place order j ≢ place order k)
+      × ((j k : ℕ) → j < k → k < size → lt (key (place order k)) (key (place order j)) ≡ false)
+
+-- 2^-52, the gap between one and the next float.
+abbrev pub epsilon : Float
+epsilon = number (of_bits binary64 4372995238176751616)
+
+-- The table that the method starts from, and what counts as zero in it.
+abbrev pub Start : Matrix → List Float → Type 0
+Start matrix list =
+    (length list ≡ matrix.height * matrix.height) × Agrees matrix.height matrix.height (mirrored (cell matrix)) list
+
+abbrev pub tolerance : List Float → Float
+tolerance list = mul binary64 epsilon (largest list (length list))
+
+abbrev pub after : Matrix → List Float → ℕ → Pair
+after matrix list count = rounds (tolerance list) matrix.height count (mirrored (cell matrix), unit)
+
+-- The first round, at most the 60th, after which the matrix is diagonal.
+abbrev pub Reached : Matrix → List Float → ℕ → Type 0
+Reached matrix list count =
+    (count ≤ 60) × Settled (tolerance list) matrix.height (after matrix list count).0
+      × ((k : ℕ) → k < count → Unsettled (tolerance list) matrix.height (after matrix list k).0)
+
+abbrev pub Found : Matrix → List Float → Matrix → Type 0
+Found matrix values vectors =
+    (list : List Float) × (count : ℕ) × (order : List ℕ)
+      × Start matrix list × Reached matrix list count
+      × Arranged matrix.height (λ i. (after matrix list count).0 i i) order
+      × (length values ≡ matrix.height) × (vectors.height ≡ matrix.height) × (vectors.width ≡ matrix.height)
+      × ((j : ℕ) → j < matrix.height → number (item values j) ≡ (after matrix list count).0 (place order j) (place order j))
+      × ((i j : ℕ) → i < matrix.height → j < matrix.height
+          → number (cell vectors i j) ≡ (after matrix list count).1 (place order j) i)
+
+abbrev pub Refused : Matrix → Error → Type 0
+Refused matrix error =
+    ((error ≡ Shape) × (matrix.height ≢ matrix.width))
+      ⊎ (((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
+          × ((list : List Float) × (k : ℕ) × Start matrix list × (k < length list) × (is_finite (item list k) ≡ false)))
+      ⊎ (((error ≡ NoConvergence) × (matrix.height ≡ matrix.width)
+          × ((list : List Float) × Start matrix list × ((k : ℕ) → k < 61 → Unsettled (tolerance list) matrix.height (after matrix list k).0)))
+      ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
+          × ((list : List Float) × (count : ℕ) × (i : ℕ) × Start matrix list × Reached matrix list count
+              × (i < matrix.height) × (is_finite ((after matrix list count).0 i i) ≡ false)))))

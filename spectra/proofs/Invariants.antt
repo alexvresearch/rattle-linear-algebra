@@ -1,0 +1,153 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.matrices.specs as tables
+use Rattle.spectra.crate.given {𝓁} as goal
+use Rattle.spectra.specs as specs
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs.Cells use Filled
+from RattleIeee.Compare use le, lt
+from native.List use length
+from std.Bool use false, true
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub turn : goal.turn-given {0}
+turn = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.count;
+    long : length now.table.old ≡ length now.args.table.old;
+    firsts : (m : ℕ) → m < now.k → tables.item now.table.old (now.first + m * now.step)
+      ≡ specs.less now.c now.s (tables.item now.args.table.old (now.first + m * now.step)) (tables.item now.args.table.old (now.second + m * now.step));
+    seconds : (m : ℕ) → m < now.k → tables.item now.table.old (now.second + m * now.step)
+      ≡ specs.more now.c now.s (tables.item now.args.table.old (now.first + m * now.step)) (tables.item now.args.table.old (now.second + m * now.step));
+    rest : (at : ℕ) → ((m : ℕ) → m < now.k → (at ≢ now.first + m * now.step) × (at ≢ now.second + m * now.step))
+      → tables.item now.table.old at ≡ tables.item now.args.table.old at;
+  };
+}
+
+abbrev pub sweep : goal.sweep-given {0}
+sweep = record {
+  loop-p = λ now. record {
+    inside : now.p ≤ now.size;
+    work : length now.work.old ≡ now.size * now.size;
+    turns : length now.turns.old ≡ now.size * now.size;
+    done : (pair : specs.Pair) → specs.Agree now.size pair now.args.work.old now.args.turns.old
+      → specs.Agree now.size (specs.swept now.tolerance now.size now.p pair) now.work.old now.turns.old;
+  };
+  loop-q = λ now. record {
+    after : now.p < now.q;
+    inside : now.q ≤ now.size;
+    work : length now.work.old ≡ now.size * now.size;
+    turns : length now.turns.old ≡ now.size * now.size;
+    done : (pair : specs.Pair) → specs.Agree now.size pair now.args.work.old now.args.turns.old
+      → specs.Agree now.size (specs.across now.tolerance now.p (now.q - suc now.p) (specs.swept now.tolerance now.size now.p pair)) now.work.old now.turns.old;
+  };
+}
+
+abbrev pub settled : goal.settled-given {0}
+settled = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : (k l : ℕ) → k < now.i → l < now.size → k ≢ l → le (abs (tables.cells now.size now.work.now k l)) now.tolerance ≡ true;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : (l : ℕ) → l < now.j → now.i ≢ l → le (abs (tables.cells now.size now.work.now now.i l)) now.tolerance ≡ true;
+  };
+}
+
+abbrev pub largest : goal.largest-given {0}
+largest = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.work.now;
+    fine : (k : ℕ) → k < now.k → is_finite (tables.item now.work.now k) ≡ true;
+    done : now.out ≡ specs.largest now.work.now now.k;
+  };
+}
+
+abbrev pub mirrored : goal.mirrored-given {0}
+mirrored = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : Filled now.size (λ value. value) (specs.mirrored (tables.cells now.size now.values.now)) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size (λ value. value) (specs.mirrored (tables.cells now.size now.values.now)) now.i now.j now.out;
+  };
+}
+
+abbrev pub unturned : goal.unturned-given {0}
+unturned = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : Filled now.size (λ value. value) tables.unit now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size (λ value. value) tables.unit now.i now.j now.out;
+  };
+}
+
+abbrev pub gathered : goal.gathered-given {0}
+gathered = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : Filled now.size tables.number (λ i j. tables.cells now.size now.turns.now (specs.place now.order.now j) i) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size tables.number (λ i j. tables.cells now.size now.turns.now (specs.place now.order.now j) i) now.i now.j now.out;
+  };
+}
+
+abbrev pub arranged : goal.arranged-given {0}
+arranged = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.values.now;
+    long : length now.order ≡ now.i;
+    same : (k : ℕ) → k < now.i → specs.place now.order k ≡ k;
+  };
+  loop-i-2 = λ now. record {
+    inside : now.i ≤ length now.values.now;
+    long : length now.order ≡ length now.values.now;
+    within : (k : ℕ) → k < length now.values.now → specs.place now.order k < length now.values.now;
+    apart : (j k : ℕ) → j < k → k < length now.values.now → specs.place now.order j ≢ specs.place now.order k;
+    sorted : (j k : ℕ) → j < now.i → j < k → k < length now.values.now
+      → lt (tables.item now.values.now (specs.place now.order k)) (tables.item now.values.now (specs.place now.order j)) ≡ false;
+  };
+  loop-j = λ now. record {
+    after : now.i < now.j;
+    inside : now.j ≤ length now.values.now;
+    from : now.i ≤ now.best;
+    best : now.best < now.j;
+    least : (k : ℕ) → now.i ≤ k → k < now.j
+      → lt (tables.item now.values.now (specs.place now.order k)) (tables.item now.values.now (specs.place now.order now.best)) ≡ false;
+  };
+}
+
+abbrev pub impl-Eigen-new : goal.impl-Eigen-new-given {0}
+impl-Eigen-new = record {
+  loop-work = λ now. record {
+    few : now.round ≤ 60;
+    work : length now.work ≡ now.size * now.size;
+    turns : length now.turns ≡ now.size * now.size;
+    done : specs.Agree now.size (specs.rounds now.tolerance now.size now.round
+      (specs.mirrored (tables.cell now.matrix.now), tables.unit)) now.work now.turns;
+    unsettled : (k : ℕ) → k < now.round → specs.Unsettled now.tolerance now.size
+      (specs.rounds now.tolerance now.size k (specs.mirrored (tables.cell now.matrix.now), tables.unit)).0;
+  };
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.diagonal ≡ now.i;
+    done : (k : ℕ) → k < now.i → tables.number (tables.item now.diagonal k) ≡ tables.cells now.size now.work k k;
+    fine : (k : ℕ) → k < now.i → is_finite (tables.item now.diagonal k) ≡ true;
+  };
+  loop-i-2 = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.values ≡ now.i;
+    done : (k : ℕ) → k < now.i → tables.item now.values k ≡ tables.item now.diagonal (specs.place now.order k);
+  };
+}

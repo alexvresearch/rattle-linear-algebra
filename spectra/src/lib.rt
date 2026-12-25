@@ -1,0 +1,323 @@
+//! Eigenvalues and eigenvectors of a symmetric matrix by Jacobi's method.
+//!
+//! A contract names the exact 64-bit operations and their order. None claims
+//! how near a rounded result is to the real one.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use matrices::{Error, Matrix, plain};
+use std::num::MaybeNan;
+
+ghost { use Rattle.matrices.specs as tables };
+ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌ };
+ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
+ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
+ghost { from RattleIeee.Compare use lt };
+ghost { from native.List use length };
+ghost { from std.Bool use false, true };
+ghost { from std.Logic use ◌≢◌ };
+ghost { from std.Path use ◌≡◌ };
+
+type Float = MaybeNan<f64>;
+
+fn float(value: f64) -> Float
+    ensures { result ≡ tables.number value }
+{ MaybeNan::new(value) }
+
+/// Turn two lines of `count` cells into each other. The cells of a line are
+/// `step` places apart.
+fn turn(table: &mut [Float], first: usize, second: usize, step: usize, count: usize, c: Float, s: Float)
+    requires forward { 0 < step }
+    requires inside {
+        (m : ℕ) → m < count → (first + m * step < length table.old) × (second + m * step < length table.old)
+    }
+    requires apart { (m l : ℕ) → m < count → l < count → first + m * step ≢ second + l * step }
+    ensures long { length table.new ≡ length table.old }
+    ensures firsts {
+        (m : ℕ) → m < count → tables.item table.new (first + m * step)
+          ≡ specs.less c s (tables.item table.old (first + m * step)) (tables.item table.old (second + m * step))
+    }
+    ensures seconds {
+        (m : ℕ) → m < count → tables.item table.new (second + m * step)
+          ≡ specs.more c s (tables.item table.old (first + m * step)) (tables.item table.old (second + m * step))
+    }
+    ensures rest {
+        (at : ℕ) → ((m : ℕ) → m < count → (at ≢ first + m * step) × (at ≢ second + m * step))
+        → tables.item table.new at ≡ tables.item table.old at
+    }
+{
+    let mut k = 0usize;
+    while k < count {
+        let one = first + k * step;
+        let two = second + k * step;
+        let x = table[one];
+        let y = table[two];
+        table[one] = c * x - s * y;
+        table[two] = s * x + c * y;
+        k += 1;
+    }
+}
+
+/// The tangent of the angle that clears the cell `pq`.
+fn tangent(pp: Float, qq: Float, pq: Float) -> Float
+    ensures { result ≡ specs.tangent pp qq pq }
+{
+    let ratio = (qq - pp) / (float(2.0) * pq);
+    let size = float(1.0) / (ratio.abs() + (ratio * ratio + float(1.0)).sqrt());
+    if ratio < float(0.0) { -size } else { size }
+}
+
+fn cosine(t: Float) -> Float
+    ensures { result ≡ specs.cosine t }
+{ float(1.0) / (t * t + float(1.0)).sqrt() }
+
+/// One rotation of rows and columns `p` and `q`, unless their cell is
+/// already negligible. `turns` collects the rotations.
+fn rotate(work: &mut [Float], turns: &mut [Float], size: usize, p: usize, q: usize, tolerance: Float)
+    requires inside { (p < q) × (q < size) }
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ size * size) }
+    requires room { (p * size + size ≤ size * size) × (q * size + size ≤ size * size) }
+    ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
+    ensures rotated {
+        (pair : specs.Pair) → specs.Agree size pair work.old turns.old
+        → specs.Agree size (specs.rotated tolerance p q pair) work.new turns.new
+    }
+{
+    let up = p * size;
+    let down = q * size;
+    let pq = work[up + q];
+    if !(pq.abs() <= tolerance) {
+        let t = tangent(work[up + p], work[down + q], pq);
+        let c = cosine(t);
+        let s = t * c;
+        turn(work, p, q, size, size, c, s);
+        turn(work, up, down, 1, size, c, s);
+        work[up + q] = float(0.0);
+        work[down + p] = float(0.0);
+        turn(turns, up, down, 1, size, c, s);
+    }
+}
+
+/// Rotate every pair of rows once.
+fn sweep(work: &mut [Float], turns: &mut [Float], size: usize, tolerance: Float)
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ size * size) }
+    ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
+    ensures swept {
+        (pair : specs.Pair) → specs.Agree size pair work.old turns.old
+        → specs.Agree size (specs.swept tolerance size size pair) work.new turns.new
+    }
+{
+    let mut p = 0usize;
+    while p < size {
+        let mut q = p + 1;
+        while q < size {
+            rotate(work, turns, size, p, q, tolerance);
+            q += 1;
+        }
+        p += 1;
+    }
+}
+
+/// Is every cell off the diagonal negligible?
+fn settled(work: &[Float], size: usize, tolerance: Float) -> bool
+    requires square { length work.now ≡ size * size }
+    ensures yes { result ≡ true → specs.Settled tolerance size (tables.cells size work.now) }
+    ensures no { result ≡ false → specs.Unsettled tolerance size (tables.cells size work.now) }
+{
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            if i != j && !(work[i * size + j].abs() <= tolerance) {
+                return false;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The largest size of a cell, or `None` if some cell is infinite or NaN.
+fn largest(work: &[Float]) -> Option<Float>
+    ensures {
+        elim result [
+          | None ↦ (k : ℕ) × (k < length work.now) × (is_finite (tables.item work.now k) ≡ false)
+          | Some it ↦ (it ≡ specs.largest work.now (length work.now))
+              × ((k : ℕ) → k < length work.now → is_finite (tables.item work.now k) ≡ true)
+          ]
+    }
+{
+    let mut out = float(0.0);
+    let mut k = 0usize;
+    while k < work.len() {
+        if !plain(work[k]).is_finite() {
+            return None;
+        }
+        out = out.max(work[k].abs());
+        k += 1;
+    }
+    Some(out)
+}
+
+/// The lower triangle, and its mirror image above the diagonal.
+fn mirrored(values: &[f64], size: usize) -> Vec<Float>
+    requires square { length values.now ≡ size * size }
+    ensures long { length result ≡ size * size }
+    ensures cells { tables.Agrees size size (specs.mirrored (tables.cells size values.now)) result }
+{
+    let mut out = Vec::with_capacity(values.len());
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            out.push(float(if i < j { values[j * size + i] } else { values[i * size + j] }));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+fn unturned(size: usize, cells: usize) -> Vec<Float>
+    requires square { cells ≡ size * size }
+    ensures long { length result ≡ size * size }
+    ensures cells { tables.Agrees size size tables.unit result }
+{
+    let mut out = Vec::with_capacity(cells);
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            out.push(float(if i == j { 1.0 } else { 0.0 }));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The places of the values from the smallest value to the largest.
+fn arranged(values: &[f64]) -> Vec<usize>
+    requires finite { (k : ℕ) → k < length values.now → is_finite (tables.item values.now k) ≡ true }
+    ensures { specs.Arranged (length values.now) (tables.item values.now) result }
+{
+    let mut order = Vec::with_capacity(values.len());
+    let mut i = 0usize;
+    while i < values.len() {
+        order.push(i);
+        i += 1;
+    }
+    let mut i = 0usize;
+    while i < values.len() {
+        let mut best = i;
+        let mut j = i + 1;
+        while j < values.len() {
+            if values[order[j]] < values[order[best]] {
+                best = j;
+            }
+            j += 1;
+        }
+        let held = order[i];
+        order[i] = order[best];
+        order[best] = held;
+        i += 1;
+    }
+    order
+}
+
+/// The eigenvalues of a symmetric matrix, smallest first, and an eigenvector
+/// for each.
+#[derive(Clone, Debug, Drop)]
+pub struct Eigen {
+    values: Vec<f64>,
+    vectors: Matrix,
+    ghost paired: { (vectors.width ≡ length values) × (vectors.height ≡ length values) },
+}
+
+impl Eigen {
+    /// Only the lower triangle is read. Each round rotates every pair of rows,
+    /// until no cell off the diagonal is more than 2^-52 of the largest cell.
+    pub fn new(matrix: &Matrix) -> Result<Self, Error>
+        ensures found { (it : _) → result ≡ Ok it → specs.Found matrix.now it.values it.vectors }
+        ensures sorted {
+            (it : _) → result ≡ Ok it → (j k : ℕ) → j < k → k < matrix.now.height
+            → lt (tables.item it.values k) (tables.item it.values j) ≡ false
+        }
+        ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < matrix.now.height → is_finite (tables.item it.values k) ≡ true }
+        ensures told { elim result [ Err error ↦ specs.Refused matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
+    {
+        let size = matrix.rows();
+        if size != matrix.cols() {
+            return Err(Error::Shape);
+        }
+        let mut work = mirrored(matrix.data(), size);
+        let Some(scale) = largest(&work) else {
+            return Err(Error::NonFinite);
+        };
+        let tolerance = float(f64::EPSILON) * scale;
+        let mut turns = unturned(size, work.len());
+        let mut round = 0usize;
+        while !settled(&work, size, tolerance) {
+            if round == 60 {
+                return Err(Error::NoConvergence);
+            }
+            sweep(&mut work, &mut turns, size, tolerance);
+            round += 1;
+        }
+        let mut diagonal: Vec<f64> = Vec::with_capacity(size);
+        let mut i = 0usize;
+        while i < size {
+            let value = plain(work[i * size + i]);
+            if !value.is_finite() {
+                return Err(Error::NonFinite);
+            }
+            diagonal.push(value);
+            i += 1;
+        }
+        let order = arranged(&diagonal);
+        let mut values: Vec<f64> = Vec::with_capacity(size);
+        let mut i = 0usize;
+        while i < size {
+            values.push(diagonal[order[i]]);
+            i += 1;
+        }
+        let vectors = gathered(&turns, &order, size);
+        Ok(Self { values, vectors: Matrix::new(size, size, vectors)? })
+    }
+
+    /// The eigenvalues, smallest first.
+    pub fn values(&self) -> &[f64]
+        ensures { result.now ≡ self.now.values }
+    { &self.values }
+
+    /// Column `j` is the eigenvector of value `j`.
+    pub fn vectors(&self) -> &Matrix
+        ensures { result.now ≡ self.now.vectors }
+    { &self.vectors }
+}
+
+/// Column `j` is row `order[j]` of the collected rotations.
+fn gathered(turns: &[Float], order: &[usize], size: usize) -> Vec<f64>
+    requires square { length turns.now ≡ size * size }
+    requires paired { length order.now ≡ size }
+    requires inside { (k : ℕ) → k < size → specs.place order.now k < size }
+    ensures long { length result ≡ size * size }
+    ensures cells {
+        (i j : ℕ) → i < size → j < size
+        → tables.number (tables.cells size result i j) ≡ tables.cells size turns.now (specs.place order.now j) i
+    }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(turns.len());
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            out.push(plain(turns[order[j] * size + i]));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}

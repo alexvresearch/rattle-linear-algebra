@@ -1,3 +1,4 @@
+pub mod Cells
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌^◌
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use Shape
@@ -31,6 +32,10 @@ Grid = ℕ → ℕ → Float
 
 abbrev pub cells : ℕ → List Float → Grid
 cells width list i j = item list (i * width + j)
+
+-- The first rows and columns of a flat table are the grid's.
+abbrev pub Agrees : ℕ → ℕ → Grid → List Float → Type 0
+Agrees height width grid list = (i j : ℕ) → i < height → j < width → cells width list i j ≡ grid i j
 
 abbrev pub cell : Matrix → Grid
 cell matrix = cells matrix.width matrix.values

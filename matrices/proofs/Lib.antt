@@ -1,13 +1,12 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Cells
 use Rattle.matrices.crate.needs {𝓁} as goal
 use Rattle.matrices.specs as specs
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
-from Rattle.matrices.crate.proofs.Cells use Filled, filled-cell, filled-line
+from Rattle.matrices.specs.Cells use Filled, filled-cell, filled-line
 from RattleGenerated.Prelude use Some
 from RattleIeee.Arithmetic use add, mul
 from RattleIeee.Float use Float, binary64

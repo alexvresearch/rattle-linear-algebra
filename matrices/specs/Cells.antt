@@ -15,7 +15,7 @@ Filled width see grid i j list =
     (length list ≡ i * width + j)
       × ((k l : ℕ) → l < width → k * width + l < i * width + j → see (item list (k * width + l)) ≡ grid k l)
 
-order-of : (a b : ℕ) → (a < b) ⊎ ((a ≡ b) ⊎ (b < a))
+pub order-of : (a b : ℕ) → (a < b) ⊎ ((a ≡ b) ⊎ (b < a))
 order-of a b = omega
 
 next-row : (k w : ℕ) → suc k * w ≡ k * w + w
@@ -105,3 +105,9 @@ filled-cell width see grid i j list value column before gives =
             ∙ ap (λ it. see (item (value ∷ []) it)) offset
             ∙ gives ∙ sym (ap₂ grid both.0 both.1)
       ]
+
+pub in-table : (width height i j : ℕ) → i < height → j < width → i * width + j < height * width
+in-table width height i j row column =
+    let rows : suc i * width ≤ height * width = mul-le-mul_right width row in
+    let step = next-row i width in
+    omega only (rows, step, column)

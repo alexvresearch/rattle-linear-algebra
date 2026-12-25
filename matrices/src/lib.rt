@@ -25,6 +25,8 @@ pub enum Error {
     NonFinite,
     /// A penalty is negative, infinite or NaN.
     InvalidPenalty,
+    /// The method did not settle within its number of rounds.
+    NoConvergence,
 }
 
 /// `height` rows of `width` cells.
