@@ -12,8 +12,9 @@ from Rattle.core.specs.Numbers.Elementary.Models.Power use hypot
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
 from Rattle.matrices.types use Error, Matrix
+from Rattle.squares.specs.Lemmas use clear-same, remaining-same, solves-same, stuck-same
 from Rattle.squares.crate.proofs.Grids use
-    in-table, is-below, is-same, not-below, not-same, order-of, other-cell, remaining-same, solves-same, turn-none, turn-one
+    in-table, is-below, is-same, not-below, not-same, order-of, other-cell, turn-none, turn-one
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
 from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
 from RattleIeee.Compare use eq, le, lt
@@ -620,45 +621,6 @@ solve-loop-i-preserved known =
           → tables.number (tables.item it k)
             ≡ div binary64 (specs.remaining grid it k (suc k) (size - suc k) (grid k size)) (grid k k)) (sym new-is) all;
     }
-
--- Two grids that agree on the table stop back substitution at the same place.
-mod _ (size rows : ℕ) (one two : specs.Grid) (same : (i j : ℕ) → i < size → j < size + 1 → one i j ≡ two i j) where
-  largest-same : (i count : ℕ) → i < size → count ≤ size → specs.largest one i count ≡ specs.largest two i count
-  largest-same i zero inside room = refl
-  largest-same i (suc count) inside room =
-      ap₂ (λ a b. greatest a (abs b)) (largest-same i count inside (omega only room)) (same count i (omega only room) (omega only inside))
-
-  sound-same : (i : ℕ) → i < size → specs.Sound one i (i + 1) → specs.Sound two i (i + 1)
-  sound-same i inside sound j less = ap is_finite (sym (same j i (omega only (less, inside)) (omega only inside))) ∙ sound j less
-
-  flat-same : (i : ℕ) → i < size → specs.flat size rows one i ≡ specs.flat size rows two i
-  flat-same i inside =
-      ap₂ (λ a b. le (abs a) (mul binary64 (specs.tolerance size rows) b)) (same i i inside (omega only inside))
-        (largest-same i (i + 1) inside (omega only inside))
-
-  quotient-same : (params : List Float) (i : ℕ) → i < size → specs.quotient size one params i ≡ specs.quotient size two params i
-  quotient-same params i inside =
-      ap₂ (div binary64)
-        (remaining-same one two params params i (suc i) (size - suc i) (one i size)
-            (λ j from less. same i j inside (omega only (less, inside))) (λ _ _ _. refl)
-          ∙ ap (specs.remaining two params i (suc i) (size - suc i)) (same i size inside (omega)))
-        (same i i inside (omega only inside))
-
-  stuck-same : (error : Error) → specs.Stuck size rows one error → specs.Stuck size rows two error
-  stuck-same error (i, params, inside, later, why) =
-      ( i, params, inside
-      , λ k past less. later k past less ∙ quotient-same params k less
-      , elim why [
-          | inl (kind, (j, less, bad)) ↦ inl (kind, (j, less, ap is_finite (sym (same j i (omega only (less, inside)) (omega only inside))) ∙ bad))
-          | inr rest ↦ elim rest [
-              | inl (kind, sound, is) ↦ inr (inl (kind, sound-same i inside sound, sym (flat-same i inside) ∙ is))
-              | inr (kind, sound, is, bad) ↦ inr (inr
-                  (kind, sound-same i inside sound, sym (flat-same i inside) ∙ is, ap is_finite (sym (quotient-same params i inside)) ∙ bad))
-              ]
-          ] )
-
-  clear-same : specs.Clear size rows one → specs.Clear size rows two
-  clear-same clear i inside = (sound-same i inside (clear i inside).0, sym (flat-same i inside) ∙ (clear i inside).1)
 
 one-row : (height width : ℕ) (values : List Float) (i : ℕ) → length values ≡ height * width → i < height
     → length (take width (drop (i * width) values)) ≡ width

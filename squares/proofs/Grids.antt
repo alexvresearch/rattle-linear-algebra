@@ -60,37 +60,6 @@ in-table size i j row column = earlier-row (size + 1) i j size column row
 pub at-most : (i j : ℕ) → (i ≡ j) ⊎ (j < i) → j ≤ i
 at-most i j either = omega only either
 
-pub remaining-same : (one two : Grid) (params others : List Float) (i from count : ℕ) (total : Float)
-    → ((j : ℕ) → from ≤ j → j < from + count → one i j ≡ two i j)
-    → ((j : ℕ) → from ≤ j → j < from + count → item params j ≡ item others j)
-    → remaining one params i from count total ≡ remaining two others i from count total
-remaining-same one two params others i from zero total grids items = refl
-remaining-same one two params others i from (suc count) total grids items =
-    ap (remaining one params i (suc from) count)
-        (ap₂ (λ a b. sub binary64 total (mul binary64 a (number b))) (grids from (omega) (omega)) (items from (omega) (omega)))
-      ∙ remaining-same one two params others i (suc from) count
-          (sub binary64 total (mul binary64 (two i from) (number (item others from))))
-          (λ j low high. grids j (omega only low) (omega only high))
-          (λ j low high. items j (omega only low) (omega only high))
-
-past-all : (size i j : ℕ) → i < size → j < suc i + (size - suc i) → j < size
-past-all size i j inside less = omega only (inside, less)
-
-pub solves-same : (size : ℕ) (grid : Grid) (table params : List Float) → Agrees size grid table
-    → Solves size (cells size table) params → Solves size grid params
-solves-same size grid table params same solved =
-    ( solved.0
-    , λ i inside.
-        solved.1 i inside
-          ∙ ap₂ (λ a b. div binary64 a b)
-              (remaining-same (cells size table) grid params params i (suc i) (size - suc i) (cells size table i size)
-                  (λ j low high. same i j inside (wider size i j inside high)) (λ j _ _. refl)
-                ∙ ap (remaining grid params i (suc i) (size - suc i)) (same i size inside (omega)))
-              (same i i inside (omega only inside)) )
-  where
-    wider : (size i j : ℕ) → i < size → j < suc i + (size - suc i) → j < size + 1
-    wider size i j inside less = omega only (inside, less)
-
 kept-if : (test : Bool) (a b : Float) → test ≡ true → cond test a b ≡ a
 kept-if test a b is = ap (λ it. cond it a b) is
 
