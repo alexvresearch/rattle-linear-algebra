@@ -61,7 +61,9 @@ pub fn tangent(pp: Float, qq: Float, pq: Float) -> Float
     ensures { result ≡ specs.tangent pp qq pq }
 {
     let ratio = (qq - pp) / (float(2.0) * pq);
-    let size = float(1.0) / (ratio.abs() + (ratio * ratio + float(1.0)).sqrt());
+    let far = ratio.abs();
+    // The square of a very large ratio overflows, and the one no longer counts.
+    let size = if float(1e100) < far { float(0.5) / far } else { float(1.0) / (far + (ratio * ratio + float(1.0)).sqrt()) };
     if ratio < float(0.0) { -size } else { size }
 }
 

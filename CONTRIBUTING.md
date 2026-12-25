@@ -41,6 +41,7 @@ indices, integer overflow and panics in the library's own code.
 | [factors](factors/src/lib.rt) | Every cell of the Cholesky factor and every entry of a solution |
 | [squares](squares/src/lib.rt) | Every rotation that takes in an equation, and every entry of the fit |
 | [spectra](spectra/src/lib.rt) | Every rotation and every QR step, that the values are in order, and that the method stopped because each link between two values was negligible |
+| [singular](singular/src/lib.rt) | Every rotation, that the values are in order, and that the method stopped because a whole round found nothing to rotate. Also the rank, every entry of a solution and every cell of the pseudo-inverse |
 | [rotations](rotations/src/lib.rt) | Every cell after two rows or columns are turned into each other, and an order that has each place once. Only the crates inside use it |
 
 For each error, the contract also says what was wrong with the input.

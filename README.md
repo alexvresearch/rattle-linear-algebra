@@ -21,6 +21,8 @@
 - **Square systems** with `Lu`, plus inverses and determinants
 - **Symmetric, positive definite systems** with `Cholesky`
 - **Least squares**, all at once or one equation at a time
+- **Singular values**, rank and pseudo-inverse of any matrix, and least squares
+  when columns depend on each other
 - **Eigenvalues and eigenvectors** of symmetric matrices
 
 Every public function has a [proved contract](CONTRIBUTING.md#proof-coverage).
@@ -34,7 +36,7 @@ You need Docker with Linux x86-64 and AVX2. On Apple silicon it runs under
 translation. You can also [use a compiler that you built](docs/install.md#use-a-compiler-that-you-built).
 
 ```sh
-git clone --branch v0.1.0 https://github.com/alexvresearch/rattle-linear-algebra.git
+git clone --branch v0.2.0 https://github.com/alexvresearch/rattle-linear-algebra.git
 cd rattle-linear-algebra
 ./run
 ```
@@ -76,6 +78,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | --- | --- |
 | Find the currents in a circuit | [Quick start](examples/quickstart.rt) |
 | Fit a line to the length of a spring | [Trend](examples/trend.rt) |
+| Fit data when two columns say the same thing | [Overlap](examples/overlap.rt) |
 | Find how weights on springs swing | [Axes](examples/axes.rt) |
 
 Run one with `./run examples/trend.rt`. The [guide](docs/README.md#choose-a-method)
@@ -93,14 +96,16 @@ which is tuned by hand for each processor.
 | Inverse | 200 × 200 | 2.38 | 0.97 |
 | Cholesky factor | 200 × 200 | 0.59 | 0.16 |
 | Least squares | 800 × 40 | 1.20 | 2.36 |
+| Least squares by singular values | 800 × 40 | 1.45 | 2.40 |
+| Singular values and vectors | 200 × 200 | 26.8 | 14.3 |
 | Eigenvalues and eigenvectors | 200 × 200 | 12.7 | 7.4 |
 
-NumPy is about 2 to 4 times faster on most of them. Least
-squares is faster here, but NumPy does more work in it: it also handles
-columns that depend on each other, which this library refuses.
+NumPy is about 2 to 4 times faster on square matrices. Least squares on a tall
+table is faster here. NumPy always finds singular values for it, so the second
+of the two rows is the like-for-like one.
 
-These are the best of 15 runs, or 9 for eigenvalues, in Linux x86-64 Docker
-under Rosetta on an Apple M4 Pro. [Other sizes and how to run them](benches/README.md)
+These are the best of 15 runs, or 9 for eigenvalues and singular values, in
+Linux x86-64 Docker under Rosetta on an Apple M4 Pro. [Other sizes and how to run them](benches/README.md)
 
 ## Documentation
 

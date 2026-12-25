@@ -1,0 +1,25 @@
+use rotations::{arranged, cosine, largest, tangent, turn};
+use std::num::MaybeNan;
+
+fn float(value: f64) -> MaybeNan<f64> { MaybeNan::new(value) }
+
+fn main() {
+    // The rotation clears the cell off the diagonal, for any ratio.
+    for (p, q, off) in [(2.0, 1.0, 0.5), (1.0, 3.0, -2.0), (1.0, 1.0, 1.0), (1.0, 0.0, 1e-120), (0.0, 1.0, 1e-200), (5.0, 0.0, 1e-280)] {
+        let t = tangent(float(p), float(q), float(off));
+        assert!(t.abs() > float(0.0) && t.abs() <= float(1.0));
+        let c = cosine(t);
+        let s = t * c;
+        let left = c * s * (float(p) - float(q)) + (c * c - s * s) * float(off);
+        assert!(left.abs() <= float(1e-15) * float(off).abs());
+    }
+
+    let mut table = [1.0, 2.0, 3.0, 4.0].map(|x: f64| float(x));
+    turn(&mut table, 0, 2, 1, 2, float(0.0), float(1.0));
+    assert!(table[0] == float(-3.0) && table[1] == float(-4.0) && table[2] == float(1.0) && table[3] == float(2.0));
+
+    assert!(largest(&[float(1.0), float(-3.0)]) == Some(float(3.0)));
+    assert!(largest(&[float(1.0), float(f64::NAN)]).is_none());
+    assert_eq!(arranged(&[3.0, 1.0, 2.0]), vec![1usize, 2, 0]);
+    println!("rotations: ok");
+}

@@ -32,3 +32,7 @@ for size in (50, 200, 500):
     report("cholesky", size, repeats, lambda: np.linalg.cholesky(p))
     report("least_squares", size, repeats, lambda: np.linalg.lstsq(tall, answers, rcond=None))
     report("eigen", size, 3, lambda: np.linalg.eigh(p))
+    report("singular", size, 3, lambda: np.linalg.svd(a, full_matrices=False))
+    report("singular_tall", size, 3, lambda: np.linalg.svd(tall, full_matrices=False))
+    report("any_columns", size, 3, lambda: np.linalg.lstsq(tall, answers, rcond=None))
+    report("pseudo_inverse", size, 3, lambda: np.linalg.pinv(a))

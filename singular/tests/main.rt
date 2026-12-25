@@ -81,6 +81,14 @@ fn main() {
     let values = Svd::new(&a).unwrap();
     assert!((values.values()[1] / 1e-20 - 1.0).abs() < 1e-14 && (values.values()[2] / 1e-40 - 1.0).abs() < 1e-14);
 
+    // All ones: one value, and nothing but rounding in the other rows.
+    for (rows, cols) in [(40usize, 40usize), (200, 30), (30, 200)] {
+        let a = Matrix::new(rows, cols, vec![1.0; rows * cols]).unwrap();
+        let found = Svd::new(&a).unwrap();
+        let top = (rows as f64 * cols as f64).sqrt();
+        assert!((found.values()[0] / top - 1.0).abs() < 1e-14 && found.values()[1] < 1e-13 && found.rank() == 1);
+    }
+
     // Columns that depend on each other.
     let a = filled(30, 4, 9).multiply(&filled(4, 12, 5)).unwrap();
     let found = Svd::new(&a).unwrap();

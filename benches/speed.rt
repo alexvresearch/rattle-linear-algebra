@@ -1,6 +1,6 @@
 //! Times each operation. Prints its name, the size and the best time of
 //! several runs in microseconds.
-use linear_algebra::{Cholesky, Eigen, Lu, Matrix, least_squares};
+use linear_algebra::{Cholesky, Eigen, Lu, Matrix, Svd, least_squares};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -54,5 +54,9 @@ fn main() {
         report("cholesky", size, repeats, || Cholesky::new(&p).unwrap());
         report("least_squares", size, repeats, || least_squares(&tall, answers.data(), 0.0).unwrap());
         report("eigen", size, 3, || Eigen::new(&p).unwrap());
+        report("singular", size, 3, || Svd::new(&a).unwrap());
+        report("singular_tall", size, 3, || Svd::new(&tall).unwrap());
+        report("any_columns", size, 3, || Svd::new(&tall).unwrap().solve(answers.data()).unwrap());
+        report("pseudo_inverse", size, 3, || Svd::new(&a).unwrap().pseudo_inverse().unwrap());
     }
 }

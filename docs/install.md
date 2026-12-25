@@ -6,7 +6,7 @@ Use Git, tar and Docker with Linux x86-64 and AVX2 support. On Apple silicon
 the Linux container runs under translation. The community macOS port is untested.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/alexvresearch/rattle-linear-algebra.git
+git clone --branch v0.2.0 https://github.com/alexvresearch/rattle-linear-algebra.git
 cd rattle-linear-algebra
 ./run examples/quickstart.rt
 ```
@@ -78,7 +78,7 @@ In `sample/MODULE.bazel`, declare the local library.
 module(name = "sample")
 
 bazel_dep(name = "rattle")
-bazel_dep(name = "rattle_linear_algebra", version = "0.1.0")
+bazel_dep(name = "rattle_linear_algebra", version = "0.2.0")
 local_path_override(
     module_name = "rattle_linear_algebra",
     path = "../rattle-linear-algebra",

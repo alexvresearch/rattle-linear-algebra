@@ -81,7 +81,7 @@ fn level(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, p: 
     let up = p * width;
     let down = q * width;
     let sums = products(work, up, down, width);
-    if sums.2.abs() <= small * (sums.0.sqrt() * sums.1.sqrt()) + float(f64::MIN_POSITIVE) {
+    if sums.2.abs() <= small * (sums.0.sqrt() * sums.1.sqrt()) + float(1e-290) {
         return false;
     }
     let t = tangent(sums.0, sums.1, sums.2);

@@ -42,9 +42,9 @@ Agree size width pair work turns = Agrees size width pair.0 work × Agrees size 
 abbrev pub State : Type 0
 State = Pair × Bool
 
--- The smallest number with all its digits.
+-- 1e-290. Products below it are lost to underflow.
 abbrev pub floor : Float
-floor = number (of_bits binary64 4503599627370496)
+floor = number (of_bits binary64 268231017195544690)
 
 -- Two lines with these products count as being at right angles.
 abbrev pub right : (small pp qq pq : Float) → Bool

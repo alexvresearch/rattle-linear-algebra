@@ -31,7 +31,9 @@ abbrev pub ratio : (pp qq pq : Float) → Float
 ratio pp qq pq = div binary64 (sub binary64 qq pp) (mul binary64 two pq)
 
 abbrev pub steep : Float → Float
-steep at = div binary64 one (add binary64 (abs at) (sqrt binary64 (add binary64 (mul binary64 at at) one)))
+steep at =
+    cond (lt (number (of_bits binary64 6103021453049119613)) (abs at)) (div binary64 (number (of_bits binary64 4602678819172646912)) (abs at))
+      (div binary64 one (add binary64 (abs at) (sqrt binary64 (add binary64 (mul binary64 at at) one))))
 
 -- The smaller of the two tangents that clear the cell `pq`.
 abbrev pub tangent : (pp qq pq : Float) → Float

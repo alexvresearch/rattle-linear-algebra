@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- `Svd` for the singular values and vectors of any matrix. It also gives the
+  rank, the condition number, the pseudo-inverse and the shortest least squares
+  solution when columns depend on each other.
 - `Eigen` is about 6 times faster at 200 rows and 4 to 5 times at 50. It now
   reduces the matrix to three diagonals and runs QR steps on those, instead of
   Jacobi's method. The last digits of a result can differ, and so can the sign

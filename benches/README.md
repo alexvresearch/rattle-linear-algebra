@@ -22,14 +22,27 @@ Times in milliseconds on one core. Lower is faster.
 | Eigenvalues and eigenvectors | 50 × 50 | 0.217 | 0.373 | 0.58 |
 | | 200 × 200 | 12.708 | 7.446 | 1.7 |
 | | 500 × 500 | 192.971 | 57.119 | 3.4 |
+| Singular values and vectors | 50 × 50 | 0.423 | 0.711 | 0.59 |
+| | 200 × 200 | 26.828 | 14.256 | 1.9 |
+| | 500 × 500 | 416.647 | 117.827 | 3.5 |
+| Singular values of a tall table | 200 × 10 | 0.032 | 0.147 | 0.22 |
+| | 800 × 40 | 1.418 | 2.720 | 0.52 |
+| | 2000 × 100 | 19.364 | 21.857 | 0.89 |
+| Least squares by singular values | 200 × 10 | 0.033 | 0.140 | 0.24 |
+| | 800 × 40 | 1.446 | 2.395 | 0.60 |
+| | 2000 × 100 | 19.817 | 17.386 | 1.1 |
+| Pseudo-inverse | 50 × 50 | 0.457 | 0.723 | 0.63 |
+| | 200 × 200 | 28.243 | 14.908 | 1.9 |
+| | 500 × 500 | 441.755 | 127.164 | 3.5 |
 
 The solve and the inverse include factoring the matrix. `numpy.linalg.lstsq`
 finds singular values, so it also handles columns that depend on each other.
-This library refuses those.
+`least_squares` refuses those. `Svd::solve` takes them, and is the like-for-like
+row.
 
 Each number is the best run of three programs. A program repeats an operation
 50 times at the smallest size, 5 times at the others and 3 times for
-eigenvalues. Both programs use the same numbers. They ran in Linux x86-64
+eigenvalues and singular values. Both programs use the same numbers. They ran in Linux x86-64
 Docker under Rosetta on an Apple M4 Pro, with Python 3.12.16 and NumPy 2.3.5
 on one OpenBLAS thread. Translation can affect each of them differently, so
 expect other ratios on an x86-64 machine.
@@ -43,4 +56,4 @@ docker run --rm -i --platform linux/amd64 --cpus 1 -e OPENBLAS_NUM_THREADS=1 pyt
 ```
 
 Each line has the operation, the size and the time in microseconds. For least
-squares, size `n` means `4n` rows and `n / 5` columns.
+squares and tall tables, size `n` means `4n` rows and `n / 5` columns.

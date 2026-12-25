@@ -10,6 +10,7 @@
 | The same, and the matrix is a covariance, a kernel or another symmetric, positive definite one | `Cholesky` |
 | More equations than unknowns, with noise | `least_squares` |
 | Equations that arrive one by one, or too many for memory | `Triangle` |
+| Columns that may depend on each other, or fewer equations than unknowns | `Svd` |
 | A symmetric matrix, and you want its main directions | `Eigen` |
 
 ## Solve more than once
@@ -43,6 +44,25 @@ println!("{}", norm(&miss) / norm(&target));
 
 A result near `1e-16` is as good as it gets. If it is much larger, look at the
 units of your columns or at columns that nearly repeat each other.
+
+## Handle columns that depend on each other
+
+`least_squares` returns `Singular` when one column is a combination of others,
+since many answers fit equally well. `Svd` picks the shortest of them. The
+[example](../examples/overlap.rt) has the same temperature in two units.
+
+```rust
+let parts = Svd::new(&matrix)?;
+println!("{} of {} columns are independent", parts.rank(), matrix.cols());
+let fit = parts.solve(&target)?;
+```
+
+Singular values up to `cutoff()` count as zero. The cutoff to start with only
+allows for rounding. If your data has noise, a larger one gives a steadier fit:
+
+```rust
+let steady = parts.with_cutoff(0.01);
+```
 
 ## Fit one equation at a time
 
