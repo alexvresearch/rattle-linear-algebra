@@ -1,6 +1,6 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64 use abs
-from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
 from Rattle.matrices.specs use Agrees, Grid, cell, cells, item, nought, number, one, unit
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NoConvergence, NonFinite, Shape
@@ -106,12 +106,20 @@ Line = List Float × List Float × Grid
 abbrev pub Follows : ℕ → Line → (d e turns : List Float) → Type 0
 Follows size line d e turns = (d ≡ line.0) × (e ≡ line.1) × Agrees size size line.2 turns
 
-abbrev pub tiny : (d e : List Float) → ℕ → Bool
-tiny d e i = le (abs (item e i)) (mul binary64 epsilon (add binary64 (abs (item d (i - 1))) (abs (item d i))))
+abbrev pub largest : List Float → ℕ → Float
+largest list zero = nought
+largest list (suc count) = greatest (largest list count) (abs (item list count))
 
-abbrev pub origin : (d e : List Float) → ℕ → ℕ
-origin d e zero = zero
-origin d e (suc i) = cond (tiny d e (suc i)) (suc i) (origin d e i)
+-- Below this a link counts as zero.
+abbrev pub least : (d e : List Float) → Float
+least d e = mul binary64 epsilon (greatest (largest d (length d)) (largest e (length e)))
+
+abbrev pub tiny : (small : Float) (e : List Float) → ℕ → Bool
+tiny small e i = le (abs (item e i)) small
+
+abbrev pub origin : (small : Float) (e : List Float) → ℕ → ℕ
+origin small e zero = zero
+origin small e (suc i) = cond (tiny small e (suc i)) (suc i) (origin small e i)
 
 -- The values `a` and `g` with the link `b`, turned into each other.
 abbrev pub high : (c s a b g : Float) → Float
@@ -168,30 +176,30 @@ passed lo hi line = (chased lo hi (hi - suc lo) line).0
 abbrev pub Stage : Type 0
 Stage = Line × ℕ × ℕ
 
-abbrev pub loose : Stage → Bool
-loose stage = tiny stage.0.0 stage.0.1 (stage.1 - 1)
+abbrev pub loose : Float → Stage → Bool
+loose small stage = tiny small stage.0.1 (stage.1 - 1)
 
-abbrev pub next_stage : Stage → Stage
-next_stage stage =
-    cond (loose stage) (stage.0, stage.1 - 1, 0)
-      (passed (origin stage.0.0 stage.0.1 (stage.1 - 1 - 1)) (stage.1 - 1) stage.0, stage.1, suc stage.2)
+abbrev pub next_stage : Float → Stage → Stage
+next_stage small stage =
+    cond (loose small stage) (stage.0, stage.1 - 1, 0)
+      (passed (origin small stage.0.1 (stage.1 - 1 - 1)) (stage.1 - 1) stage.0, stage.1, suc stage.2)
 
-abbrev pub stages : (size : ℕ) → Line → ℕ → Stage
-stages size line zero = (line, size, 0)
-stages size line (suc count) = next_stage (stages size line count)
+abbrev pub stages : (small : Float) (size : ℕ) → Line → ℕ → Stage
+stages small size line zero = (line, size, 0)
+stages small size line (suc count) = next_stage small (stages small size line count)
 
 -- The method goes on while a value is linked and it has steps left.
-abbrev pub Goes : Stage → Type 0
-Goes stage = (1 < stage.1) × ((loose stage ≡ true) ⊎ (stage.2 ≢ 30))
+abbrev pub Goes : Float → Stage → Type 0
+Goes small stage = (1 < stage.1) × ((loose small stage ≡ true) ⊎ (stage.2 ≢ 30))
 
-abbrev pub Went : (size : ℕ) → Line → ℕ → Type 0
-Went size line count = (k : ℕ) → k < count → Goes (stages size line k)
+abbrev pub Went : (small : Float) (size : ℕ) → Line → ℕ → Type 0
+Went small size line count = (k : ℕ) → k < count → Goes small (stages small size line k)
 
-abbrev pub Stuck : Stage → Type 0
-Stuck stage = (1 < stage.1) × (loose stage ≡ false) × (stage.2 ≡ 30)
+abbrev pub Stuck : Float → Stage → Type 0
+Stuck small stage = (1 < stage.1) × (loose small stage ≡ false) × (stage.2 ≡ 30)
 
-abbrev pub Stopped : Stage → Bool → Type 0
-Stopped stage free = cond free (stage.1 ≤ 1) (Stuck stage)
+abbrev pub Stopped : Float → Stage → Bool → Type 0
+Stopped small stage free = cond free (stage.1 ≤ 1) (Stuck small stage)
 
 abbrev pub Broken : List Float → Type 0
 Broken list = (k : ℕ) × (k < length list) × (is_finite (item list k) ≡ false)
@@ -231,11 +239,11 @@ Start matrix d e =
     Lists matrix.height (λ i. (straightened matrix).0 i i) d × Lists matrix.height (left (straightened matrix).0) e
 
 abbrev pub after : Matrix → (d e : List Float) → ℕ → Stage
-after matrix d e count = stages matrix.height (d, e, (straightened matrix).1) count
+after matrix d e count = stages (least d e) matrix.height (d, e, (straightened matrix).1) count
 
 -- The method got to this stage.
 abbrev pub Reached : Matrix → (d e : List Float) → ℕ → Type 0
-Reached matrix d e count = Start matrix d e × Went matrix.height (d, e, (straightened matrix).1) count
+Reached matrix d e count = Start matrix d e × Went (least d e) matrix.height (d, e, (straightened matrix).1) count
 
 abbrev pub Found : Matrix → List Float → Matrix → Type 0
 Found matrix values vectors =
@@ -252,7 +260,7 @@ Refused matrix error =
       ⊎ (((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
           × ((d : List Float) × (e : List Float) × Start matrix d e × (Broken d ⊎ Broken e)))
       ⊎ (((error ≡ NoConvergence) × (matrix.height ≡ matrix.width)
-          × ((d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count × Stuck (after matrix d e count)))
+          × ((d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count × Stuck (least d e) (after matrix d e count)))
       ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
           × ((d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count
               × ((after matrix d e count).1 ≤ 1) × Broken (after matrix d e count).0.0)))))

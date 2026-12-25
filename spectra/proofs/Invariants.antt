@@ -66,7 +66,7 @@ abbrev pub origin : goal.origin-given {0}
 origin = record {
   loop-i = λ now. record {
     inside : now.i ≤ now.last;
-    done : specs.origin now.d.now now.e.now now.i ≡ specs.origin now.d.now now.e.now now.last;
+    done : specs.origin now.small now.e.now now.i ≡ specs.origin now.small now.e.now now.last;
   };
 }
 
@@ -90,9 +90,18 @@ free = record {
     few : now.tries ≤ 30;
     long : (length now.d.old ≡ now.size) × (length now.e.old ≡ now.size) × (length now.turns.old ≡ now.size * now.size);
     done : (line : specs.Line) → specs.Follows now.size line now.args.d.old now.args.e.old now.args.turns.old
-      → (count : ℕ) × specs.Follows now.size (specs.stages now.size line count).0 now.d.old now.e.old now.turns.old
-        × ((specs.stages now.size line count).1 ≡ now.left) × ((specs.stages now.size line count).2 ≡ now.tries)
-        × specs.Went now.size line count;
+      → (count : ℕ) × specs.Follows now.size (specs.stages now.small now.size line count).0 now.d.old now.e.old now.turns.old
+        × ((specs.stages now.small now.size line count).1 ≡ now.left) × ((specs.stages now.small now.size line count).2 ≡ now.tries)
+        × specs.Went now.small now.size line count;
+  };
+}
+
+abbrev pub largest : goal.largest-given {0}
+largest = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.work.now;
+    fine : (k : ℕ) → k < now.k → is_finite (tables.item now.work.now k) ≡ true;
+    done : now.out ≡ specs.largest now.work.now now.k;
   };
 }
 

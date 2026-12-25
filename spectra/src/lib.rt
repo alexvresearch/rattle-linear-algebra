@@ -163,19 +163,19 @@ fn beside(work: &[Float], size: usize) -> Vec<Float>
 }
 
 /// Is the link between value `i` and the one before it negligible?
-fn tiny(d: &[Float], e: &[Float], i: usize) -> bool
-    requires inside { (0 < i) × (i < length d.now) × (i < length e.now) }
-    ensures { result ≡ specs.tiny d.now e.now i }
-{ e[i].abs() <= float(f64::EPSILON) * (d[i - 1].abs() + d[i].abs()) }
+fn tiny(e: &[Float], i: usize, small: Float) -> bool
+    requires inside { i < length e.now }
+    ensures { result ≡ specs.tiny small e.now i }
+{ e[i].abs() <= small }
 
 /// The first value of the linked run that ends in value `last`.
-fn origin(d: &[Float], e: &[Float], last: usize) -> usize
-    requires inside { (last < length d.now) × (last < length e.now) }
+fn origin(e: &[Float], last: usize, small: Float) -> usize
+    requires inside { last < length e.now }
     ensures below { result ≤ last }
-    ensures value { result ≡ specs.origin d.now e.now last }
+    ensures value { result ≡ specs.origin small e.now last }
 {
     let mut i = last;
-    while i > 0 && !tiny(d, e, i) {
+    while i > 0 && !tiny(e, i, small) {
         i -= 1;
     }
     i
@@ -237,32 +237,54 @@ fn pass(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, lo: 
 }
 
 /// QR steps until no link is left. False if 30 steps don't free a value.
-fn free(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize) -> bool
+fn free(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, small: Float) -> bool
     requires long { (length d.old ≡ size) × (length e.old ≡ size) × (length turns.old ≡ size * size) }
     ensures long { (length d.new ≡ size) × (length e.new ≡ size) × (length turns.new ≡ size * size) }
     ensures done {
         (line : specs.Line) → specs.Follows size line d.old e.old turns.old
-        → (count : ℕ) × specs.Follows size (specs.stages size line count).0 d.new e.new turns.new
-          × specs.Went size line count × specs.Stopped (specs.stages size line count) result
+        → (count : ℕ) × specs.Follows size (specs.stages small size line count).0 d.new e.new turns.new
+          × specs.Went small size line count × specs.Stopped small (specs.stages small size line count) result
     }
 {
     let mut left = size;
     let mut tries = 0usize;
     while left > 1 {
         let hi = left - 1;
-        if tiny(d, e, hi) {
+        if tiny(e, hi, small) {
             left = hi;
             tries = 0;
         } else {
             if tries == 30 {
                 return false;
             }
-            let lo = origin(d, e, hi - 1);
+            let lo = origin(e, hi - 1, small);
             pass(d, e, turns, size, lo, hi);
             tries += 1;
         }
     }
     true
+}
+
+/// The largest size of a cell, or `None` if some cell is infinite or NaN.
+fn largest(work: &[Float]) -> Option<Float>
+    ensures {
+        elim result [
+          | None ↦ (k : ℕ) × (k < length work.now) × (is_finite (tables.item work.now k) ≡ false)
+          | Some it ↦ (it ≡ specs.largest work.now (length work.now))
+              × ((k : ℕ) → k < length work.now → is_finite (tables.item work.now k) ≡ true)
+          ]
+    }
+{
+    let mut out = float(0.0);
+    let mut k = 0usize;
+    while k < work.len() {
+        if !plain(work[k]).is_finite() {
+            return None;
+        }
+        out = out.max(work[k].abs());
+        k += 1;
+    }
+    Some(out)
 }
 
 /// Is no cell infinite or NaN?
@@ -356,7 +378,8 @@ pub struct Eigen {
 }
 
 impl Eigen {
-    /// Only the lower triangle is read. `NoConvergence` means that 30 QR steps
+    /// Only the lower triangle is read. A link between two values counts as zero
+    /// below 2^-52 of the largest number on the three diagonals. `NoConvergence` means that 30 QR steps
     /// did not free the next value.
     pub fn new(matrix: &Matrix) -> Result<Self, Error>
         ensures found { (it : _) → result ≡ Ok it → specs.Found matrix.now it.values it.vectors }
@@ -379,13 +402,14 @@ impl Eigen {
         straighten(&mut work, &mut turns, size);
         let mut d = middle(&work, size);
         let mut e = beside(&work, size);
-        if !all_finite(&d) {
+        let Some(top) = largest(&d) else {
             return Err(Error::NonFinite);
-        }
-        if !all_finite(&e) {
+        };
+        let Some(side) = largest(&e) else {
             return Err(Error::NonFinite);
-        }
-        if !free(&mut d, &mut e, &mut turns, size) {
+        };
+        let small = float(f64::EPSILON) * top.max(side);
+        if !free(&mut d, &mut e, &mut turns, size, small) {
             return Err(Error::NoConvergence);
         }
         finish(&d, &turns, size)

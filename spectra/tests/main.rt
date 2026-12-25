@@ -102,6 +102,43 @@ fn main() {
     let a = Matrix::new(12, 12, vec![1.0; 144]).unwrap();
     check(&a, &Eigen::new(&a).unwrap());
 
+    // Rows and columns whose sizes differ by up to 24 orders of magnitude.
+    // The noise of the large ones is far above the small ones.
+    for step in [0.1, 10.0] {
+        let n = 200usize;
+        let mut seed = 7usize;
+        let mut cells = vec![0.0; n * n];
+        let mut scales = Vec::new();
+        let mut scale = 1.0;
+        let mut i = 0usize;
+        while i < n {
+            scales.push(scale);
+            if i % 8 == 7 { scale *= step; }
+            i += 1;
+        }
+        i = 0;
+        while i < n {
+            let mut j = 0usize;
+            while j <= i {
+                seed = (seed * 1103515245 + 12345) % 2147483648;
+                let value = (seed as f64 / 1073741824.0 - 1.0) * scales[i] * scales[j];
+                cells[i * n + j] = value;
+                cells[j * n + i] = value;
+                j += 1;
+            }
+            i += 1;
+        }
+        let a = Matrix::new(n, n, cells).unwrap();
+        let found = Eigen::new(&a).unwrap();
+        let left = a.multiply(found.vectors()).unwrap();
+        i = 0;
+        while i < n * n {
+            let right = found.vectors().data()[i] * found.values()[i % n];
+            assert!((left.data()[i] - right).abs() <= 1e-13 * a.norm());
+            i += 1;
+        }
+    }
+
     // Close to the largest number the rotations overflow.
     assert_eq!(Eigen::new(&Matrix::new(3, 3, vec![1.7e308; 9]).unwrap()).unwrap_err(), Error::NonFinite);
 
