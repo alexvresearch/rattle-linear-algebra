@@ -1,0 +1,24 @@
+//! Fit a line to the length of a spring under six weights.
+use linear_algebra::{Matrix, least_squares, norm};
+
+fn main() {
+    let grams = [0.0, 50.0, 100.0, 150.0, 200.0, 250.0];
+    let lengths = [12.1, 13.0, 14.2, 14.9, 16.1, 17.0];
+
+    let mut cells = Vec::new();
+    for weight in grams {
+        cells.push(1.0);
+        cells.push(weight);
+    }
+    let rows = Matrix::new(6, 2, cells).unwrap();
+    let fit = least_squares(&rows, &lengths, 0.0).unwrap();
+
+    let mut misses = rows.apply(&fit).unwrap();
+    let mut i = 0usize;
+    while i < 6 {
+        misses[i] -= lengths[i];
+        i += 1;
+    }
+    println!("{:.2} cm unloaded, {:.4} cm per gram", fit[0], fit[1]);
+    println!("size of the misses: {:.3} cm", norm(&misses));
+}

@@ -28,7 +28,7 @@ compile() {
 case "${1-example}" in
     example) compile examples/quickstart.rt ;;
     bench)
-        compile "benches/${2-multiply}.rt" release |
+        compile "benches/${2-speed}.rt" release |
             with_rattle sh -c 'cat >"$PWD/app"; chmod +x "$PWD/app"; exec "$PWD/app"'
         ;;
     test) for name in $names; do compile "$name/tests/main.rt"; done ;;
@@ -60,7 +60,7 @@ case "${1-example}" in
                     $(for name in $names; do echo "//$name:$name"; done) //:linear_algebra
             '
         ;;
-    check) ./run test; ./run example; exec ./run prove ;;
+    check) ./run test; for file in examples/*.rt; do ./run "$file"; done; exec ./run prove ;;
     *.rt) compile "$1" ;;
     *) echo "usage: ./run [example|test|bench|prove|check|examples/file.rt]" >&2; exit 2 ;;
 esac

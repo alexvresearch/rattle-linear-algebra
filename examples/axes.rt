@@ -1,0 +1,22 @@
+//! Three equal weights are joined by springs. Find how fast each way of
+//! swinging is, and its shape.
+use linear_algebra::{Eigen, Error, Matrix};
+
+fn main() -> Result<(), Error> {
+    let springs = Matrix::new(3, 3, vec![
+        2.0, -1.0, 0.0,
+        -1.0, 2.0, -1.0,
+        0.0, -1.0, 2.0,
+    ])?;
+    let found = Eigen::new(&springs)?;
+    let mut j = 0usize;
+    while j < 3 {
+        // A vector and its negative are the same axis. Start with a positive cell.
+        let sign = if found.vectors().get(0, j) < Some(0.0) { -1.0 } else { 1.0 };
+        let shape = found.vectors().scale(sign).transpose();
+        let row = shape.row(j);
+        println!("rate {:.3}: {:.3} {:.3} {:.3}", found.values()[j].sqrt(), row[0], row[1], row[2]);
+        j += 1;
+    }
+    Ok(())
+}

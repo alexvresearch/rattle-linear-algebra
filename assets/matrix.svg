@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 80" fill="none">
+  <title>Rattle Linear Algebra</title>
+  <g stroke="#4f78d1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 6H8V74H18"/>
+    <path d="M78 6H88V74H78"/>
+  </g>
+  <rect x="22" y="12" width="14" height="14" rx="4" fill="#0d9488"/>
+  <rect x="22" y="33" width="14" height="14" rx="4" fill="#4f78d1"/>
+  <rect x="41" y="33" width="14" height="14" rx="4" fill="#0d9488"/>
+  <rect x="22" y="54" width="14" height="14" rx="4" fill="#4f78d1"/>
+  <rect x="41" y="54" width="14" height="14" rx="4" fill="#4f78d1"/>
+  <rect x="60" y="54" width="14" height="14" rx="4" fill="#0d9488"/>
+</svg>

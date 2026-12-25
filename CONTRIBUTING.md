@@ -1,0 +1,52 @@
+# Contributing to Rattle Linear Algebra
+
+## Run the checks
+
+Use Docker with Linux x86-64 and AVX2. On Apple silicon it runs under
+translation. The [runner](run) pins the Rattle image and streams the source
+into it. To use your own build of the compiler instead, set
+[`RATTLE_SOURCE`](docs/install.md#use-a-compiler-that-you-built).
+
+| Command | What it checks |
+| --- | --- |
+| `./run pivots/tests/main.rt` | One test program |
+| `./run test` | All test programs |
+| `./run prove` | The proofs of the whole library |
+| `./run check` | Tests, examples and proofs |
+| `./run bench speed` | [Times of each operation](benches/README.md) |
+
+Tests, examples and benchmarks are built without proofs, and the compiler
+prints a note about it. Check the exit status of `./run prove` for the library.
+
+## Change or add an operation
+
+1. Write the contract first. It says what the function returns, when it
+   fails and with which error. Every public function has one, without exceptions.
+2. Test it against a plain loop or a known answer. Cover empty sizes, sizes
+   that do not fit, NaN and infinity.
+3. Update the [API reference](API.md) and the [changelog](CHANGELOG.md).
+4. For a change in speed, run the benchmark before and after on the same machine.
+
+The code is plain Rattle. No file uses the Rust dialect.
+
+## Proof coverage
+
+Every public function has a proved contract. The proofs also rule out bad
+indices, integer overflow and panics in the library's own code.
+
+| Crate | What its contracts say |
+| --- | --- |
+| [matrices](matrices/src/lib.rt) | Every cell of a sum, product or transpose, as the exact 64-bit operations in their order |
+| [pivots](pivots/src/lib.rt) | Which row each round picks and what it leaves in each cell, every entry of a solution or an inverse, and the determinant |
+| [factors](factors/src/lib.rt) | Every cell of the Cholesky factor and every entry of a solution |
+| [squares](squares/src/lib.rt) | Every rotation that takes in an equation, and every entry of the fit |
+| [spectra](spectra/src/lib.rt) | Every rotation of each round, that the values are in order, and that the method stopped because the matrix was diagonal to within its tolerance |
+
+For each error, the contract also says what was wrong with the input.
+
+### What is not proved
+
+A contract gives the exact rounded result. It does not say how near that is
+to the true answer. That depends on the input, and only the tests look at it.
+They multiply factors back together and solve for known answers. The proofs do
+not cover speed or memory. They rely on the toolchain and its standard library.

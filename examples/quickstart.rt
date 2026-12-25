@@ -1,0 +1,18 @@
+//! Three loops of a circuit share resistors. Solve for the current in each.
+use linear_algebra::{Lu, Matrix, dot};
+
+fn main() {
+    let resistances = Matrix::new(3, 3, vec![
+        11.0, -3.0, 0.0,
+        -3.0, 6.0, -1.0,
+        0.0, -1.0, 3.0,
+    ]).unwrap();
+    let volts = [30.0, 5.0, -25.0];
+
+    let factor = Lu::new(&resistances).unwrap();
+    let amps = factor.solve(&volts).unwrap();
+
+    println!("currents: {:.3} {:.3} {:.3} A", amps[0], amps[1], amps[2]);
+    println!("power: {:.3} W", dot(&volts, &amps).unwrap());
+    println!("determinant: {:.1}", factor.determinant());
+}

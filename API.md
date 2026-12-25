@@ -1,0 +1,92 @@
+# API reference
+
+Import from `linear_algebra`. Each function's [contract](CONTRIBUTING.md#proof-coverage)
+is in the source next to it. Cells are `f64` and are stored row by row. Rows
+and columns count from zero.
+
+## Matrix
+
+| Call | Result |
+| --- | --- |
+| `Matrix::new(rows, cols, values)` | A matrix from its cells, row after row. `Shape` if their number is not `rows * cols`. |
+| `Matrix::identity(size)` | Ones on the diagonal and zeros elsewhere. `Shape` if the number of cells overflows. |
+| `rows()`, `cols()` | The size. |
+| `data()` | All cells as one slice, row after row. |
+| `get(row, col)` | One cell, or `None` outside the matrix. |
+| `row(i)` | One row as a slice. `i` has to be less than `rows()`. |
+| `transpose()` | Rows and columns swapped. |
+| `add(&other)`, `subtract(&other)` | Cell by cell. `Shape` if the sizes differ. |
+| `scale(by)` | Each cell times one number. |
+| `multiply(&other)` | The matrix product. `Shape` if `self.cols() != other.rows()`. |
+| `apply(&vector)` | The matrix times a column. `Shape` if the length is not `cols()`. |
+| `trace()` | The sum of the diagonal. `Shape` if the matrix is not square. |
+| `norm()` | The Frobenius norm: the root of the sum of all squares. |
+
+`row` has a condition instead of an error. Proved code has to show that the
+row exists. Without proofs nothing checks it.
+
+Two functions work on slices. `dot(a, b)` adds the products from left to right
+and returns `Shape` if the lengths differ. `norm(values)` is the Euclidean
+length. Both can overflow for very large numbers.
+
+## Square systems
+
+`Lu` works for any square matrix that is not singular. It picks the largest
+cell of each column as the pivot. Keep it to solve several times.
+
+| Call | Result |
+| --- | --- |
+| `Lu::new(&matrix)` | Factor a matrix. `Shape` if it is not square, `Singular` if a column has no pivot, `NonFinite` if a cell is or becomes infinite or NaN. |
+| `solve(&target)` | The vector whose product with the matrix is `target`. `Shape` if the length is wrong. |
+| `solve_matrix(&target)` | The same for every column of a matrix at once. |
+| `inverse()` | The inverse. To solve a system, `solve` is faster and more exact. |
+| `determinant()` | The product of the pivots, with the sign of the row swaps. |
+| `size()`, `order()` | The number of rows, and the row of the matrix that each row came from. |
+| `data()` | Both triangles in one table. The lower one's diagonal is all ones and is not stored. |
+
+`determinant(&matrix)` is a shortcut that also gives `0.0` for a singular
+matrix. Rounding can hide that a matrix is singular, so a tiny pivot or a very
+large answer deserves a second look.
+
+## Symmetric, positive definite systems
+
+`Cholesky` does about half the work of `Lu`. It reads the lower triangle only,
+so it does not notice a matrix that is not symmetric.
+
+| Call | Result |
+| --- | --- |
+| `Cholesky::new(&matrix)` | The lower triangle whose product with its own transpose is the matrix. `Shape` if it is not square, `NotPositive` if a pivot is not a positive finite number. |
+| `solve(&target)` | The vector whose product with the matrix is `target`. |
+| `size()`, `data()` | The number of rows, and the triangle with zeros above it. |
+
+## Least squares
+
+| Call | Result |
+| --- | --- |
+| `least_squares(&matrix, &target, penalty)` | The vector whose product with the matrix is nearest to `target`. `penalty` times each squared entry counts as error too, as in ridge regression. Pass `0.0` for none. |
+| `Triangle::new(size, free, penalty)` | The same, one equation at a time, for data that does not fit in memory. The first `free` unknowns have no penalty. |
+| `absorb(&mut row)` | Take in one equation: a factor for each unknown, then the response. |
+| `solve(rows)` | The best fit so far. `rows` is the number of equations taken in. |
+
+`absorb` needs a row of `size + 1` cells. Like `Matrix::row`, it has that as a
+condition for proved code and not as an error.
+
+The others return `Shape` for sizes that do not fit, `InvalidPenalty` for a negative
+or non-finite penalty, `Singular` if some columns are combinations of others,
+and `NonFinite` if the numbers overflow.
+
+## Eigenvalues
+
+| Call | Result |
+| --- | --- |
+| `Eigen::new(&matrix)` | Eigenvalues and eigenvectors of a symmetric matrix by Jacobi's method. Only the lower triangle is read. |
+| `values()` | The eigenvalues, smallest first. |
+| `vectors()` | A matrix whose column `j` belongs to value `j`. Each has length one, and its sign can be either. |
+
+`Shape` means that the matrix is not square, `NonFinite` that a cell is or
+becomes infinite or NaN, and `NoConvergence` that 60 rounds were not enough.
+
+## Errors
+
+Every error is an `Error`: `Shape`, `NotPositive`, `Singular`, `NonFinite`,
+`InvalidPenalty` or `NoConvergence`. It can be copied and compared.

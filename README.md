@@ -1,0 +1,117 @@
+<p align="center">
+  <img src="assets/matrix.svg" width="96" alt="">
+</p>
+<h1 align="center">Linear algebra for Rattle</h1>
+<p align="center">Solve equations, fit data and find eigenvalues, with every function proved.</p>
+<p align="center">
+  <a href="https://github.com/alexvresearch/rattle-linear-algebra/releases/latest"><img src="https://img.shields.io/github/v/release/alexvresearch/rattle-linear-algebra" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/alexvresearch/rattle-linear-algebra" alt="Apache License 2.0"></a>
+</p>
+<p align="center">
+  <strong><a href="#quick-start">Quick start</a></strong> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="API.md">API reference</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#contributing">Get help</a>
+</p>
+
+**rattle-linear-algebra** works on dense matrices of 64-bit floats in
+[Rattle](https://github.com/anthropics/rattle).
+
+- **Square systems** with `Lu`, plus inverses and determinants
+- **Symmetric, positive definite systems** with `Cholesky`
+- **Least squares**, all at once or one equation at a time
+- **Eigenvalues and eigenvectors** of symmetric matrices
+
+Every public function has a [proved contract](CONTRIBUTING.md#proof-coverage).
+It says exactly what the function returns and when it refuses its input.
+Results are rounded to 64 bits, and how near they are to the true answer is
+tested but not proved.
+
+## Quick start
+
+You need Docker with Linux x86-64 and AVX2. On Apple silicon it runs under
+translation. You can also [use a compiler that you built](docs/install.md#use-a-compiler-that-you-built).
+
+```sh
+git clone --branch v0.1.0 https://github.com/alexvresearch/rattle-linear-algebra.git
+cd rattle-linear-algebra
+./run
+```
+
+The [example](examples/quickstart.rt) finds the currents in a circuit with
+three loops that share resistors.
+
+```rust
+use linear_algebra::{Lu, Matrix, dot};
+
+fn main() {
+    let resistances = Matrix::new(3, 3, vec![
+        11.0, -3.0, 0.0,
+        -3.0, 6.0, -1.0,
+        0.0, -1.0, 3.0,
+    ]).unwrap();
+    let volts = [30.0, 5.0, -25.0];
+
+    let factor = Lu::new(&resistances).unwrap();
+    let amps = factor.solve(&volts).unwrap();
+
+    println!("currents: {:.3} {:.3} {:.3} A", amps[0], amps[1], amps[2]);
+    println!("power: {:.3} W", dot(&volts, &amps).unwrap());
+    println!("determinant: {:.1}", factor.determinant());
+}
+```
+
+```text
+currents: 3.000 1.000 -8.000 A
+power: 295.000 W
+determinant: 160.0
+```
+
+To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-library).
+
+## Examples
+
+| Task | Example |
+| --- | --- |
+| Find the currents in a circuit | [Quick start](examples/quickstart.rt) |
+| Fit a line to the length of a spring | [Trend](examples/trend.rt) |
+| Find how weights on springs swing | [Axes](examples/axes.rt) |
+
+Run one with `./run examples/trend.rt`. The [guide](docs/README.md#choose-a-method)
+helps to choose a method.
+
+## Benchmarks
+
+Times in **milliseconds** on one core. Lower is faster. NumPy calls OpenBLAS,
+which is tuned by hand for each processor.
+
+| Operation | Size | Rattle | NumPy |
+| --- | --- | ---: | ---: |
+| Multiply | 200 × 200 | 1.58 | 0.62 |
+| Solve a square system | 200 × 200 | 0.95 | 0.29 |
+| Inverse | 200 × 200 | 2.38 | 0.97 |
+| Cholesky factor | 200 × 200 | 0.59 | 0.16 |
+| Least squares | 800 × 40 | 1.20 | 2.36 |
+| Eigenvalues and eigenvectors | 200 × 200 | 76.2 | 7.4 |
+
+NumPy is about 2.5 to 4 times faster on most of them and 10 times faster on
+eigenvalues. A [faster method](ROADMAP.md#next) for those is next. Least
+squares is faster here, but NumPy does more work in it: it also handles
+columns that depend on each other, which this library refuses.
+
+These are the best of 15 runs, or 9 for eigenvalues, in Linux x86-64 Docker
+under Rosetta on an Apple M4 Pro. [Other sizes and how to run them](benches/README.md)
+
+## Documentation
+
+[Guide](docs/README.md) · [API reference](API.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+
+## Contributing
+
+[Report a bug](https://github.com/alexvresearch/rattle-linear-algebra/issues) or
+read the [contribution guide](CONTRIBUTING.md) for local tests and proof checks.
+
+## License
+
+Copyright 2026 [alexvresearch](https://github.com/alexvresearch). Licensed under the [Apache License 2.0](LICENSE).
