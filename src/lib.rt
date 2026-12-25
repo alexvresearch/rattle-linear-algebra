@@ -1,0 +1,6 @@
+//! Linear algebra in plain Rattle.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+pub use matrices::{Error, Matrix};

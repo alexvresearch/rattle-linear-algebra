@@ -1,0 +1,107 @@
+-- Tables that are built one cell or one row at a time.
+mod Cells where
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.matrices.specs use Grid, item, nought
+from RattleIeee.Float use Float
+from native.List use get_or-append, get_or-append_right, length, length-append
+from native.Nat use mul-le-mul_right
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+-- The first `i` rows and `j` more cells are the grid's.
+abbrev pub Filled : ℕ → (Float → Float) → Grid → ℕ → ℕ → List Float → Type 0
+Filled width see grid i j list =
+    (length list ≡ i * width + j)
+      × ((k l : ℕ) → l < width → k * width + l < i * width + j → see (item list (k * width + l)) ≡ grid k l)
+
+order-of : (a b : ℕ) → (a < b) ⊎ ((a ≡ b) ⊎ (b < a))
+order-of a b = omega
+
+next-row : (k w : ℕ) → suc k * w ≡ k * w + w
+next-row k w = grind
+
+pub earlier-row : (w k l i : ℕ) → l < w → k < i → k * w + l < i * w
+earlier-row w k l i less before =
+    let rows : suc k * w ≤ i * w = mul-le-mul_right w before in
+    let step = next-row k w in
+    omega only (rows, step, less)
+
+-- Only one row and column give a position.
+pub same-place : (w k l i j : ℕ) → l < w → j < w → k * w + l ≡ i * w + j → (k ≡ i) × (l ≡ j)
+same-place w k l i j less-l less-j same = elim (order-of k i) [
+  | inl before ↦ let up = earlier-row w k l i less-l before in absurd (omega only (up, same))
+  | inr rest ↦ elim rest [
+      | inl equal ↦ let rows = ap (λ it. it * w) equal in (equal, omega only (same, rows))
+      | inr after ↦ let up = earlier-row w i j k less-j after in absurd (omega only (up, same))
+      ]
+  ]
+
+pub filled-none : (width : ℕ) (see : Float → Float) (grid : Grid) → Filled width see grid 0 0 []
+filled-none width see grid = (omega, λ k l _ less. absurd (omega only less))
+
+-- A whole row is the start of the next one.
+pub filled-row : (width : ℕ) (see : Float → Float) (grid : Grid) (i : ℕ) (list : List Float)
+    → Filled width see grid i width list → Filled width see grid (suc i) 0 list
+filled-row width see grid i list before =
+    let step = next-row i width in
+    let long = before.0 in
+    (omega only (long, step), λ k l column less. before.1 k l column (omega only (less, step)))
+
+pub filled-line : (width : ℕ) (see : Float → Float) (grid : Grid) (i : ℕ) (list line : List Float)
+    → Filled width see grid i 0 list → length line ≡ width
+    → ((j : ℕ) → j < width → see (item line j) ≡ grid i j)
+    → Filled width see grid (suc i) 0 (list ++ line)
+filled-line width see grid i list line before wide cells =
+    (omega only (long, wide, joined, step), place)
+  where
+    step : suc i * width ≡ i * width + width
+    step = next-row i width
+    long : length list ≡ i * width + 0
+    long = before.0
+    joined : length (list ++ line) ≡ length list + length line
+    joined = length-append list line
+    place : (k l : ℕ) → l < width → k * width + l < suc i * width + 0 → see (item (list ++ line) (k * width + l)) ≡ grid k l
+    place k l column less = elim (order-of k i) [
+      | inl under ↦
+          let up = earlier-row width k l i column under in
+          ap see (get_or-append list line nought (k * width + l) (omega only (up, long))) ∙ before.1 k l column (omega only up)
+      | inr rest ↦ elim rest [
+          | inl equal ↦
+              let rows = ap (λ it. it * width) equal in
+              let past : length list ≤ k * width + l = omega only (rows, long) in
+              let offset : k * width + l - length list ≡ l = omega only (rows, long) in
+              ap see (get_or-append_right list line nought (k * width + l) past)
+                ∙ ap (λ it. see (item line it)) offset
+                ∙ cells l column ∙ ap (λ it. grid it l) (sym equal)
+          | inr after ↦
+              let rows : suc i * width ≤ k * width = mul-le-mul_right width after in
+              absurd (omega only (rows, less))
+          ]
+      ]
+
+pub filled-cell : (width : ℕ) (see : Float → Float) (grid : Grid) (i j : ℕ) (list : List Float) (value : Float)
+    → j < width → Filled width see grid i j list → see value ≡ grid i j
+    → Filled width see grid i (suc j) (list ++ value ∷ [])
+filled-cell width see grid i j list value column before gives =
+    (omega only (long, joined), place)
+  where
+    long : length list ≡ i * width + j
+    long = before.0
+    joined : length (list ++ value ∷ []) ≡ length list + 1
+    joined = length-append list (value ∷ [])
+    either : (k l : ℕ) → k * width + l < i * width + suc j → (k * width + l < i * width + j) ⊎ (k * width + l ≡ i * width + j)
+    either k l less = omega only less
+    place : (k l : ℕ) → l < width → k * width + l < i * width + suc j
+      → see (item (list ++ value ∷ []) (k * width + l)) ≡ grid k l
+    place k l inside less = elim (either k l less) [
+      | inl under ↦
+          ap see (get_or-append list (value ∷ []) nought (k * width + l) (omega only (under, long))) ∙ before.1 k l inside under
+      | inr same ↦
+          let both = same-place width k l i j inside column same in
+          let past : length list ≤ k * width + l = omega only (same, long) in
+          let offset : k * width + l - length list ≡ 0 = omega only (same, long) in
+          ap see (get_or-append_right list (value ∷ []) nought (k * width + l) past)
+            ∙ ap (λ it. see (item (value ∷ []) it)) offset
+            ∙ gives ∙ sym (ap₂ grid both.0 both.1)
+      ]

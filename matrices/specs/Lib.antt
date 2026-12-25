@@ -1,0 +1,71 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌^◌
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use Shape
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, binary64, canonicalize, fin
+from RattleIntegers.Integer use pos
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or, length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List
+from std.Path use ◌≡◌
+
+-- The same number. Every NaN becomes one NaN.
+abbrev pub number : Float → Float
+number = canonicalize
+
+abbrev pub nought : Float
+nought = fin false 0 (pos 0)
+
+abbrev pub one : Float
+one = of_int binary64 (pos 1)
+
+abbrev pub item : List Float → ℕ → Float
+item list i = get_or list i nought
+
+-- A table by row and column.
+abbrev pub Grid : Type 0
+Grid = ℕ → ℕ → Float
+
+abbrev pub cells : ℕ → List Float → Grid
+cells width list i j = item list (i * width + j)
+
+abbrev pub cell : Matrix → Grid
+cell matrix = cells matrix.width matrix.values
+
+-- A matrix of this size. `see` reads each of its cells as the grid's.
+abbrev pub Holds : ℕ → ℕ → (Float → Float) → Grid → Matrix → Type 0
+Holds height width see grid matrix =
+    (matrix.height ≡ height) × (matrix.width ≡ width)
+      × ((i j : ℕ) → i < height → j < width → see (cell matrix i j) ≡ grid i j)
+
+abbrev pub cell_at : Matrix → ℕ → ℕ → Option Float
+cell_at matrix i j =
+    cond (ltb i matrix.height && ltb j matrix.width) (get_elem? matrix.values (i * matrix.width + j)) None
+
+abbrev pub unit : Grid
+unit i j = cond (eqb i j) one nought
+
+-- One step of a sum of products.
+abbrev pub added : Float → Float → Float → Float
+added total a b = add binary64 (number total) (mul binary64 (number a) (number b))
+
+-- Row `i` of the left times column `j` of the right, over the first `count` terms.
+abbrev pub product : Grid → Grid → ℕ → Grid
+product left right zero i j = nought
+product left right (suc count) i j =
+    add binary64 (product left right count i j) (mul binary64 (number (left i count)) (number (right count j)))
+
+abbrev pub needs : Bool → Option Error
+needs fine = cond fine None (Some Shape)
+
+abbrev pub size_fault : ℕ → ℕ → Option Error
+size_fault height width = needs (ltb (height * width) (2 ^ 64))
+
+abbrev pub new_fault : ℕ → ℕ → List Float → Option Error
+new_fault rows cols values = needs (ltb (rows * cols) (2 ^ 64) && eqb (rows * cols) (length values))
+
+abbrev pub product_fault : Matrix → Matrix → Option Error
+product_fault left right = needs (eqb left.width right.height && ltb (left.height * right.width) (2 ^ 64))

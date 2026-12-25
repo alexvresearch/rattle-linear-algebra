@@ -1,0 +1,66 @@
+#!/bin/sh
+set -eu
+. "$(dirname "$0")/toolchain.sh"
+cd "$(dirname "$0")"
+. ./crates.sh
+
+compile() {
+    test -f "$1" || { echo "missing file $1" >&2; exit 2; }
+    echo "Compiling $1" >&2
+    COPYFILE_DISABLE=1 tar -cf - crates.sh src $sources "$1" |
+        with_rattle sh -ec '
+            tar --no-same-owner --warning=no-unknown-keyword -xf -
+            . ./crates.sh
+            main=$1
+            mode=$2
+            set -- build --unproved --crate-name app --output "$PWD/app" \
+                --library-crates core,os,access,heap,global,alloc,std
+            if test "$mode" = release; then set -- "$@" -O3; fi
+            for dep in core os access heap global alloc std; do
+                set -- "$@" "$dep=$RATTLE_HOME/lib/std/$dep/$dep.rti"
+            done
+            rattle "$@" $(links) "app=$PWD/$main,core,os,std,linear_algebra,$all" >&2
+            if test "$mode" = release; then exec cat "$PWD/app"; fi
+            exec timeout -k 3s 120s "$PWD/app"
+        ' sh "$1" "${2-debug}"
+}
+
+case "${1-example}" in
+    example) compile examples/quickstart.rt ;;
+    bench)
+        compile "benches/${2-multiply}.rt" release |
+            with_rattle sh -c 'cat >"$PWD/app"; chmod +x "$PWD/app"; exec "$PWD/app"'
+        ;;
+    test) for name in $names; do compile "$name/tests/main.rt"; done ;;
+    prove)
+        if [ -n "${RATTLE_SOURCE-}" ]; then
+            prove_from_source $(for name in $names; do echo "//$name:$name"; done) //:linear_algebra
+            exit
+        fi
+        COPYFILE_DISABLE=1 tar -cf - MODULE.bazel BUILD.bazel crates.sh src $names |
+            with_rattle sh -ec '
+                work=$(mktemp -d)
+                cd "$work"
+                tar --no-same-owner --warning=no-unknown-keyword -xf -
+                . ./crates.sh
+                cp "$RATTLE_HOME/cache/MODULE.bazel.lock" .
+                # The lemma library loads a test rule from a package that the
+                # image omits. Give a copy of the toolchain an empty one.
+                mkdir -p "$work/toolchain"
+                for entry in "$RATTLE_HOME"/*; do
+                    test "${entry##*/}" = rattle || ln -s "$entry" "$work/toolchain/"
+                done
+                cp -r "$RATTLE_HOME/rattle" "$work/toolchain/rattle"
+                chmod -R u+w "$work/toolchain/rattle"
+                mkdir -p "$work/toolchain/rattle/tests"
+                : > "$work/toolchain/rattle/tests/BUILD.bazel"
+                printf "def theorem_test(**kwargs):\n    pass\n" > "$work/toolchain/rattle/tests/defs.bzl"
+                echo toolchain > .bazelignore
+                exec bazel --batch build --override_module=rattle="$work/toolchain/rattle" \
+                    $(for name in $names; do echo "//$name:$name"; done) //:linear_algebra
+            '
+        ;;
+    check) ./run test; ./run example; exec ./run prove ;;
+    *.rt) compile "$1" ;;
+    *) echo "usage: ./run [example|test|bench|prove|check|examples/file.rt]" >&2; exit 2 ;;
+esac

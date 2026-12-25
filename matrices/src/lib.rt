@@ -1,0 +1,158 @@
+//! Dense matrices of 64-bit floats, stored row by row.
+//!
+//! A contract names the exact 64-bit operations and their order. None claims
+//! how near a rounded result is to the real one.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use std::num::MaybeNan;
+
+ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌ };
+ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
+ghost { from native.List use get_elem?, length };
+ghost { from std.Path use ◌≡◌ };
+
+#[derive(Clone, Copy, Debug, Drop, PartialEq, Eq)]
+pub enum Error {
+    /// The sizes do not fit together, or a matrix would be too large.
+    Shape,
+}
+
+/// `height` rows of `width` cells.
+#[derive(Clone, Debug, Drop, PartialEq)]
+pub struct Matrix {
+    height: usize,
+    width: usize,
+    values: Vec<f64>,
+    ghost shape: { length values ≡ height * width },
+}
+
+/// A plain float with the same value. Which NaN it gives isn't promised.
+#[inline(always)]
+pub fn plain(value: MaybeNan<f64>) -> f64
+    ensures { specs.number result ≡ value }
+{
+    f64::from_bits(value.to_bits())
+}
+
+/// Add `by` times each cell of `row` to the same cell of `line`.
+pub fn add_scaled(line: &mut [f64], by: f64, row: &[f64])
+    requires paired { length line.old ≡ length row.now }
+    ensures long { length line.new ≡ length line.old }
+    ensures cells {
+        (j : ℕ) → j < length line.old
+        → specs.number (specs.item line.new j) ≡ specs.added (specs.item line.old j) by (specs.item row.now j)
+    }
+{
+    let by = MaybeNan::new(by);
+    let mut j = 0usize;
+    while j < line.len() {
+        line[j] = plain(MaybeNan::new(line[j]) + by * MaybeNan::new(row[j]));
+        j += 1;
+    }
+}
+
+impl Matrix {
+    /// The values are the rows, one after the other.
+    pub fn new(rows: usize, cols: usize, values: Vec<f64>) -> Result<Self, Error>
+        ensures kept { (it : _) → result ≡ Ok it → (it.height ≡ rows) × (it.width ≡ cols) × (it.values ≡ values) }
+        ensures told { elim result [ Err error ↦ specs.new_fault rows cols values ≡ Some error | Ok _ ↦ specs.new_fault rows cols values ≡ None ] }
+    {
+        match rows.checked_mul(cols) {
+            Some(cells) => {
+                if cells == values.len() { Ok(Self { height: rows, width: cols, values }) } else { Err(Error::Shape) }
+            }
+            None => Err(Error::Shape),
+        }
+    }
+
+    pub fn rows(&self) -> usize
+        ensures { result ≡ self.now.height }
+    { self.height }
+
+    pub fn cols(&self) -> usize
+        ensures { result ≡ self.now.width }
+    { self.width }
+
+    /// The rows, one after the other.
+    pub fn data(&self) -> &[f64]
+        ensures { result.now ≡ self.now.values }
+    { &self.values }
+
+    /// The cell in this row and column, or `None` outside the matrix.
+    pub fn get(&self, row: usize, col: usize) -> Option<f64>
+        ensures { result ≡ specs.cell_at self.now row col }
+    {
+        if row < self.height && col < self.width { Some(self.values[row * self.width + col]) } else { None }
+    }
+
+    /// Ones on the diagonal and zeros elsewhere.
+    pub fn identity(size: usize) -> Result<Self, Error>
+        ensures cells { (it : _) → result ≡ Ok it → specs.Holds size size (λ value. value) specs.unit it }
+        ensures told { elim result [ Err error ↦ specs.size_fault size size ≡ Some error | Ok _ ↦ specs.size_fault size size ≡ None ] }
+    {
+        let Some(cells) = size.checked_mul(size) else {
+            return Err(Error::Shape);
+        };
+        let mut out = Vec::with_capacity(cells);
+        let mut i = 0usize;
+        while i < size {
+            let mut j = 0usize;
+            while j < size {
+                out.push(if i == j { 1.0 } else { 0.0 });
+                j += 1;
+            }
+            i += 1;
+        }
+        Ok(Self { height: size, width: size, values: out })
+    }
+
+    /// Swap the rows with the columns.
+    pub fn transpose(&self) -> Self
+        ensures { specs.Holds self.now.width self.now.height (λ value. value) (λ i j. specs.cell self.now j i) result }
+    {
+        let mut out = Vec::with_capacity(self.values.len());
+        let mut i = 0usize;
+        while i < self.width {
+            let mut j = 0usize;
+            while j < self.height {
+                out.push(self.values[j * self.width + i]);
+                j += 1;
+            }
+            i += 1;
+        }
+        Self { height: self.width, width: self.height, values: out }
+    }
+
+    /// The matrix product. Each cell adds its terms from left to right.
+    pub fn multiply(&self, other: &Matrix) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it
+              → specs.Holds self.now.height other.now.width specs.number
+                  (specs.product (specs.cell self.now) (specs.cell other.now) self.now.width) it
+        }
+        ensures told { elim result [ Err error ↦ specs.product_fault self.now other.now ≡ Some error | Ok _ ↦ specs.product_fault self.now other.now ≡ None ] }
+    {
+        if self.width != other.height {
+            return Err(Error::Shape);
+        }
+        let Some(cells) = self.height.checked_mul(other.width) else {
+            return Err(Error::Shape);
+        };
+        let mut out = Vec::with_capacity(cells);
+        let mut i = 0usize;
+        while i < self.height {
+            let mut line = vec![0.0; other.width];
+            let mut k = 0usize;
+            while k < self.width {
+                let start = k * other.width;
+                add_scaled(&mut line, self.values[i * self.width + k], &other.values[start..start + other.width]);
+                k += 1;
+            }
+            out.extend_from_slice(&line);
+            i += 1;
+        }
+        Ok(Self { height: self.height, width: other.width, values: out })
+    }
+}
