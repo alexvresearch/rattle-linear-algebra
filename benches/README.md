@@ -19,8 +19,9 @@ Times in milliseconds on one core. Lower is faster.
 | Least squares | 200 × 10 | 0.032 | 0.130 | 0.25 |
 | | 800 × 40 | 1.197 | 2.357 | 0.51 |
 | | 2000 × 100 | 16.507 | 17.302 | 0.95 |
-| Eigenvalues and eigenvectors | 50 × 50 | 1.016 | 0.377 | 2.7 |
-| | 200 × 200 | 76.248 | 7.397 | 10.3 |
+| Eigenvalues and eigenvectors | 50 × 50 | 0.217 | 0.373 | 0.58 |
+| | 200 × 200 | 12.708 | 7.446 | 1.7 |
+| | 500 × 500 | 192.971 | 57.119 | 3.4 |
 
 The solve and the inverse include factoring the matrix. `numpy.linalg.lstsq`
 finds singular values, so it also handles columns that depend on each other.

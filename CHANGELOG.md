@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `Eigen` is about 6 times faster at 200 rows and 4 to 5 times at 50. It now
+  reduces the matrix to three diagonals and runs QR steps on those, instead of
+  Jacobi's method. The last digits of a result can differ, and so can the sign
+  of an eigenvector.
+- The contract of `Eigen::new` describes the new steps. Proofs that looked
+  inside the old `Found` or `Refused` need a change.
+
 ## 0.1.0
 
 The first release.

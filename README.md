@@ -93,10 +93,9 @@ which is tuned by hand for each processor.
 | Inverse | 200 × 200 | 2.38 | 0.97 |
 | Cholesky factor | 200 × 200 | 0.59 | 0.16 |
 | Least squares | 800 × 40 | 1.20 | 2.36 |
-| Eigenvalues and eigenvectors | 200 × 200 | 76.2 | 7.4 |
+| Eigenvalues and eigenvectors | 200 × 200 | 12.7 | 7.4 |
 
-NumPy is about 2.5 to 4 times faster on most of them and 10 times faster on
-eigenvalues. A [faster method](ROADMAP.md#next) for those is next. Least
+NumPy is about 2 to 4 times faster on most of them. Least
 squares is faster here, but NumPy does more work in it: it also handles
 columns that depend on each other, which this library refuses.
 

@@ -1,6 +1,6 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64 use abs
-from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs use Agrees, Grid, cell, cells, item, nought, number, one, unit
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NoConvergence, NonFinite, Shape
@@ -9,7 +9,7 @@ from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use le, lt
 from RattleIeee.Float use Float, binary64, neg
 from native.Bool use eqb, ltb
-from native.List use get_or, length
+from native.List use get_or, length, set
 from std.Bool use Bool, cond, false, true
 from std.List use List
 from std.Logic use ◌⊎◌, ◌≢◌
@@ -51,11 +51,6 @@ abbrev pub columns : (p q : ℕ) (c s : Float) → Grid → Grid
 columns p q c s grid i j =
     cond (eqb j p) (less c s (grid i p) (grid i q)) (cond (eqb j q) (more c s (grid i p) (grid i q)) (grid i j))
 
--- The two cells that a rotation clears are set to zero.
-abbrev pub blank : ℕ → ℕ → Grid → Grid
-blank p q grid i j =
-    cond (eqb i q) (cond (eqb j p) nought (grid i j)) (cond (eqb i p) (cond (eqb j q) nought (grid i j)) (grid i j))
-
 -- The matrix on its way to a diagonal, and the rotations so far. Row `i` of
 -- the rotations belongs to cell `i` of the diagonal.
 abbrev pub Pair : Type 0
@@ -64,41 +59,142 @@ Pair = Grid × Grid
 abbrev pub Agree : ℕ → Pair → List Float → List Float → Type 0
 Agree size pair work turns = Agrees size size pair.0 work × Agrees size size pair.1 turns
 
-abbrev pub angle : (p q : ℕ) → Grid → Float
-angle p q grid = tangent (grid p p) (grid q q) (grid p q)
+-- The cosine and sine that turn `x` and `z` into a number and zero.
+abbrev pub aim : (x z : Float) → Float × Float
+aim x z =
+    cond (le (abs z) nought) (one, nought)
+      (cond (lt (abs x) (abs z))
+        (mul binary64 (div binary64 x z) (cosine (div binary64 x z)), number (neg (cosine (div binary64 x z))))
+        (cosine (div binary64 z x), number (neg (mul binary64 (div binary64 z x) (cosine (div binary64 z x))))))
 
-abbrev pub turned : (p q : ℕ) (c s : Float) → Pair → Pair
-turned p q c s pair = (blank p q (rows p q c s (columns p q c s pair.0)), rows p q c s pair.1)
+abbrev pub turned : (p q : ℕ) (way : Float × Float) → Pair → Pair
+turned p q way pair = (rows p q way.0 way.1 (columns p q way.0 way.1 pair.0), rows p q way.0 way.1 pair.1)
 
-abbrev pub rotated : (tolerance : Float) (p q : ℕ) → Pair → Pair
-rotated tolerance p q pair =
-    cond (le (abs (pair.0 p q)) tolerance) pair
-      (turned p q (cosine (angle p q pair.0)) (sine (angle p q pair.0)) pair)
+-- Rows and columns `p` and `q`, turned to clear cell `q` of the row above `p`.
+abbrev pub bent : (p q : ℕ) → Pair → Pair
+bent p q pair =
+    cond (le (abs (pair.0 (p - 1) q)) nought) pair (turned p q (aim (pair.0 (p - 1) p) (pair.0 (p - 1) q)) pair)
 
 -- Row `p` with each of the `count` rows after it.
-abbrev pub across : (tolerance : Float) (p count : ℕ) → Pair → Pair
-across tolerance p zero pair = pair
-across tolerance p (suc count) pair = rotated tolerance p (p + 1 + count) (across tolerance p count pair)
+abbrev pub across : (p count : ℕ) → Pair → Pair
+across p zero pair = pair
+across p (suc count) pair = bent p (p + 1 + count) (across p count pair)
 
--- The first `count` rows, each with every row after it.
-abbrev pub swept : (tolerance : Float) (size count : ℕ) → Pair → Pair
-swept tolerance size zero pair = pair
-swept tolerance size (suc count) pair = across tolerance count (size - suc count) (swept tolerance size count pair)
+-- Rows 1 to `count`, each with every row after it.
+abbrev pub swept : (size count : ℕ) → Pair → Pair
+swept size zero pair = pair
+swept size (suc count) pair = across (suc count) (size - suc (suc count)) (swept size count pair)
 
-abbrev pub rounds : (tolerance : Float) (size count : ℕ) → Pair → Pair
-rounds tolerance size zero pair = pair
-rounds tolerance size (suc count) pair = swept tolerance size size (rounds tolerance size count pair)
+abbrev pub straight : (size : ℕ) → Pair → Pair
+straight size pair = swept size (size - 1) pair
 
-abbrev pub Settled : Float → ℕ → Grid → Type 0
-Settled tolerance size grid = (i j : ℕ) → i < size → j < size → i ≢ j → le (abs (grid i j)) tolerance ≡ true
+abbrev pub Lists : ℕ → (ℕ → Float) → List Float → Type 0
+Lists size cell list = (length list ≡ size) × ((i : ℕ) → i < size → item list i ≡ cell i)
 
-abbrev pub Unsettled : Float → ℕ → Grid → Type 0
-Unsettled tolerance size grid =
-    (i : ℕ) × (j : ℕ) × (i < size) × (j < size) × (i ≢ j) × (le (abs (grid i j)) tolerance ≡ false)
+abbrev pub left : Grid → ℕ → Float
+left grid i = cond (eqb i 0) nought (grid i (i - 1))
 
-abbrev pub largest : List Float → ℕ → Float
-largest list zero = nought
-largest list (suc count) = greatest (largest list count) (abs (item list count))
+-- 2^-52, the gap between one and the next float.
+abbrev pub epsilon : Float
+epsilon = number (of_bits binary64 4372995238176751616)
+
+-- What is left of the matrix: the values, the link of each value to the one
+-- before it, and the rotations so far.
+abbrev pub Line : Type 0
+Line = List Float × List Float × Grid
+
+abbrev pub Follows : ℕ → Line → (d e turns : List Float) → Type 0
+Follows size line d e turns = (d ≡ line.0) × (e ≡ line.1) × Agrees size size line.2 turns
+
+abbrev pub tiny : (d e : List Float) → ℕ → Bool
+tiny d e i = le (abs (item e i)) (mul binary64 epsilon (add binary64 (abs (item d (i - 1))) (abs (item d i))))
+
+abbrev pub origin : (d e : List Float) → ℕ → ℕ
+origin d e zero = zero
+origin d e (suc i) = cond (tiny d e (suc i)) (suc i) (origin d e i)
+
+-- The values `a` and `g` with the link `b`, turned into each other.
+abbrev pub high : (c s a b g : Float) → Float
+high c s a b g = less c s (less c s a b) (less c s b g)
+
+abbrev pub low : (c s a b g : Float) → Float
+low c s a b g = more c s (more c s a b) (more c s b g)
+
+abbrev pub between : (c s a b g : Float) → Float
+between c s a b g = more c s (less c s a b) (less c s b g)
+
+abbrev pub linked : (k : ℕ) (b c s : Float) → Line → Line
+linked k b c s line =
+    ( set (set line.0 k (high c s (item line.0 k) b (item line.0 (suc k)))) (suc k) (low c s (item line.0 k) b (item line.0 (suc k)))
+    , set line.1 (suc k) (between c s (item line.0 k) b (item line.0 (suc k)))
+    , rows k (suc k) c s line.2 )
+
+-- An estimate of value `hi`.
+abbrev pub shift : (d e : List Float) → ℕ → Float
+shift d e hi = add binary64 (item d hi) (mul binary64 (tangent (item d (hi - 1)) (item d hi) (item e hi)) (item e hi))
+
+-- A step on its way down, and the last rotation it made.
+abbrev pub Chase : Type 0
+Chase = Line × (Float × Float)
+
+abbrev pub started : (lo : ℕ) (way : Float × Float) → Line → Chase
+started lo way line = (linked lo (item line.1 (suc lo)) way.0 way.1 (line.0, set line.1 lo nought, line.2), way)
+
+abbrev pub opened : (lo hi : ℕ) → Line → Chase
+opened lo hi line = started lo (aim (sub binary64 (item line.0 lo) (shift line.0 line.1 hi)) (item line.1 (suc lo))) line
+
+abbrev pub spill : Chase → ℕ → Float
+spill chase k = number (neg (mul binary64 chase.1.1 (item chase.0.1 (suc k))))
+
+abbrev pub mended : (k : ℕ) (x z : Float) (way : Float × Float) → Line → Chase
+mended k x z way line = ((line.0, set line.1 k (less way.0 way.1 x z), line.2), way)
+
+abbrev pub moved : (k : ℕ) (way : Float × Float) → Chase → Chase
+moved k way chase =
+    mended k (item chase.0.1 k) (spill chase k) way
+      (linked k (mul binary64 chase.1.0 (item chase.0.1 (suc k))) way.0 way.1 chase.0)
+
+abbrev pub chased : (lo hi count : ℕ) → Line → Chase
+chased lo hi zero line = opened lo hi line
+chased lo hi (suc count) line =
+    moved (suc lo + count) (aim (item (chased lo hi count line).0.1 (suc lo + count)) (spill (chased lo hi count line) (suc lo + count)))
+      (chased lo hi count line)
+
+abbrev pub passed : (lo hi : ℕ) → Line → Line
+passed lo hi line = (chased lo hi (hi - suc lo) line).0
+
+-- The line, how many values are not free yet, and the steps since the last
+-- one was freed.
+abbrev pub Stage : Type 0
+Stage = Line × ℕ × ℕ
+
+abbrev pub loose : Stage → Bool
+loose stage = tiny stage.0.0 stage.0.1 (stage.1 - 1)
+
+abbrev pub next_stage : Stage → Stage
+next_stage stage =
+    cond (loose stage) (stage.0, stage.1 - 1, 0)
+      (passed (origin stage.0.0 stage.0.1 (stage.1 - 1 - 1)) (stage.1 - 1) stage.0, stage.1, suc stage.2)
+
+abbrev pub stages : (size : ℕ) → Line → ℕ → Stage
+stages size line zero = (line, size, 0)
+stages size line (suc count) = next_stage (stages size line count)
+
+-- The method goes on while a value is linked and it has steps left.
+abbrev pub Goes : Stage → Type 0
+Goes stage = (1 < stage.1) × ((loose stage ≡ true) ⊎ (stage.2 ≢ 30))
+
+abbrev pub Went : (size : ℕ) → Line → ℕ → Type 0
+Went size line count = (k : ℕ) → k < count → Goes (stages size line k)
+
+abbrev pub Stuck : Stage → Type 0
+Stuck stage = (1 < stage.1) × (loose stage ≡ false) × (stage.2 ≡ 30)
+
+abbrev pub Stopped : Stage → Bool → Type 0
+Stopped stage free = cond free (stage.1 ≤ 1) (Stuck stage)
+
+abbrev pub Broken : List Float → Type 0
+Broken list = (k : ℕ) × (k < length list) × (is_finite (item list k) ≡ false)
 
 abbrev pub mirrored : Grid → Grid
 mirrored grid i j = number (cond (ltb i j) (grid j i) (grid i j))
@@ -114,44 +210,49 @@ Arranged size key order =
       × ((j k : ℕ) → j < k → k < size → place order j ≢ place order k)
       × ((j k : ℕ) → j < k → k < size → lt (key (place order k)) (key (place order j)) ≡ false)
 
--- 2^-52, the gap between one and the next float.
-abbrev pub epsilon : Float
-epsilon = number (of_bits binary64 4372995238176751616)
+abbrev pub Overflowed : Error → List Float → Type 0
+Overflowed error list = (error ≡ NonFinite) × Broken list
 
--- The table that the method starts from, and what counts as zero in it.
-abbrev pub Start : Matrix → List Float → Type 0
-Start matrix list =
-    (length list ≡ matrix.height * matrix.height) × Agrees matrix.height matrix.height (mirrored (cell matrix)) list
+-- Values from the smallest to the largest, each with its row of rotations.
+abbrev pub Ordered : ℕ → (ℕ → Float) → Grid → List Float → Matrix → Type 0
+Ordered size value turns values vectors =
+    (order : List ℕ) × Arranged size value order
+      × (length values ≡ size) × (vectors.height ≡ size) × (vectors.width ≡ size)
+      × ((j : ℕ) → j < size → number (item values j) ≡ value (place order j))
+      × ((i j : ℕ) → i < size → j < size → number (cell vectors i j) ≡ turns (place order j) i)
 
-abbrev pub tolerance : List Float → Float
-tolerance list = mul binary64 epsilon (largest list (length list))
+-- The matrix with nothing left off its three middle diagonals, and the
+-- rotations that did it.
+abbrev pub straightened : Matrix → Pair
+straightened matrix = straight matrix.height (mirrored (cell matrix), unit)
 
-abbrev pub after : Matrix → List Float → ℕ → Pair
-after matrix list count = rounds (tolerance list) matrix.height count (mirrored (cell matrix), unit)
+abbrev pub Start : Matrix → List Float → List Float → Type 0
+Start matrix d e =
+    Lists matrix.height (λ i. (straightened matrix).0 i i) d × Lists matrix.height (left (straightened matrix).0) e
 
--- The first round, at most the 60th, after which the matrix is diagonal.
-abbrev pub Reached : Matrix → List Float → ℕ → Type 0
-Reached matrix list count =
-    (count ≤ 60) × Settled (tolerance list) matrix.height (after matrix list count).0
-      × ((k : ℕ) → k < count → Unsettled (tolerance list) matrix.height (after matrix list k).0)
+abbrev pub after : Matrix → (d e : List Float) → ℕ → Stage
+after matrix d e count = stages matrix.height (d, e, (straightened matrix).1) count
+
+-- The method got to this stage.
+abbrev pub Reached : Matrix → (d e : List Float) → ℕ → Type 0
+Reached matrix d e count = Start matrix d e × Went matrix.height (d, e, (straightened matrix).1) count
 
 abbrev pub Found : Matrix → List Float → Matrix → Type 0
 Found matrix values vectors =
-    (list : List Float) × (count : ℕ) × (order : List ℕ)
-      × Start matrix list × Reached matrix list count
-      × Arranged matrix.height (λ i. (after matrix list count).0 i i) order
-      × (length values ≡ matrix.height) × (vectors.height ≡ matrix.height) × (vectors.width ≡ matrix.height)
-      × ((j : ℕ) → j < matrix.height → number (item values j) ≡ (after matrix list count).0 (place order j) (place order j))
-      × ((i j : ℕ) → i < matrix.height → j < matrix.height
-          → number (cell vectors i j) ≡ (after matrix list count).1 (place order j) i)
+    (d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count
+      × ((after matrix d e count).1 ≤ 1)
+      × Ordered matrix.height (item (after matrix d e count).0.0) (after matrix d e count).0.2 values vectors
 
 abbrev pub Refused : Matrix → Error → Type 0
 Refused matrix error =
     ((error ≡ Shape) × (matrix.height ≢ matrix.width))
       ⊎ (((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
-          × ((list : List Float) × (k : ℕ) × Start matrix list × (k < length list) × (is_finite (item list k) ≡ false)))
+          × ((list : List Float) × (length list ≡ matrix.height * matrix.height)
+              × Agrees matrix.height matrix.height (mirrored (cell matrix)) list × Broken list))
+      ⊎ (((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
+          × ((d : List Float) × (e : List Float) × Start matrix d e × (Broken d ⊎ Broken e)))
       ⊎ (((error ≡ NoConvergence) × (matrix.height ≡ matrix.width)
-          × ((list : List Float) × Start matrix list × ((k : ℕ) → k < 61 → Unsettled (tolerance list) matrix.height (after matrix list k).0)))
+          × ((d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count × Stuck (after matrix d e count)))
       ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
-          × ((list : List Float) × (count : ℕ) × (i : ℕ) × Start matrix list × Reached matrix list count
-              × (i < matrix.height) × (is_finite ((after matrix list count).0 i i) ≡ false)))))
+          × ((d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count
+              × ((after matrix d e count).1 ≤ 1) × Broken (after matrix d e count).0.0)))))

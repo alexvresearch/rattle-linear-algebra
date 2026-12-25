@@ -4,10 +4,9 @@ use Rattle.matrices.specs as tables
 use Rattle.spectra.crate.given {𝓁} as goal
 use Rattle.spectra.specs as specs
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs.Cells use Filled
-from RattleIeee.Compare use le, lt
+from RattleIeee.Compare use lt
 from native.List use length
 from std.Bool use false, true
 from std.Logic use ◌≢◌
@@ -27,14 +26,15 @@ turn = record {
   };
 }
 
-abbrev pub sweep : goal.sweep-given {0}
-sweep = record {
+abbrev pub straighten : goal.straighten-given {0}
+straighten = record {
   loop-p = λ now. record {
-    inside : now.p ≤ now.size;
+    after : 0 < now.p;
+    inside : now.p - 1 ≤ now.size - 1;
     work : length now.work.old ≡ now.size * now.size;
     turns : length now.turns.old ≡ now.size * now.size;
     done : (pair : specs.Pair) → specs.Agree now.size pair now.args.work.old now.args.turns.old
-      → specs.Agree now.size (specs.swept now.tolerance now.size now.p pair) now.work.old now.turns.old;
+      → specs.Agree now.size (specs.swept now.size (now.p - 1) pair) now.work.old now.turns.old;
   };
   loop-q = λ now. record {
     after : now.p < now.q;
@@ -42,28 +42,65 @@ sweep = record {
     work : length now.work.old ≡ now.size * now.size;
     turns : length now.turns.old ≡ now.size * now.size;
     done : (pair : specs.Pair) → specs.Agree now.size pair now.args.work.old now.args.turns.old
-      → specs.Agree now.size (specs.across now.tolerance now.p (now.q - suc now.p) (specs.swept now.tolerance now.size now.p pair)) now.work.old now.turns.old;
+      → specs.Agree now.size (specs.across now.p (now.q - suc now.p) (specs.swept now.size (now.p - 1) pair)) now.work.old now.turns.old;
   };
 }
 
-abbrev pub settled : goal.settled-given {0}
-settled = record {
+abbrev pub middle : goal.middle-given {0}
+middle = record {
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
-    done : (k l : ℕ) → k < now.i → l < now.size → k ≢ l → le (abs (tables.cells now.size now.work.now k l)) now.tolerance ≡ true;
-  };
-  loop-j = λ now. record {
-    inside : now.j ≤ now.size;
-    done : (l : ℕ) → l < now.j → now.i ≢ l → le (abs (tables.cells now.size now.work.now now.i l)) now.tolerance ≡ true;
+    done : specs.Lists now.i (λ i. tables.cells now.size now.work.now i i) now.out;
   };
 }
 
-abbrev pub largest : goal.largest-given {0}
-largest = record {
+abbrev pub beside : goal.beside-given {0}
+beside = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : specs.Lists now.i (specs.left (tables.cells now.size now.work.now)) now.out;
+  };
+}
+
+abbrev pub origin : goal.origin-given {0}
+origin = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.last;
+    done : specs.origin now.d.now now.e.now now.i ≡ specs.origin now.d.now now.e.now now.last;
+  };
+}
+
+abbrev pub pass : goal.pass-given {0}
+pass = record {
   loop-k = λ now. record {
-    inside : now.k ≤ length now.work.now;
-    fine : (k : ℕ) → k < now.k → is_finite (tables.item now.work.now k) ≡ true;
-    done : now.out ≡ specs.largest now.work.now now.k;
+    after : now.lo < now.k;
+    inside : now.k ≤ now.hi;
+    long : (length now.d.old ≡ now.size) × (length now.e.old ≡ now.size) × (length now.turns.old ≡ now.size * now.size);
+    done : (line : specs.Line) → specs.Follows now.size line now.args.d.old now.args.e.old now.args.turns.old
+      → specs.Follows now.size (specs.chased now.lo now.hi (now.k - suc now.lo) line).0 now.d.old now.e.old now.turns.old
+        × (now.c ≡ (specs.chased now.lo now.hi (now.k - suc now.lo) line).1.0)
+        × (now.s ≡ (specs.chased now.lo now.hi (now.k - suc now.lo) line).1.1);
+  };
+}
+
+abbrev pub free : goal.free-given {0}
+free = record {
+  loop-left = λ now. record {
+    inside : now.left ≤ now.size;
+    few : now.tries ≤ 30;
+    long : (length now.d.old ≡ now.size) × (length now.e.old ≡ now.size) × (length now.turns.old ≡ now.size * now.size);
+    done : (line : specs.Line) → specs.Follows now.size line now.args.d.old now.args.e.old now.args.turns.old
+      → (count : ℕ) × specs.Follows now.size (specs.stages now.size line count).0 now.d.old now.e.old now.turns.old
+        × ((specs.stages now.size line count).1 ≡ now.left) × ((specs.stages now.size line count).2 ≡ now.tries)
+        × specs.Went now.size line count;
+  };
+}
+
+abbrev pub all_finite : goal.all_finite-given {0}
+all_finite = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.cells.now;
+    done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
   };
 }
 
@@ -128,21 +165,12 @@ arranged = record {
   };
 }
 
-abbrev pub impl-Eigen-new : goal.impl-Eigen-new-given {0}
-impl-Eigen-new = record {
-  loop-work = λ now. record {
-    few : now.round ≤ 60;
-    work : length now.work ≡ now.size * now.size;
-    turns : length now.turns ≡ now.size * now.size;
-    done : specs.Agree now.size (specs.rounds now.tolerance now.size now.round
-      (specs.mirrored (tables.cell now.matrix.now), tables.unit)) now.work now.turns;
-    unsettled : (k : ℕ) → k < now.round → specs.Unsettled now.tolerance now.size
-      (specs.rounds now.tolerance now.size k (specs.mirrored (tables.cell now.matrix.now), tables.unit)).0;
-  };
+abbrev pub finish : goal.finish-given {0}
+finish = record {
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     long : length now.diagonal ≡ now.i;
-    done : (k : ℕ) → k < now.i → tables.number (tables.item now.diagonal k) ≡ tables.cells now.size now.work k k;
+    done : (k : ℕ) → k < now.i → tables.number (tables.item now.diagonal k) ≡ tables.item now.d.now k;
     fine : (k : ℕ) → k < now.i → is_finite (tables.item now.diagonal k) ≡ true;
   };
   loop-i-2 = λ now. record {

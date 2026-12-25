@@ -79,12 +79,12 @@ and `NonFinite` if the numbers overflow.
 
 | Call | Result |
 | --- | --- |
-| `Eigen::new(&matrix)` | Eigenvalues and eigenvectors of a symmetric matrix by Jacobi's method. Only the lower triangle is read. |
+| `Eigen::new(&matrix)` | Eigenvalues and eigenvectors of a symmetric matrix. Only the lower triangle is read. |
 | `values()` | The eigenvalues, smallest first. |
 | `vectors()` | A matrix whose column `j` belongs to value `j`. Each has length one, and its sign can be either. |
 
 `Shape` means that the matrix is not square, `NonFinite` that a cell is or
-becomes infinite or NaN, and `NoConvergence` that 60 rounds were not enough.
+becomes infinite or NaN, and `NoConvergence` that 30 QR steps did not separate the next eigenvalue.
 
 ## Errors
 

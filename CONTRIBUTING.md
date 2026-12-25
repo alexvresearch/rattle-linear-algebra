@@ -40,7 +40,7 @@ indices, integer overflow and panics in the library's own code.
 | [pivots](pivots/src/lib.rt) | Which row each round picks and what it leaves in each cell, every entry of a solution or an inverse, and the determinant |
 | [factors](factors/src/lib.rt) | Every cell of the Cholesky factor and every entry of a solution |
 | [squares](squares/src/lib.rt) | Every rotation that takes in an equation, and every entry of the fit |
-| [spectra](spectra/src/lib.rt) | Every rotation of each round, that the values are in order, and that the method stopped because the matrix was diagonal to within its tolerance |
+| [spectra](spectra/src/lib.rt) | Every rotation and every QR step, that the values are in order, and that the method stopped because each link between two values was negligible |
 
 For each error, the contract also says what was wrong with the input.
 

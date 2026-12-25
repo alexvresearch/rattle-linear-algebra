@@ -53,6 +53,6 @@ fn main() {
         report("inverse", size, repeats, || Lu::new(&a).unwrap().inverse());
         report("cholesky", size, repeats, || Cholesky::new(&p).unwrap());
         report("least_squares", size, repeats, || least_squares(&tall, answers.data(), 0.0).unwrap());
-        if size <= 200 { report("eigen", size, 3, || Eigen::new(&p).unwrap()); }
+        report("eigen", size, 3, || Eigen::new(&p).unwrap());
     }
 }

@@ -3,7 +3,7 @@ mod Turns where
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.matrices.specs use Agrees, Grid, item, nought
 from Rattle.matrices.specs.Cells use order-of, same-place
-from Rattle.spectra.specs use blank, columns, less, more, rows
+from Rattle.spectra.specs use columns, less, more, rows
 from RattleIeee.Float use Float
 from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
 from native.List use get_or-set-ne, get_or-set_same, length, length-set, set
@@ -34,7 +34,7 @@ is-same a b same = (eqb-eq-true_iff a b).1 same
 pub not-same : (a b : ℕ) → a ≢ b → eqb a b ≡ false
 not-same a b differ = (eqb-eq-false_iff a b).1 differ
 
-next-step : (k step : ℕ) → suc k * step ≡ k * step + step
+pub next-step : (k step : ℕ) → suc k * step ≡ k * step + step
 next-step k step = grind
 
 -- Cells of one line are at different places.
@@ -134,54 +134,3 @@ columns-agree size p q c s grid old new p-in q-in agree turned i j i-in j-in = e
     apart column m inside differ same =
         let flat : i * size + j ≡ m * size + column = omega only same in
         absurd (differ (same-place size i j m column j-in inside flat).1)
-
-pub blank-agrees : (size p q : ℕ) (grid : Grid) (table : List Float) (x y : Float) → p < size → q < size → p ≢ q
-    → x ≡ nought → y ≡ nought → p * size + q < length table → q * size + p < length table
-    → Agrees size size grid table
-    → Agrees size size (blank p q grid) (set (set table (p * size + q) x) (q * size + p) y)
-blank-agrees size p q grid table x y p-in q-in differ x-is y-is one-in two-in agree i j i-in j-in = elim (same-or i q) [
-  | inl low ↦
-      elim (same-or j p) [
-        | inl hit ↦
-            ap (item new) (place i q j p low hit) ∙ set-two table (p * size + q) (q * size + p) x y two-in ∙ y-is
-              ∙ sym (cond-yes (eqb j p) nought (grid i j) (is-same j p hit))
-        | inr miss ↦
-            kept table (p * size + q) (q * size + p) (i * size + j) x y
-                (away i j p q j-in q-in (inl (λ same. differ (sym same ∙ low))))
-                (away i j q p j-in p-in (inr miss))
-              ∙ agree i j i-in j-in
-              ∙ sym (cond-no (eqb j p) nought (grid i j) (not-same j p miss))
-        ]
-        ∙ sym (cond-yes (eqb i q) (cond (eqb j p) nought (grid i j)) (cond (eqb i p) (cond (eqb j q) nought (grid i j)) (grid i j)) (is-same i q low))
-  | inr not-low ↦
-      elim (same-or i p) [
-        | inl high ↦
-            elim (same-or j q) [
-              | inl hit ↦
-                  ap (item new) (place i p j q high hit)
-                    ∙ set-one table (p * size + q) (q * size + p) x y (away p q q p q-in p-in (inl differ)) one-in ∙ x-is
-                    ∙ sym (cond-yes (eqb j q) nought (grid i j) (is-same j q hit))
-              | inr miss ↦
-                  kept table (p * size + q) (q * size + p) (i * size + j) x y
-                      (away i j p q j-in q-in (inr miss)) (away i j q p j-in p-in (inl not-low))
-                    ∙ agree i j i-in j-in
-                    ∙ sym (cond-no (eqb j q) nought (grid i j) (not-same j q miss))
-              ]
-              ∙ sym (cond-yes (eqb i p) (cond (eqb j q) nought (grid i j)) (grid i j) (is-same i p high))
-        | inr not-high ↦
-            kept table (p * size + q) (q * size + p) (i * size + j) x y
-                (away i j p q j-in q-in (inl not-high)) (away i j q p j-in p-in (inl not-low))
-              ∙ agree i j i-in j-in
-              ∙ sym (cond-no (eqb i p) (cond (eqb j q) nought (grid i j)) (grid i j) (not-same i p not-high))
-        ]
-        ∙ sym (cond-no (eqb i q) (cond (eqb j p) nought (grid i j)) (cond (eqb i p) (cond (eqb j q) nought (grid i j)) (grid i j)) (not-same i q not-low))
-  ]
-  where
-    new : List Float
-    new = set (set table (p * size + q) x) (q * size + p) y
-    place : (a b k l : ℕ) → a ≡ b → k ≡ l → a * size + k ≡ b * size + l
-    place a b k l same same' = ap₂ (λ u v. u * size + v) same same'
-    away : (a b k l : ℕ) → b < size → l < size → (a ≢ k) ⊎ (b ≢ l) → a * size + b ≢ k * size + l
-    away a b k l b-in l-in either same =
-        let both = same-place size a b k l b-in l-in same in
-        elim either [ inl never ↦ absurd (never both.0) | inr never ↦ absurd (never both.1) ]

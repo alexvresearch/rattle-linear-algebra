@@ -53,7 +53,7 @@ fn main() {
     assert_eq!(Eigen::new(&Matrix::new(2, 2, vec![1.0, 0.0, f64::NAN, 1.0]).unwrap()).unwrap_err(), Error::NonFinite);
 
     // Tiny and huge scales, equal values, and a matrix of rank one.
-    for scale in [1e-150, 1.0, 1e150] {
+    for scale in [1e-300, 1e-150, 1.0, 1e150, 1e300] {
         let a = Matrix::new(3, 3, vec![scale; 9]).unwrap();
         let found = Eigen::new(&a).unwrap();
         assert!((found.values()[2] / scale - 3.0).abs() < 1e-12 && (found.values()[0] / scale).abs() < 1e-12);
@@ -77,5 +77,33 @@ fn main() {
         check(&a, &Eigen::new(&a).unwrap());
         size += 8;
     }
+    // Pairs of values that agree to 14 digits, and vectors that are still at
+    // right angles.
+    let mut cells = vec![0.0; 21 * 21];
+    let mut i = 0usize;
+    while i < 21 {
+        cells[i * 21 + i] = (i as f64 - 10.0).abs();
+        if i > 0 {
+            cells[i * 21 + i - 1] = 1.0;
+            cells[(i - 1) * 21 + i] = 1.0;
+        }
+        i += 1;
+    }
+    let a = Matrix::new(21, 21, cells).unwrap();
+    let found = Eigen::new(&a).unwrap();
+    assert!((found.values()[20] - 10.746194182903393).abs() < 1e-12 && (found.values()[19] - 10.746194182903322).abs() < 1e-12);
+    check(&a, &found);
+
+    // Zeros on the diagonal, blocks that don't touch, and one value many times.
+    let a = Matrix::new(4, 4, vec![0., 1., 0., 0., 1., 0., 0., 0., 0., 0., 0., 2., 0., 0., 2., 0.]).unwrap();
+    let found = Eigen::new(&a).unwrap();
+    assert!(near(found.values()[0], -2.0) && near(found.values()[1], -1.0) && near(found.values()[2], 1.0) && near(found.values()[3], 2.0));
+    check(&a, &found);
+    let a = Matrix::new(12, 12, vec![1.0; 144]).unwrap();
+    check(&a, &Eigen::new(&a).unwrap());
+
+    // Close to the largest number the rotations overflow.
+    assert_eq!(Eigen::new(&Matrix::new(3, 3, vec![1.7e308; 9]).unwrap()).unwrap_err(), Error::NonFinite);
+
     println!("spectra: ok");
 }

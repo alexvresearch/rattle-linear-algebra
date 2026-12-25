@@ -31,5 +31,4 @@ for size in (50, 200, 500):
     report("inverse", size, repeats, lambda: np.linalg.inv(a))
     report("cholesky", size, repeats, lambda: np.linalg.cholesky(p))
     report("least_squares", size, repeats, lambda: np.linalg.lstsq(tall, answers, rcond=None))
-    if size <= 200:
-        report("eigen", size, 3, lambda: np.linalg.eigh(p))
+    report("eigen", size, 3, lambda: np.linalg.eigh(p))
