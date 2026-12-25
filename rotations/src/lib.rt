@@ -1,0 +1,121 @@
+//! Rotations of the lines of a table, and the order of its values. The crates
+//! for eigenvalues and singular values share them.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use matrices::plain;
+use std::num::MaybeNan;
+
+ghost { use Rattle.matrices.specs as tables };
+ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌ };
+ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
+ghost { from RattleGenerated.Prelude use None, Some };
+ghost { from native.List use length };
+ghost { from std.Bool use false, true };
+ghost { from std.Logic use ◌≢◌ };
+ghost { from std.Path use ◌≡◌ };
+
+type Float = MaybeNan<f64>;
+
+fn float(value: f64) -> Float
+    ensures { result ≡ tables.number value }
+{ MaybeNan::new(value) }
+
+/// Turn two lines of `count` cells into each other. The cells of a line are
+/// `step` places apart.
+pub fn turn(table: &mut [Float], first: usize, second: usize, step: usize, count: usize, c: Float, s: Float)
+    requires forward { 0 < step }
+    requires inside {
+        (m : ℕ) → m < count → (first + m * step < length table.old) × (second + m * step < length table.old)
+    }
+    requires apart { (m l : ℕ) → m < count → l < count → first + m * step ≢ second + l * step }
+    ensures long { length table.new ≡ length table.old }
+    ensures firsts {
+        (m : ℕ) → m < count → tables.item table.new (first + m * step)
+          ≡ specs.less c s (tables.item table.old (first + m * step)) (tables.item table.old (second + m * step))
+    }
+    ensures seconds {
+        (m : ℕ) → m < count → tables.item table.new (second + m * step)
+          ≡ specs.more c s (tables.item table.old (first + m * step)) (tables.item table.old (second + m * step))
+    }
+    ensures rest {
+        (at : ℕ) → ((m : ℕ) → m < count → (at ≢ first + m * step) × (at ≢ second + m * step))
+        → tables.item table.new at ≡ tables.item table.old at
+    }
+{
+    let mut k = 0usize;
+    while k < count {
+        let one = first + k * step;
+        let two = second + k * step;
+        let x = table[one];
+        let y = table[two];
+        table[one] = c * x - s * y;
+        table[two] = s * x + c * y;
+        k += 1;
+    }
+}
+
+/// The tangent of the angle that clears the cell `pq`.
+pub fn tangent(pp: Float, qq: Float, pq: Float) -> Float
+    ensures { result ≡ specs.tangent pp qq pq }
+{
+    let ratio = (qq - pp) / (float(2.0) * pq);
+    let size = float(1.0) / (ratio.abs() + (ratio * ratio + float(1.0)).sqrt());
+    if ratio < float(0.0) { -size } else { size }
+}
+
+pub fn cosine(t: Float) -> Float
+    ensures { result ≡ specs.cosine t }
+{ float(1.0) / (t * t + float(1.0)).sqrt() }
+
+/// The largest size of a cell, or `None` if some cell is infinite or NaN.
+pub fn largest(work: &[Float]) -> Option<Float>
+    ensures {
+        elim result [
+          | None ↦ (k : ℕ) × (k < length work.now) × (is_finite (tables.item work.now k) ≡ false)
+          | Some it ↦ (it ≡ specs.largest work.now (length work.now))
+              × ((k : ℕ) → k < length work.now → is_finite (tables.item work.now k) ≡ true)
+          ]
+    }
+{
+    let mut out = float(0.0);
+    let mut k = 0usize;
+    while k < work.len() {
+        if !plain(work[k]).is_finite() {
+            return None;
+        }
+        out = out.max(work[k].abs());
+        k += 1;
+    }
+    Some(out)
+}
+
+/// The places of the values from the smallest value to the largest.
+pub fn arranged(values: &[f64]) -> Vec<usize>
+    requires finite { (k : ℕ) → k < length values.now → is_finite (tables.item values.now k) ≡ true }
+    ensures { specs.Arranged (length values.now) (tables.item values.now) result }
+{
+    let mut order = Vec::with_capacity(values.len());
+    let mut i = 0usize;
+    while i < values.len() {
+        order.push(i);
+        i += 1;
+    }
+    let mut i = 0usize;
+    while i < values.len() {
+        let mut best = i;
+        let mut j = i + 1;
+        while j < values.len() {
+            if values[order[j]] < values[order[best]] {
+                best = j;
+            }
+            j += 1;
+        }
+        let held = order[i];
+        order[i] = order[best];
+        order[best] = held;
+        i += 1;
+    }
+    order
+}

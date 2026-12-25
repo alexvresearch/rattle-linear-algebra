@@ -1,0 +1,61 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.matrices.specs as tables
+use Rattle.rotations.crate.given {𝓁} as goal
+use Rattle.rotations.specs as specs
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs.Cells use Filled
+from RattleIeee.Compare use lt
+from native.List use length
+from std.Bool use false, true
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub turn : goal.turn-given {0}
+turn = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.count;
+    long : length now.table.old ≡ length now.args.table.old;
+    firsts : (m : ℕ) → m < now.k → tables.item now.table.old (now.first + m * now.step)
+      ≡ specs.less now.c now.s (tables.item now.args.table.old (now.first + m * now.step)) (tables.item now.args.table.old (now.second + m * now.step));
+    seconds : (m : ℕ) → m < now.k → tables.item now.table.old (now.second + m * now.step)
+      ≡ specs.more now.c now.s (tables.item now.args.table.old (now.first + m * now.step)) (tables.item now.args.table.old (now.second + m * now.step));
+    rest : (at : ℕ) → ((m : ℕ) → m < now.k → (at ≢ now.first + m * now.step) × (at ≢ now.second + m * now.step))
+      → tables.item now.table.old at ≡ tables.item now.args.table.old at;
+  };
+}
+
+abbrev pub largest : goal.largest-given {0}
+largest = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.work.now;
+    fine : (k : ℕ) → k < now.k → is_finite (tables.item now.work.now k) ≡ true;
+    done : now.out ≡ specs.largest now.work.now now.k;
+  };
+}
+
+abbrev pub arranged : goal.arranged-given {0}
+arranged = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.values.now;
+    long : length now.order ≡ now.i;
+    same : (k : ℕ) → k < now.i → specs.place now.order k ≡ k;
+  };
+  loop-i-2 = λ now. record {
+    inside : now.i ≤ length now.values.now;
+    long : length now.order ≡ length now.values.now;
+    within : (k : ℕ) → k < length now.values.now → specs.place now.order k < length now.values.now;
+    apart : (j k : ℕ) → j < k → k < length now.values.now → specs.place now.order j ≢ specs.place now.order k;
+    sorted : (j k : ℕ) → j < now.i → j < k → k < length now.values.now
+      → lt (tables.item now.values.now (specs.place now.order k)) (tables.item now.values.now (specs.place now.order j)) ≡ false;
+  };
+  loop-j = λ now. record {
+    after : now.i < now.j;
+    inside : now.j ≤ length now.values.now;
+    from : now.i ≤ now.best;
+    best : now.best < now.j;
+    least : (k : ℕ) → now.i ≤ k → k < now.j
+      → lt (tables.item now.values.now (specs.place now.order k)) (tables.item now.values.now (specs.place now.order now.best)) ≡ false;
+  };
+}

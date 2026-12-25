@@ -4,6 +4,7 @@ from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
 from Rattle.matrices.specs use Agrees, Grid, cell, cells, item, nought, number, one, unit
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NoConvergence, NonFinite, Shape
+pub from Rattle.rotations.specs use Arranged, columns, cosine, largest, less, more, place, rows, sine, tangent
 from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use le, lt
@@ -14,42 +15,6 @@ from std.Bool use Bool, cond, false, true
 from std.List use List
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
-
--- The two sides of a rotation.
-abbrev pub less : (c s x y : Float) → Float
-less c s x y = sub binary64 (mul binary64 c x) (mul binary64 s y)
-
-abbrev pub more : (c s x y : Float) → Float
-more c s x y = add binary64 (mul binary64 s x) (mul binary64 c y)
-
-abbrev pub two : Float
-two = number (of_bits binary64 4611686018427387904)
-
-abbrev pub ratio : (pp qq pq : Float) → Float
-ratio pp qq pq = div binary64 (sub binary64 qq pp) (mul binary64 two pq)
-
-abbrev pub steep : Float → Float
-steep at = div binary64 one (add binary64 (abs at) (sqrt binary64 (add binary64 (mul binary64 at at) one)))
-
--- The smaller of the two tangents that clear the cell `pq`.
-abbrev pub tangent : (pp qq pq : Float) → Float
-tangent pp qq pq =
-    cond (lt (ratio pp qq pq) nought) (number (neg (steep (ratio pp qq pq)))) (steep (ratio pp qq pq))
-
-abbrev pub cosine : Float → Float
-cosine t = div binary64 one (sqrt binary64 (add binary64 (mul binary64 t t) one))
-
-abbrev pub sine : Float → Float
-sine t = mul binary64 t (cosine t)
-
--- Rows `p` and `q`, turned into each other.
-abbrev pub rows : (p q : ℕ) (c s : Float) → Grid → Grid
-rows p q c s grid i j =
-    cond (eqb i p) (less c s (grid p j) (grid q j)) (cond (eqb i q) (more c s (grid p j) (grid q j)) (grid i j))
-
-abbrev pub columns : (p q : ℕ) (c s : Float) → Grid → Grid
-columns p q c s grid i j =
-    cond (eqb j p) (less c s (grid i p) (grid i q)) (cond (eqb j q) (more c s (grid i p) (grid i q)) (grid i j))
 
 -- The matrix on its way to a diagonal, and the rotations so far. Row `i` of
 -- the rotations belongs to cell `i` of the diagonal.
@@ -105,10 +70,6 @@ Line = List Float × List Float × Grid
 
 abbrev pub Follows : ℕ → Line → (d e turns : List Float) → Type 0
 Follows size line d e turns = (d ≡ line.0) × (e ≡ line.1) × Agrees size size line.2 turns
-
-abbrev pub largest : List Float → ℕ → Float
-largest list zero = nought
-largest list (suc count) = greatest (largest list count) (abs (item list count))
 
 -- Below this a link counts as zero.
 abbrev pub least : (d e : List Float) → Float
@@ -206,17 +167,6 @@ Broken list = (k : ℕ) × (k < length list) × (is_finite (item list k) ≡ fal
 
 abbrev pub mirrored : Grid → Grid
 mirrored grid i j = number (cond (ltb i j) (grid j i) (grid i j))
-
-abbrev pub place : List ℕ → ℕ → ℕ
-place order k = get_or order k 0
-
--- Each place below `size` once, from the smallest key to the largest.
-abbrev pub Arranged : ℕ → (ℕ → Float) → List ℕ → Type 0
-Arranged size key order =
-    (length order ≡ size)
-      × ((k : ℕ) → k < size → place order k < size)
-      × ((j k : ℕ) → j < k → k < size → place order j ≢ place order k)
-      × ((j k : ℕ) → j < k → k < size → lt (key (place order k)) (key (place order j)) ≡ false)
 
 abbrev pub Overflowed : Error → List Float → Type 0
 Overflowed error list = (error ≡ NonFinite) × Broken list

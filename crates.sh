@@ -2,7 +2,8 @@
 crates='matrices
 factors matrices
 squares matrices
-spectra matrices
+rotations matrices
+spectra matrices,rotations
 pivots matrices'
 
 names=$(echo "$crates" | cut -d' ' -f1)

@@ -1,0 +1,318 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.matrices.specs as tables
+use Rattle.rotations.crate.needs {𝓁} as goal
+use Rattle.rotations.specs as specs
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
+from Rattle.matrices.specs.Cells use Filled, filled-cell, in-table, order-of, same-place
+from Rattle.matrices.types use Error, Matrix
+from Rattle.rotations.specs.Order use finite-number, itself, lt-number, still-least
+from Rattle.rotations.specs.Lines use along, columns-agree, grown, is-same, kept, last-or, next-step, not-same, pushed-new, pushed-old, read, rows-agree, same-or, seen, set-one, set-two, Turned
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIeee.Arithmetic use add, mul, sub
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, binary64, neg
+from native.Bool use eqb, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use
+    get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-set-ne, get_or-set_same, length,
+    length-append, length-set, set
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append, length-set)
+
+pub turn-loop-k-preserved : goal.turn-loop-k-preserved-goal
+turn-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let args = known.args in
+    let first = args.first in
+    let second = args.second in
+    let step = args.step in
+    let k = known.loop-k.k in
+    let table = known.loop-k.table in
+    let start = args.table.old in
+    let one = known.one.result in
+    let two = known.two.result in
+    let needs = known.requires in
+    let forward = needs.forward in
+    let test = known.loop-k-test.is in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let one-in : one < length table = at_bound table one known.element-table.is in
+    let two-in : two < length table = at_bound table two known.element-table-2.is in
+    let before : (m : ℕ) → m < k → m < args.count = λ m less. omega only (less, test) in
+    let one-first : (m : ℕ) → m < k → one ≢ first + m * step = λ m less same. along first step m k forward less (sym known.one.is ∙ same) in
+    let one-second : (m : ℕ) → m < args.count → one ≢ second + m * step = λ m less same. needs.apart k m test less (sym known.one.is ∙ same) in
+    let two-first : (m : ℕ) → m < args.count → two ≢ first + m * step = λ m less same. needs.apart m k less test (sym same ∙ known.two.is) in
+    let two-second : (m : ℕ) → m < k → two ≢ second + m * step = λ m less same. along second step m k forward less (sym known.two.is ∙ same) in
+    let differ : one ≢ two = λ same. one-second k test (same ∙ known.two.is) in
+    let x-is : known.element-table.value ≡ tables.item start (first + k * step) =
+      sym (read table one known.element-table.value tables.nought known.element-table.is)
+      ∙ old.rest one (λ m less. (one-first m less, one-second m (before m less))) ∙ ap (tables.item start) known.one.is in
+    let y-is : known.element-table-2.value ≡ tables.item start (second + k * step) =
+      sym (read table two known.element-table-2.value tables.nought known.element-table-2.is)
+      ∙ old.rest two (λ m less. (two-first m (before m less), two-second m less)) ∙ ap (tables.item start) known.two.is in
+    let x = specs.less args.c args.s known.element-table.value known.element-table-2.value in
+    let y = specs.more args.c args.s known.element-table.value known.element-table-2.value in
+    let new = set (set table one x) two y in
+    record {
+      inside = omega only (test, next);
+      long = length-set (set table one x) two y ∙ length-set table one x ∙ old.long;
+      firsts = λ m less. elim (last-or m k (omega only (less, next))) [
+        | inl under ↦
+            kept table one two (first + m * step) x y (λ same. one-first m under (sym same)) (λ same. two-first m (before m under) (sym same))
+              ∙ old.firsts m under
+        | inr same ↦
+            ap (λ it. tables.item new (first + it * step)) same ∙ ap (tables.item new) (sym known.one.is)
+              ∙ set-one table one two x y differ one-in ∙ ap₂ (specs.less args.c args.s) x-is y-is
+              ∙ ap (λ it. specs.less args.c args.s (tables.item start (first + it * step)) (tables.item start (second + it * step))) (sym same)
+        ];
+      seconds = λ m less. elim (last-or m k (omega only (less, next))) [
+        | inl under ↦
+            kept table one two (second + m * step) x y (λ same. one-second m (before m under) (sym same)) (λ same. two-second m under (sym same))
+              ∙ old.seconds m under
+        | inr same ↦
+            ap (λ it. tables.item new (second + it * step)) same ∙ ap (tables.item new) (sym known.two.is)
+              ∙ set-two table one two x y two-in ∙ ap₂ (specs.more args.c args.s) x-is y-is
+              ∙ ap (λ it. specs.more args.c args.s (tables.item start (first + it * step)) (tables.item start (second + it * step))) (sym same)
+        ];
+      rest = λ at away.
+        kept table one two at x y (λ same. (away k (omega only next)).0 (same ∙ known.one.is)) (λ same. (away k (omega only next)).1 (same ∙ known.two.is))
+          ∙ old.rest at (λ m less. away m (omega only (less, next)));
+    }
+
+pub largest-returns-then-not-is_finite : goal.largest-returns-then-not-is_finite-goal
+largest-returns-then-not-is_finite known =
+    let k = known.loop-k.k in
+    let work = known.args.work.now in
+    let cell = read work k known.element-work.value tables.nought known.element-work.is in
+    (k, at_bound work k known.element-work.is,
+      ap is_finite (cell ∙ sym known.plain.ensures.value) ∙ finite-number known.plain.result
+        ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is)
+
+pub largest-loop-k-preserved : goal.largest-loop-k-preserved-goal
+largest-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let work = known.args.work.now in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let inside = at_bound work k known.element-work.is in
+    let cell = read work k known.element-work.value tables.nought known.element-work.is in
+    record {
+      inside = omega only (inside, next);
+      fine = λ l less. elim (last-or l k (omega only (less, next))) [
+        | inl under ↦ old.fine l under
+        | inr same ↦
+            ap (λ it. is_finite (tables.item work it)) same ∙ ap is_finite (cell ∙ sym known.plain.ensures.value)
+              ∙ finite-number known.plain.result ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+        ];
+      done = known.max-out.ensures.value
+        ∙ ap₂ greatest old.done (known.abs.ensures.value ∙ ap abs (sym cell))
+        ∙ sym (ap (specs.largest work) next);
+    }
+
+pub arranged-loop-i-preserved : goal.arranged-loop-i-preserved-goal
+arranged-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let order = known.loop-i.order in
+    let long = old.long in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    let test = known.loop-i-test.is in
+    let count = known.len-2.ensures.value in
+    let push = known.push.ensures.value in
+    let joined = length-append order (i ∷ []) in
+    record {
+      inside = omega only (test, next, count);
+      long = ap length push ∙ joined ∙ omega only (long, next);
+      same = λ k less. ap (λ it. specs.place it k) push ∙ elim (last-or k i (omega only (less, next))) [
+        | inl under ↦ get_or-append order (i ∷ []) 0 k (omega only (under, long)) ∙ old.same k under
+        | inr same ↦
+            let past : length order ≤ k = omega only (same, long) in
+            let offset : k - length order ≡ 0 = omega only (same, long) in
+            get_or-append_right order (i ∷ []) 0 k past ∙ ap (specs.place (i ∷ [])) offset ∙ sym same
+        ];
+    }
+
+pub arranged-in_bounds-values : goal.arranged-in_bounds-values-goal
+arranged-in_bounds-values known =
+    let old = known.loop-i-2.invariant in
+    let test = known.loop-j-test.is in
+    let count = known.len-4.ensures.value in
+    let at = seen known.loop-i-2.order known.deref.result.now known.loop-j.j known.element-value.value 0 known.deref.ensures.value known.element-value.is in
+    subst (λ it. it < length known.args.values.now) at (old.within known.loop-j.j (omega only (test, count)))
+
+pub arranged-in_bounds-values-2 : goal.arranged-in_bounds-values-2-goal
+arranged-in_bounds-values-2 known =
+    let old = known.loop-i-2.invariant in
+    let inner = known.loop-j.invariant in
+    let before = inner.best in
+    let inside = inner.inside in
+    let at = seen known.loop-i-2.order known.deref-2.result.now known.loop-j.best known.element-value-2.value 0 known.deref-2.ensures.value known.element-value-2.is in
+    subst (λ it. it < length known.args.values.now) at (old.within known.loop-j.best (omega only (before, inside)))
+
+pub arranged-loop-j-preserved : goal.arranged-loop-j-preserved-goal
+arranged-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let values = known.args.values.now in
+    let order = known.loop-i-2.order in
+    let i = known.loop-i-2.i in
+    let j = known.loop-j.j in
+    let best = known.loop-j.best in
+    let fine = known.requires.finite in
+    let next : known.j-2.result ≡ suc j = omega only known.j-2.is in
+    let test = known.loop-j-test.is in
+    let count = known.len-4.ensures.value in
+    let after = old.after in
+    let from = old.from in
+    let before = old.best in
+    let key : ℕ → Float = λ k. tables.item values (specs.place order k) in
+    let new-is : known.element-values.value ≡ key j =
+      sym (read values known.element-value.value known.element-values.value tables.nought known.element-values.is)
+      ∙ ap (tables.item values) (sym (seen order known.deref.result.now j known.element-value.value 0 known.deref.ensures.value known.element-value.is)) in
+    let best-is : known.element-values-2.value ≡ key best =
+      sym (read values known.element-value-2.value known.element-values-2.value tables.nought known.element-values-2.is)
+      ∙ ap (tables.item values) (sym (seen order known.deref-2.result.now best known.element-value-2.value 0 known.deref-2.ensures.value known.element-value-2.is)) in
+    let test-is : lt known.element-values.value known.element-values-2.value ≡ lt (key j) (key best) = ap₂ lt new-is best-is in
+    elim known.if-values-values.branch [
+      | inl way ↦
+          let chosen = way.best-is in
+          let smaller : lt (key j) (key best) ≡ true = sym test-is ∙ way.if-values-values.is in
+          let fine-new = ap is_finite (sym new-is) ∙ fine-of values known.element-value.value known.element-values.value fine known.element-values.is in
+          let fine-best = ap is_finite (sym best-is) ∙ fine-of values known.element-value-2.value known.element-values-2.value fine known.element-values-2.is in
+          record {
+            after = omega only (after, next);
+            inside = omega only (test, next, count);
+            from = omega only (chosen, after);
+            best = omega only (chosen, next);
+            least = λ k start less. ap (λ it. lt (key k) (key it)) chosen ∙ elim (last-or k j (omega only (less, next))) [
+              | inl under ↦ still-least (key k) (key j) (key best) fine-new fine-best (old.least k start under) smaller
+              | inr same ↦ ap (λ it. lt (key it) (key j)) same ∙ itself (key j)
+              ];
+          }
+      | inr way ↦
+          let chosen = way.best-is in
+          record {
+            after = omega only (after, next);
+            inside = omega only (test, next, count);
+            from = omega only (chosen, from);
+            best = omega only (chosen, before, next);
+            least = λ k start less. ap (λ it. lt (key k) (key it)) chosen ∙ elim (last-or k j (omega only (less, next))) [
+              | inl under ↦ old.least k start under
+              | inr same ↦ ap (λ it. lt (key it) (key best)) same ∙ sym test-is ∙ way.if-values-values.is
+              ];
+          }
+      ]
+  where
+    fine-of : (values : List Float) (at : ℕ) (x : Float) → ((k : ℕ) → k < length values → is_finite (tables.item values k) ≡ true)
+      → get_elem? values at ≡ Some x → is_finite x ≡ true
+    fine-of values at x fine is = ap is_finite (sym (read values at x tables.nought is)) ∙ fine at (at_bound values at is)
+
+-- Where a place of the list comes from after two of its items are swapped.
+abbrev Moves : (i best k from : ℕ) → Type 0
+Moves i best k from =
+    ((k ≡ best) × (from ≡ i)) ⊎ (((k ≢ best) × (k ≡ i) × (from ≡ best)) ⊎ ((k ≢ best) × (k ≢ i) × (from ≡ k)))
+
+swapped : (order : List ℕ) (i best a b k : ℕ) → i < length order → best < length order → k < length order
+    → specs.place order i ≡ a → specs.place order best ≡ b
+    → (from : ℕ) × Moves i best k from × (from < length order) × (specs.place (set (set order i b) best a) k ≡ specs.place order from)
+swapped order i best a b k i-in best-in k-in a-is b-is = elim (same-or k best) [
+  | inl last ↦
+      (i, inl (last, refl), i-in,
+        ap (specs.place (set (set order i b) best a)) last
+          ∙ get_or-set_same (set order i b) best a 0 (subst (λ it. best < it) (sym (length-set order i b)) best-in) ∙ sym a-is)
+  | inr not-last ↦
+      let past = get_or-set-ne (set order i b) best k a 0 (λ same. not-last (sym same)) in
+      elim (same-or k i) [
+        | inl first ↦
+            (best, inr (inl (not-last, first, refl)), best-in,
+              past ∙ ap (specs.place (set order i b)) first ∙ get_or-set_same order i b 0 i-in ∙ sym b-is)
+        | inr not-first ↦
+            (k, inr (inr (not-last, not-first, refl)), k-in,
+              past ∙ get_or-set-ne order i k b 0 (λ same. not-first (sym same)))
+        ]
+  ]
+
+pub arranged-loop-i-2-preserved : goal.arranged-loop-i-2-preserved-goal
+arranged-loop-i-2-preserved known =
+    let old = known.loop-i-2.invariant in
+    let inner = known.loop-j.invariant in
+    let values = known.args.values.now in
+    let order = known.loop-i-2.order in
+    let i = known.loop-i-2.i in
+    let best = known.loop-j.best in
+    let long = old.long in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    let test = known.loop-j-test.is in
+    let count = known.len-4.ensures.value in
+    let from-is = inner.from in
+    let best-is = inner.best in
+    let after = inner.after in
+    let bound = inner.inside in
+    let a = known.element-value.value in
+    let b = known.element-value-2.value in
+    let a-is : specs.place order i ≡ a = seen order known.deref-held.result.now i a 0 known.deref-held.ensures.value known.element-value.is in
+    let b-is : specs.place order best ≡ b = seen order known.deref-deref_mut.result.now best b 0 known.deref-deref_mut.ensures.value known.element-value-2.is in
+    let new-is : known.borrow-deref_mut-2.new ≡ set (set order i b) best a =
+      sym known.deref_mut-2.ensures.after ∙ known.end-value-2
+      ∙ ap (λ it. set it best a) (known.deref_mut-2.ensures.before ∙ sym known.deref_mut.ensures.after ∙ known.end-value
+        ∙ ap (λ it. set it i b) known.deref_mut.ensures.before) in
+    let i-in : i < length order = omega only (long, from-is, best-is, bound) in
+    let best-in : best < length order = omega only (long, best-is, bound) in
+    let moved = λ (k : ℕ) (inside : k < length values).
+      swapped order i best a b k i-in best-in (omega only (inside, long)) a-is b-is in
+    let place-is = λ (k : ℕ) (inside : k < length values).
+      ap (λ it. specs.place it k) new-is ∙ (moved k inside).3 in
+    let apart : (j k : ℕ) → j < length values → k < length values → j ≢ k → specs.place order j ≢ specs.place order k =
+      λ j k j-in k-in differ same. elim (order-of j k) [
+        | inl under ↦ absurd (old.apart j k under k-in same)
+        | inr rest ↦ elim rest [
+            | inl equal ↦ absurd (differ equal)
+            | inr over ↦ absurd (old.apart k j over j-in (sym same))
+            ]
+        ] in
+    record {
+      inside = omega only (after, bound, next);
+      long = ap length new-is ∙ length-set (set order i b) best a ∙ length-set order i b ∙ long;
+      within = λ k inside.
+        let it = moved k inside in
+        let from-in = old.within it.0 (subst (λ n. it.0 < n) long it.2) in
+        subst (λ at. at < length values) (sym (place-is k inside)) from-in;
+      apart = λ j k less inside same.
+        let j-in : j < length values = omega only (less, inside) in
+        let one = moved j j-in in
+        let two = moved k inside in
+        let differ : one.0 ≢ two.0 = elsewhere i best j k one.0 two.0 less one.1 two.1 in
+        absurd (apart one.0 two.0 (subst (λ n. one.0 < n) long one.2) (subst (λ n. two.0 < n) long two.2) differ
+          (sym (place-is j j-in) ∙ same ∙ place-is k inside));
+      sorted = λ j k early less inside.
+        let j-in : j < length values = omega only (less, inside) in
+        let one = moved j j-in in
+        let two = moved k inside in
+        let two-in = subst (λ n. two.0 < n) long two.2 in
+        ap₂ (λ x y. lt (tables.item values x) (tables.item values y)) (place-is k inside) (place-is j j-in)
+          ∙ elim (last-or j i (omega only (early, next))) [
+            | inl under ↦
+                let which = earlier i best j k one.0 two.0 from-is under less one.1 two.1 in
+                ap (λ it. lt (tables.item values (specs.place order two.0)) (tables.item values (specs.place order it))) which.0
+                  ∙ old.sorted j two.0 under which.1 two-in
+            | inr same ↦
+                let which = at-turn i best j k one.0 two.0 from-is same less one.1 two.1 in
+                ap (λ it. lt (tables.item values (specs.place order two.0)) (tables.item values (specs.place order it))) which.0
+                  ∙ inner.least two.0 which.1 (omega only (two-in, test, count))
+            ];
+    }
+  where
+    elsewhere : (i best j k from-j from-k : ℕ) → j < k → Moves i best j from-j → Moves i best k from-k → from-j ≢ from-k
+    elsewhere i best j k from-j from-k less one two same = absurd (omega only (less, one, two, same))
+    earlier : (i best j k from-j from-k : ℕ) → i ≤ best → j < i → j < k → Moves i best j from-j → Moves i best k from-k
+      → (from-j ≡ j) × (j < from-k)
+    earlier i best j k from-j from-k up under less one two = (omega only (up, under, one), omega only (up, under, less, two))
+    at-turn : (i best j k from-j from-k : ℕ) → i ≤ best → j ≡ i → j < k → Moves i best j from-j → Moves i best k from-k
+      → (from-j ≡ best) × (i ≤ from-k)
+    at-turn i best j k from-j from-k up same less one two = (omega only (up, same, one), omega only (up, same, less, two))

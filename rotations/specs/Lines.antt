@@ -1,15 +1,19 @@
--- One rotation of a flat table is the rotation of its grid.
-mod Turns where
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+-- One rotation of a flat table is the rotation of its grid. Also the lemmas
+-- for lists that are built one item at a time.
+mod Lines where
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.matrices.specs use Agrees, Grid, item, nought
-from Rattle.matrices.specs.Cells use order-of, same-place
-from Rattle.spectra.specs use columns, less, more, rows
+from Rattle.matrices.specs.Cells use Filled, filled-cell, order-of, same-place
+from Rattle.rotations.specs use columns, less, more, rows
+from RattleGenerated.Prelude use Some
 from RattleIeee.Float use Float
 from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
-from native.List use get_or-set-ne, get_or-set_same, length, length-set, set
+from native.List use
+    get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-set-ne, get_or-set_same, length, length-set, set
 from native.Nat use mul-le-mul_right
 from std.Bool use Bool, cond, false, true
-from std.List use List
+from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
 
@@ -69,10 +73,10 @@ Turned first second step count c s old new =
       × ((m : ℕ) → m < count → item new (second + m * step) ≡ more c s (item old (first + m * step)) (item old (second + m * step)))
       × ((at : ℕ) → ((m : ℕ) → m < count → (at ≢ first + m * step) × (at ≢ second + m * step)) → item new at ≡ item old at)
 
-pub rows-agree : (size p q : ℕ) (c s : Float) (grid : Grid) (old new : List Float) → p < size → q < size
-    → Agrees size size grid old → Turned (p * size) (q * size) 1 size c s old new
-    → Agrees size size (rows p q c s grid) new
-rows-agree size p q c s grid old new p-in q-in agree turned i j i-in j-in = elim (same-or i p) [
+pub rows-agree : (height width p q : ℕ) (c s : Float) (grid : Grid) (old new : List Float) → p < height → q < height
+    → Agrees height width grid old → Turned (p * width) (q * width) 1 width c s old new
+    → Agrees height width (rows p q c s grid) new
+rows-agree height width p q c s grid old new p-in q-in agree turned i j i-in j-in = elim (same-or i p) [
   | inl one ↦
       ap (item new) (place i p one)
         ∙ turned.0 j j-in
@@ -86,21 +90,21 @@ rows-agree size p q c s grid old new p-in q-in agree turned i j i-in j-in = elim
               ∙ ap₂ (more c s) (old-cell p p-in) (old-cell q q-in)
               ∙ sym (cond-yes (eqb i q) (more c s (grid p j) (grid q j)) (grid i j) (is-same i q two))
         | inr not-two ↦
-            turned.2 (i * size + j) (λ m m-in. (apart p m m-in not-one, apart q m m-in not-two))
+            turned.2 (i * width + j) (λ m m-in. (apart p m m-in not-one, apart q m m-in not-two))
               ∙ agree i j i-in j-in
               ∙ sym (cond-no (eqb i q) (more c s (grid p j) (grid q j)) (grid i j) (not-same i q not-two))
         ]
         ∙ sym (cond-no (eqb i p) (less c s (grid p j) (grid q j)) (cond (eqb i q) (more c s (grid p j) (grid q j)) (grid i j)) (not-same i p not-one))
   ]
   where
-    place : (a b : ℕ) → a ≡ b → a * size + j ≡ b * size + j * 1
-    place a b same = let line = ap (λ it. it * size) same in omega only line
-    old-cell : (row : ℕ) → row < size → item old (row * size + j * 1) ≡ grid row j
+    place : (a b : ℕ) → a ≡ b → a * width + j ≡ b * width + j * 1
+    place a b same = let line = ap (λ it. it * width) same in omega only line
+    old-cell : (row : ℕ) → row < height → item old (row * width + j * 1) ≡ grid row j
     old-cell row inside = ap (item old) (sym (place row row refl)) ∙ agree row j inside j-in
-    apart : (row m : ℕ) → m < size → i ≢ row → i * size + j ≢ row * size + m * 1
+    apart : (row m : ℕ) → m < width → i ≢ row → i * width + j ≢ row * width + m * 1
     apart row m m-in differ same =
-        let flat : i * size + j ≡ row * size + m = omega only same in
-        absurd (differ (same-place size i j row m j-in m-in flat).0)
+        let flat : i * width + j ≡ row * width + m = omega only same in
+        absurd (differ (same-place width i j row m j-in m-in flat).0)
 
 pub columns-agree : (size p q : ℕ) (c s : Float) (grid : Grid) (old new : List Float) → p < size → q < size
     → Agrees size size grid old → Turned p q size size c s old new
@@ -134,3 +138,32 @@ columns-agree size p q c s grid old new p-in q-in agree turned i j i-in j-in = e
     apart column m inside differ same =
         let flat : i * size + j ≡ m * size + column = omega only same in
         absurd (differ (same-place size i j m column j-in inside flat).1)
+
+pub read : {A : Type 0} (list : List A) (i : ℕ) (x default : A) → get_elem? list i ≡ Some x → get_or list i default ≡ x
+read list i x default at =
+    let same = get_elem?-eq-get_or list default (at_bound list i at) in grind only (same, at)
+
+-- The same, through a slice of the whole list.
+pub seen : {A : Type 0} (list now : List A) (i : ℕ) (x default : A) → now ≡ list → get_elem? now i ≡ Some x → get_or list i default ≡ x
+seen list now i x default same at = read list i x default (ap (λ it. get_elem? it i) (sym same) ∙ at)
+
+pub last-or : (k i : ℕ) → k < suc i → (k < i) ⊎ (k ≡ i)
+last-or k i less = omega only less
+
+-- One more cell of a table that is built in order.
+pub grown : (size : ℕ) (see : Float → Float) (grid : Grid) (i j j-new : ℕ) (list new : List Float) (value : Float)
+    → j < size → j-new ≡ j + 1 → new ≡ list ++ value ∷ [] → see value ≡ grid i j
+    → Filled size see grid i j list → Filled size see grid i j-new new
+grown size see grid i j j-new list new value inside next push gives before =
+    let next' : suc j ≡ j-new = omega only next in
+    subst (λ it. Filled size see grid i it new) next'
+      (subst (λ it. Filled size see grid i (suc j) it) (sym push) (filled-cell size see grid i j list value inside before gives))
+
+pub pushed-old : (list new : List Float) (x : Float) (k : ℕ) → new ≡ list ++ x ∷ [] → k < length list → item new k ≡ item list k
+pushed-old list new x k push less = ap (λ it. item it k) push ∙ get_or-append list (x ∷ []) nought k less
+
+pub pushed-new : (list new : List Float) (x : Float) (k : ℕ) → new ≡ list ++ x ∷ [] → k ≡ length list → item new k ≡ x
+pushed-new list new x k push same =
+    let past : length list ≤ k = omega only same in
+    let offset : k - length list ≡ 0 = omega only same in
+    ap (λ it. item it k) push ∙ get_or-append_right list (x ∷ []) nought k past ∙ ap (item (x ∷ [])) offset
