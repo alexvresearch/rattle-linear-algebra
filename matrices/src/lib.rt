@@ -19,6 +19,12 @@ pub enum Error {
     Shape,
     /// The matrix is not positive definite, or not to within rounding.
     NotPositive,
+    /// Some columns are combinations of others, or are to within rounding.
+    Singular,
+    /// A number on the way to the answer is infinite or NaN.
+    NonFinite,
+    /// A penalty is negative, infinite or NaN.
+    InvalidPenalty,
 }
 
 /// `height` rows of `width` cells.

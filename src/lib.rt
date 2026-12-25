@@ -4,4 +4,5 @@
 #![never_panics]
 
 pub use factors::Cholesky;
+pub use squares::{Triangle, least_squares};
 pub use matrices::{Error, Matrix};

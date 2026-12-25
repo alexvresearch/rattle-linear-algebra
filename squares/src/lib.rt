@@ -1,0 +1,236 @@
+//! Least squares by streaming QR: Givens rotations take in one row at a time.
+//!
+//! A contract names the exact 64-bit operations and their order. None claims
+//! how near a rounded solution is to the real one.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use matrices::{Error, Matrix, plain};
+use std::num::MaybeNan;
+use std::num::casts::FloatCast;
+
+ghost { use Rattle.matrices.specs as tables };
+ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌ };
+ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
+ghost { from native.List use length };
+ghost { from std.Path use ◌≡◌ };
+
+type Float = MaybeNan<f64>;
+
+fn float(value: f64) -> Float
+    ensures { result ≡ tables.number value }
+{ MaybeNan::new(value) }
+
+fn count(value: usize) -> Float
+    ensures { result ≡ specs.float value }
+{
+    FloatCast::cast(value)
+}
+
+/// The length of the vector (a, b).
+#[inline(always)]
+fn reach(a: Float, b: Float) -> Float
+    ensures { result ≡ specs.reach a b }
+{ float(plain(a).hypot(plain(b))) }
+
+/// The upper triangle is stored in rows of `size + 1`, with the rotated
+/// responses in the last column.
+fn triangle(size: usize, free: usize, penalty: f64) -> Result<Vec<Float>, Error>
+    ensures long { (it : _) → result ≡ Ok it → (length it ≡ size * (size + 1)) }
+    ensures start { (it : _) → result ≡ Ok it → specs.Agrees size (specs.start free penalty) it }
+    ensures told { elim result [ Err error ↦ specs.start_fault size penalty ≡ Some error | Ok _ ↦ specs.start_fault size penalty ≡ None ] }
+{
+    if !penalty.is_finite() || penalty < 0.0 {
+        return Err(Error::InvalidPenalty);
+    }
+    let Some(span) = size.checked_add(1) else {
+        return Err(Error::Shape);
+    };
+    let Some(cells) = size.checked_mul(span) else {
+        return Err(Error::Shape);
+    };
+    let ridge = float(penalty).sqrt();
+    let mut out = vec![float(0.0); cells];
+    let mut i = free;
+    while i < size {
+        out[i * span + i] = ridge;
+        i += 1;
+    }
+    Ok(out)
+}
+
+/// Rotate a row into the triangle. The row is used up.
+fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float])
+    requires wide { length row.old ≡ size + 1 }
+    requires tall { length triangle.old ≡ size * (size + 1) }
+    ensures long { (length triangle.new ≡ length triangle.old) × (length row.new ≡ length row.old) }
+    ensures absorbed {
+        (grid : specs.Grid) (line : specs.Line) → specs.Agrees size grid triangle.old → specs.AgreesLine size line row.old
+        → specs.Agrees size (specs.absorbed size grid line) triangle.new
+    }
+{
+    let span = size + 1;
+    let mut i = 0usize;
+    while i < size {
+        let b = row[i];
+        if !(b == float(0.0)) {
+            let start = i * span;
+            let a = triangle[start + i];
+            let r = reach(a, b);
+            let c = a / r;
+            let s = b / r;
+            triangle[start + i] = r;
+            let mut j = i + 1;
+            while j < span {
+                let u = triangle[start + j];
+                let v = row[j];
+                triangle[start + j] = c * u + s * v;
+                row[j] = c * v - s * u;
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+}
+
+fn solve(triangle: &[Float], size: usize, rows: usize) -> Result<Vec<f64>, Error>
+    requires square { length triangle.now ≡ size * (size + 1) }
+    ensures long { (it : _) → result ≡ Ok it → length it ≡ size }
+    ensures solved { (it : _) → result ≡ Ok it → specs.Solves size (specs.cells size triangle.now) it }
+    ensures told {
+        elim result [
+          | Err error ↦ specs.Stuck size rows (specs.cells size triangle.now) error
+          | Ok it ↦ specs.Clear size rows (specs.cells size triangle.now) × specs.Finite it
+          ]
+    }
+{
+    let mut params = vec![0.0; size];
+    let most = if rows > size { rows } else { size };
+    let tolerance = float(f64::EPSILON) * count(most);
+    let mut i = size;
+    while i > 0 {
+        i -= 1;
+        let mut scale = float(0.0);
+        let mut j = 0usize;
+        while j <= i {
+            let value = triangle[j * (size + 1) + i];
+            if !plain(value).is_finite() {
+                return Err(Error::NonFinite);
+            }
+            scale = scale.max(value.abs());
+            j += 1;
+        }
+        let start = i * (size + 1);
+        let pivot = triangle[start + i];
+        if pivot.abs() <= tolerance * scale {
+            return Err(Error::Singular);
+        }
+        let mut rest = triangle[start + size];
+        let mut j = i + 1;
+        while j < size {
+            rest = rest - triangle[start + j] * float(params[j]);
+            j += 1;
+        }
+        let value = plain(rest / pivot);
+        if !value.is_finite() {
+            return Err(Error::NonFinite);
+        }
+        params[i] = value;
+    }
+    Ok(params)
+}
+
+/// The rows taken in so far, as one triangle. It stays the same size however
+/// many rows there are.
+#[derive(Clone, Drop)]
+pub struct Triangle {
+    size: usize,
+    cells: Vec<MaybeNan<f64>>,
+    ghost square: { length cells ≡ size * (size + 1) },
+}
+
+impl Triangle {
+    /// Start a fit of `size` unknowns. The penalty applies to the square of
+    /// each unknown, but not to the first `free` of them.
+    pub fn new(size: usize, free: usize, penalty: f64) -> Result<Self, Error>
+        ensures start { (it : _) → result ≡ Ok it → (it.size ≡ size) × specs.Agrees size (specs.start free penalty) it.cells }
+        ensures told { elim result [ Err error ↦ specs.start_fault size penalty ≡ Some error | Ok _ ↦ specs.start_fault size penalty ≡ None ] }
+    {
+        match triangle(size, free, penalty) {
+            Ok(cells) => Ok(Self { size, cells }),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The number of unknowns.
+    pub fn size(&self) -> usize
+        ensures { result ≡ self.now.size }
+    { self.size }
+
+    /// Take in one equation: a factor for each unknown, then the response.
+    /// The row's cells are used as room to work in.
+    pub fn absorb(&mut self, row: &mut [MaybeNan<f64>])
+        requires wide { length row.old ≡ self.old.size + 1 }
+        ensures kept { (self.new.size ≡ self.old.size) × (length row.new ≡ length row.old) }
+        ensures absorbed {
+            (grid : specs.Grid) (line : specs.Line) → specs.Agrees self.old.size grid self.old.cells
+            → specs.AgreesLine self.old.size line row.old
+            → specs.Agrees self.old.size (specs.absorbed self.old.size grid line) self.new.cells
+        }
+    {
+        absorb(&mut self.cells, self.size, row);
+    }
+
+    /// The unknowns that fit best. `rows` is the number of equations, which
+    /// sets how near to zero a pivot counts as zero.
+    pub fn solve(&self, rows: usize) -> Result<Vec<f64>, Error>
+        ensures solved { (it : _) → result ≡ Ok it → specs.Solves self.now.size (specs.cells self.now.size self.now.cells) it }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.Stuck self.now.size rows (specs.cells self.now.size self.now.cells) error
+              | Ok it ↦ specs.Clear self.now.size rows (specs.cells self.now.size self.now.cells) × specs.Finite it
+              ]
+        }
+    {
+        solve(&self.cells, self.size, rows)
+    }
+}
+
+fn load(line: &mut [Float], row: &[f64], last: f64)
+    requires paired { length line.old ≡ length row.now + 1 }
+    ensures long { length line.new ≡ length line.old }
+    ensures loaded { specs.AgreesLine (length row.now) (specs.entry row.now last) line.new }
+{
+    let mut j = 0usize;
+    while j < row.len() {
+        line[j] = float(row[j]);
+        j += 1;
+    }
+    line[row.len()] = float(last);
+}
+
+/// The vector whose product with the matrix is nearest to `target`, with an
+/// optional penalty on the square of each entry.
+pub fn least_squares(matrix: &Matrix, target: &[f64], penalty: f64) -> Result<Vec<f64>, Error>
+    ensures solved {
+        (it : _) → result ≡ Ok it
+          → specs.Solves matrix.now.width (specs.gathered penalty matrix.now target.now matrix.now.height) it
+    }
+    ensures told { elim result [ Err error ↦ specs.Refused matrix.now target.now penalty error | Ok _ ↦ specs.Accepted matrix.now target.now penalty ] }
+{
+    if target.len() != matrix.rows() {
+        return Err(Error::Shape);
+    }
+    let size = matrix.cols();
+    let mut upper = Triangle::new(size, 0, penalty)?;
+    let mut line = vec![float(0.0); size + 1];
+    let values = matrix.data();
+    let mut i = 0usize;
+    while i < target.len() {
+        load(&mut line, &values[i * size..i * size + size], target[i]);
+        upper.absorb(&mut line);
+        i += 1;
+    }
+    upper.solve(target.len())
+}

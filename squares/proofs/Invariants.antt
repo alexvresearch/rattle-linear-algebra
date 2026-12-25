@@ -1,0 +1,97 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.matrices.specs as tables
+use Rattle.squares.crate.given {𝓁} as goal
+use Rattle.squares.specs as specs
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Float use binary64
+from native.List use length
+from std.Bool use false, true
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub triangle : goal.triangle-given {0}
+triangle = record {
+  loop-i = λ now. record {
+    past : now.free ≤ now.i;
+    long : length now.out ≡ now.size * (now.size + 1);
+    done : (k : ℕ) → now.free ≤ k → k < now.i → k < now.size → specs.cells now.size now.out k k ≡ now.ridge;
+    rest : (k l : ℕ) → k < now.size → l < now.size + 1 → (k < now.free) ⊎ ((now.i ≤ k) ⊎ (k ≢ l))
+      → specs.cells now.size now.out k l ≡ tables.nought;
+  };
+}
+
+abbrev pub absorb : goal.absorb-given {0}
+absorb = record {
+  loop-i = λ now. record {
+    long : length now.row.old ≡ now.size + 1;
+    tall : length now.triangle.old ≡ now.size * (now.size + 1);
+    inside : now.i ≤ now.size;
+    same : (grid : specs.Grid) (line : specs.Line) → specs.Agrees now.size grid now.args.triangle.old
+      → specs.AgreesLine now.size line now.args.row.old
+      → specs.Agrees now.size (specs.rotations now.i grid line).0 now.triangle.old
+        × specs.AgreesLine now.size (specs.rotations now.i grid line).1 now.row.old;
+  };
+  loop-j = λ now. record {
+    long : length now.row.old ≡ now.size + 1;
+    tall : length now.triangle.old ≡ now.size * (now.size + 1);
+    past : now.i < now.j;
+    inside : now.j ≤ now.span;
+    turned : (k : ℕ) → now.i < k → k < now.j → tables.item now.triangle.old (now.start + k)
+      ≡ add binary64 (mul binary64 now.c (tables.item now.triangle-initial.old (now.start + k))) (mul binary64 now.s (tables.item now.row-initial.old k));
+    carried : (k : ℕ) → now.i < k → k < now.j → tables.item now.row.old k
+      ≡ sub binary64 (mul binary64 now.c (tables.item now.row-initial.old k)) (mul binary64 now.s (tables.item now.triangle-initial.old (now.start + k)));
+    kept : (n : ℕ) → (n ≤ now.start + now.i) ⊎ (now.start + now.j ≤ n) → tables.item now.triangle.old n ≡ tables.item now.triangle-initial.old n;
+    held : (k : ℕ) → (k ≤ now.i) ⊎ (now.j ≤ k) → tables.item now.row.old k ≡ tables.item now.row-initial.old k;
+  };
+}
+
+abbrev pub load : goal.load-given {0}
+load = record {
+  loop-j = λ now. record {
+    long : length now.line.old ≡ length now.row.now + 1;
+    inside : now.j ≤ length now.row.now;
+    done : (k : ℕ) → k < now.j → tables.item now.line.old k ≡ tables.number (tables.item now.row.now k);
+  };
+}
+
+abbrev pub least_squares : goal.least_squares-given {0}
+least_squares = record {
+  loop-i = λ now. record {
+    size : now.upper.size ≡ now.size;
+    line : length now.line ≡ now.size + 1;
+    inside : now.i ≤ length now.target.now;
+    gathered : specs.Agrees now.size (specs.gathered now.penalty now.matrix.now now.target.now now.i) now.upper.cells;
+  };
+}
+
+abbrev pub solve : goal.solve-given {0}
+solve = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.params ≡ now.size;
+    done : (k : ℕ) → now.i ≤ k → k < now.size
+      → tables.number (tables.item now.params k)
+        ≡ div binary64
+            (specs.remaining (specs.cells now.size now.triangle.now) now.params k (suc k) (now.size - suc k) (specs.cells now.size now.triangle.now k now.size))
+            (specs.cells now.size now.triangle.now k k);
+    clear : (k : ℕ) → now.i ≤ k → k < now.size
+      → specs.Sound (specs.cells now.size now.triangle.now) k (k + 1)
+        × (specs.flat now.size now.args.rows (specs.cells now.size now.triangle.now) k ≡ false);
+    fine : (k : ℕ) → now.i ≤ k → k < now.size → is_finite (tables.item now.params k) ≡ true;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.i + 1;
+    sound : specs.Sound (specs.cells now.size now.triangle.now) now.i now.j;
+    scale : now.scale ≡ specs.largest (specs.cells now.size now.triangle.now) now.i now.j;
+  };
+  loop-j-2 = λ now. record {
+    past : now.i < now.j;
+    inside : now.j ≤ now.size;
+    same : specs.remaining (specs.cells now.size now.triangle.now) now.params now.i now.j (now.size - now.j) now.rest
+      ≡ specs.remaining (specs.cells now.size now.triangle.now) now.params now.i (suc now.i) (now.size - suc now.i)
+          (specs.cells now.size now.triangle.now now.i now.size);
+  };
+}
