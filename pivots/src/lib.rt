@@ -1,0 +1,448 @@
+//! Solving equations, inverses and determinants of square matrices by
+//! elimination with row swaps.
+//!
+//! A contract names the exact 64-bit operations and their order. None claims
+//! how near a rounded result is to the real one.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use matrices::{Error, Matrix, plain};
+use std::num::MaybeNan;
+
+ghost { use Rattle.matrices.specs as tables };
+ghost { from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌ };
+ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
+ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
+ghost { from RattleIeee.Arithmetic use div };
+ghost { from RattleIeee.Float use binary64 };
+ghost { from native.List use length };
+ghost { from std.Bool use false, true };
+ghost { from std.Logic use ◌≢◌ };
+ghost { from std.Path use ◌≡◌ };
+
+type Float = MaybeNan<f64>;
+
+fn float(value: f64) -> Float
+    ensures { result ≡ tables.number value }
+{ MaybeNan::new(value) }
+
+/// Take `by` times `row` away from `line`, from the cell `from` on.
+fn lessen(line: &mut [Float], row: &[Float], by: Float, from: usize)
+    requires paired { length row.now ≡ length line.old }
+    ensures long { length line.new ≡ length line.old }
+    ensures cells {
+        (j : ℕ) → j < length line.old
+        → tables.item line.new j ≡ specs.lessened from by (tables.item line.old j) (tables.item row.now j) j
+    }
+{
+    let mut j = from;
+    while j < line.len() {
+        line[j] = line[j] - by * row[j];
+        j += 1;
+    }
+}
+
+/// Take `by` times row `other` away from row `into`, from the column `from` on.
+fn reduce(table: &mut [Float], width: usize, into: usize, other: usize, by: Float, from: usize)
+    requires apart { into ≢ other }
+    requires room { (into * width + width ≤ length table.old) × (other * width + width ≤ length table.old) }
+    ensures long { length table.new ≡ length table.old }
+    ensures reduced {
+        (height : ℕ) → (grid : tables.Grid) → into < height → other < height → tables.Agrees height width grid table.old
+        → tables.Agrees height width (specs.reduced into other by from grid) table.new
+    }
+{
+    if other < into {
+        let (above, below) = table.split_at_mut(into * width);
+        let (line, _) = below.split_at_mut(width);
+        lessen(line, &above[other * width..other * width + width], by, from);
+    } else {
+        let (above, below) = table.split_at_mut(other * width);
+        let (_, rest) = above.split_at_mut(into * width);
+        let (line, _) = rest.split_at_mut(width);
+        lessen(line, &below[..width], by, from);
+    }
+}
+
+/// Swap two rows.
+fn swap_rows(table: &mut [Float], width: usize, a: usize, b: usize)
+    requires ordered { a < b }
+    requires room { (a * width + width ≤ b * width) × (b * width + width ≤ length table.old) }
+    ensures long { length table.new ≡ length table.old }
+    ensures swapped {
+        (height : ℕ) → (grid : tables.Grid) → b < height → tables.Agrees height width grid table.old
+        → tables.Agrees height width (specs.exchanged a b grid) table.new
+    }
+{
+    let first = a * width;
+    let second = b * width;
+    let mut k = 0usize;
+    while k < width {
+        let one = table[first + k];
+        table[first + k] = table[second + k];
+        table[second + k] = one;
+        k += 1;
+    }
+}
+
+/// The row to swap with row `k`: the first with the largest cell in column `k`.
+fn pivot(work: &[Float], size: usize, k: usize) -> Result<usize, Error>
+    requires square { length work.now ≡ size * size }
+    requires inside { k < size }
+    ensures {
+        elim result [
+          | Err error ↦ (grid : tables.Grid) → tables.Agrees size size grid work.now → specs.Stuck size k grid error
+          | Ok p ↦ (k ≤ p) × (p < size)
+              × ((grid : tables.Grid) → tables.Agrees size size grid work.now → (p ≡ specs.chosen size k grid) × specs.Usable size k grid)
+          ]
+    }
+{
+    let mut best = k;
+    let mut i = k;
+    while i < size {
+        let cell = work[i * size + k];
+        if !plain(cell).is_finite() {
+            return Err(Error::NonFinite);
+        }
+        if work[best * size + k].abs() < cell.abs() {
+            best = i;
+        }
+        i += 1;
+    }
+    if float(0.0) < work[best * size + k].abs() { Ok(best) } else { Err(Error::Singular) }
+}
+
+/// Clear column `k` below the diagonal, and keep the factors in its place.
+fn clear(work: &mut [Float], size: usize, k: usize)
+    requires square { length work.old ≡ size * size }
+    requires inside { k < size }
+    ensures long { length work.new ≡ length work.old }
+    ensures cleared {
+        (grid : tables.Grid) → tables.Agrees size size grid work.old
+        → tables.Agrees size size (specs.below size k grid) work.new
+    }
+{
+    let mut i = k + 1;
+    while i < size {
+        let by = work[i * size + k] / work[k * size + k];
+        work[i * size + k] = by;
+        reduce(work, size, i, k, by, k + 1);
+        i += 1;
+    }
+}
+
+/// The same cells, with every NaN alike.
+fn copied(values: &[f64]) -> Vec<Float>
+    ensures long { length result ≡ length values.now }
+    ensures cells { (k : ℕ) → k < length values.now → tables.item result k ≡ tables.number (tables.item values.now k) }
+{
+    let mut out = Vec::with_capacity(values.len());
+    let mut k = 0usize;
+    while k < values.len() {
+        out.push(float(values[k]));
+        k += 1;
+    }
+    out
+}
+
+/// The cells as plain floats.
+fn settled(values: &[Float]) -> Vec<f64>
+    ensures long { length result ≡ length values.now }
+    ensures cells { (k : ℕ) → k < length values.now → tables.number (tables.item result k) ≡ tables.item values.now k }
+{
+    let mut out = Vec::with_capacity(values.len());
+    let mut k = 0usize;
+    while k < values.len() {
+        out.push(plain(values[k]));
+        k += 1;
+    }
+    out
+}
+
+/// The numbers below `size` in order.
+fn counted(size: usize) -> Vec<usize>
+    ensures long { length result ≡ size }
+    ensures cells { (k : ℕ) → k < size → specs.place result k ≡ k }
+{
+    let mut out = Vec::with_capacity(size);
+    let mut k = 0usize;
+    while k < size {
+        out.push(k);
+        k += 1;
+    }
+    out
+}
+
+/// The place of the first cell that is infinite or NaN, or the length.
+fn unbounded(values: &[f64]) -> usize
+    ensures within { result ≤ length values.now }
+    ensures before { (k : ℕ) → k < result → is_finite (tables.item values.now k) ≡ true }
+    ensures here { result < length values.now → is_finite (tables.item values.now result) ≡ false }
+{
+    let mut k = 0usize;
+    while k < values.len() {
+        if !values[k].is_finite() {
+            return k;
+        }
+        k += 1;
+    }
+    k
+}
+
+/// A square matrix, taken apart into two triangles after row swaps.
+#[derive(Clone, Debug, Drop)]
+pub struct Lu {
+    size: usize,
+    cells: Vec<f64>,
+    order: Vec<usize>,
+    odd: bool,
+    ghost square: { length cells ≡ size * size },
+    ghost paired: { length order ≡ size },
+    ghost placed: { (k : ℕ) → k < size → specs.place order k < size },
+}
+
+impl Lu {
+    /// Each round swaps the row with the largest cell of a column up to the
+    /// diagonal, then clears that column below it.
+    pub fn new(matrix: &Matrix) -> Result<Self, Error>
+        ensures factors { (it : _) → result ≡ Ok it → specs.Factored matrix.now it.size it.cells it.order it.odd }
+        ensures told { elim result [ Err error ↦ specs.Refused matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
+    {
+        let size = matrix.rows();
+        if size != matrix.cols() {
+            return Err(Error::Shape);
+        }
+        let mut work = copied(matrix.data());
+        let mut order = counted(size);
+        let mut odd = false;
+        let mut k = 0usize;
+        while k < size {
+            let p = match pivot(&work, size, k) {
+                Ok(p) => p,
+                Err(error) => return Err(error),
+            };
+            if k < p {
+                swap_rows(&mut work, size, k, p);
+                let held = order[k];
+                order[k] = order[p];
+                order[p] = held;
+                odd = !odd;
+            }
+            clear(&mut work, size, k);
+            k += 1;
+        }
+        let cells = settled(&work);
+        if unbounded(&cells) < cells.len() {
+            return Err(Error::NonFinite);
+        }
+        Ok(Self { size, cells, order, odd })
+    }
+
+    /// The number of rows.
+    pub fn size(&self) -> usize
+        ensures { result ≡ self.now.size }
+    { self.size }
+
+    /// Both triangles in one table, row after row. The upper one has the
+    /// diagonal. The lower one has ones there, which are not stored.
+    pub fn data(&self) -> &[f64]
+        ensures { result.now ≡ self.now.cells }
+    { &self.cells }
+
+    /// The row of the matrix that each row of the triangles came from.
+    pub fn order(&self) -> &[usize]
+        ensures { result.now ≡ self.now.order }
+    { &self.order }
+
+    /// The product of the diagonal, negated for an odd number of swaps.
+    pub fn determinant(&self) -> f64
+        ensures { tables.number result ≡ specs.determinant self.now.size (specs.numbers self.now.size self.now.cells) self.now.odd }
+    {
+        let mut out = float(if self.odd { -1.0 } else { 1.0 });
+        let mut i = 0usize;
+        while i < self.size {
+            out = out * float(self.cells[i * self.size + i]);
+            i += 1;
+        }
+        plain(out)
+    }
+
+    /// Solve for the vector whose product with the matrix is `target`.
+    pub fn solve(&self, target: &[f64]) -> Result<Vec<f64>, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it
+              → (length it ≡ self.now.size)
+                × specs.Solves self.now.size (specs.numbers self.now.size self.now.cells) (specs.place self.now.order)
+                    (λ i. tables.number (tables.item target.now i)) (λ i. tables.number (tables.item it i))
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ tables.pair_fault (length target.now) self.now.size ≡ Some error
+              | Ok _ ↦ tables.pair_fault (length target.now) self.now.size ≡ None
+              ]
+        }
+    {
+        if target.len() != self.size {
+            return Err(Error::Shape);
+        }
+        Ok(solved(self, target, 1))
+    }
+
+    /// Solve for each column of `target` at once.
+    pub fn solve_matrix(&self, target: &Matrix) -> Result<Matrix, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it
+              → (it.height ≡ self.now.size) × (it.width ≡ target.now.width)
+                × ((j : ℕ) → j < target.now.width
+                    → specs.Solves self.now.size (specs.numbers self.now.size self.now.cells) (specs.place self.now.order)
+                        (λ i. tables.number (tables.cell target.now i j)) (λ i. tables.number (tables.cell it i j)))
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ tables.pair_fault target.now.height self.now.size ≡ Some error
+              | Ok _ ↦ tables.pair_fault target.now.height self.now.size ≡ None
+              ]
+        }
+    {
+        if target.rows() != self.size {
+            return Err(Error::Shape);
+        }
+        Matrix::new(self.size, target.cols(), solved(self, target.data(), target.cols()))
+    }
+
+    /// The matrix whose product with this one is the identity.
+    pub fn inverse(&self) -> Matrix
+        ensures size { (result.height ≡ self.now.size) × (result.width ≡ self.now.size) }
+        ensures solved {
+            (j : ℕ) → j < self.now.size
+            → specs.Solves self.now.size (specs.numbers self.now.size self.now.cells) (specs.place self.now.order)
+                (λ i. tables.number (tables.unit i j)) (λ i. tables.number (tables.cell result i j))
+        }
+    {
+        let mut ones = Vec::with_capacity(self.cells.len());
+        let mut i = 0usize;
+        while i < self.size {
+            let mut j = 0usize;
+            while j < self.size {
+                ones.push(if i == j { 1.0 } else { 0.0 });
+                j += 1;
+            }
+            i += 1;
+        }
+        let Ok(out) = Matrix::new(self.size, self.size, solved(self, &ones, self.size)) else { unreachable!() };
+        out
+    }
+}
+
+/// The determinant, which is zero when elimination finds no pivot.
+pub fn determinant(matrix: &Matrix) -> Result<f64, Error>
+    ensures value { (it : _) → result ≡ Ok it → specs.Determined matrix.now it }
+    ensures told { elim result [ Err error ↦ specs.Unknown matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
+{
+    match Lu::new(matrix) {
+        Ok(factor) => Ok(factor.determinant()),
+        Err(Error::Singular) => Ok(0.0),
+        Err(error) => Err(error),
+    }
+}
+
+/// Solve for `width` columns, stored row after row.
+fn solved(factor: &Lu, target: &[f64], width: usize) -> Vec<f64>
+    requires paired { length target.now ≡ factor.now.size * width }
+    ensures long { length result ≡ factor.now.size * width }
+    ensures solved {
+        (j : ℕ) → j < width
+        → specs.Solves factor.now.size (specs.numbers factor.now.size factor.now.cells) (specs.place factor.now.order)
+            (λ i. tables.number (tables.cells width target.now i j)) (λ i. tables.number (tables.cells width result i j))
+    }
+{
+    let mut table = arranged(target, &factor.order, width);
+    forward(&factor.cells, factor.size, &mut table, width);
+    backward(&factor.cells, factor.size, &mut table, width);
+    settled(&table)
+}
+
+/// Row `i` is row `order[i]` of `target`.
+fn arranged(target: &[f64], order: &[usize], width: usize) -> Vec<Float>
+    requires paired { length target.now ≡ length order.now * width }
+    requires placed { (k : ℕ) → k < length order.now → specs.place order.now k < length order.now }
+    ensures long { length result ≡ length order.now * width }
+    ensures cells {
+        tables.Agrees (length order.now) width (λ i j. tables.number (tables.cells width target.now (specs.place order.now i) j)) result
+    }
+{
+    let mut out = Vec::with_capacity(target.len());
+    let mut i = 0usize;
+    while i < order.len() {
+        let mut j = 0usize;
+        while j < width {
+            out.push(float(target[order[i] * width + j]));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Each row less the rows before it, by the lower triangle.
+fn forward(cells: &[f64], size: usize, table: &mut [Float], width: usize)
+    requires square { length cells.now ≡ size * size }
+    requires paired { length table.old ≡ size * width }
+    ensures long { length table.new ≡ length table.old }
+    ensures rows {
+        (i j : ℕ) → i < size → j < width
+        → tables.cells width table.new i j
+          ≡ specs.before (specs.numbers size cells.now) (λ k. tables.cells width table.new k j) i i (tables.cells width table.old i j)
+    }
+{
+    let mut i = 0usize;
+    while i < size {
+        let mut k = 0usize;
+        while k < i {
+            reduce(table, width, i, k, float(cells[i * size + k]), 0);
+            k += 1;
+        }
+        i += 1;
+    }
+}
+
+/// Each row less the rows after it, by the upper triangle, over the diagonal.
+fn backward(cells: &[f64], size: usize, table: &mut [Float], width: usize)
+    requires square { length cells.now ≡ size * size }
+    requires paired { length table.old ≡ size * width }
+    ensures long { length table.new ≡ length table.old }
+    ensures rows {
+        (i j : ℕ) → i < size → j < width
+        → tables.cells width table.new i j
+          ≡ div binary64
+              (specs.after (specs.numbers size cells.now) (λ k. tables.cells width table.new k j) i (size - suc i) (tables.cells width table.old i j))
+              (specs.numbers size cells.now i i)
+    }
+{
+    let mut i = size;
+    while i > 0 {
+        i -= 1;
+        let mut k = i + 1;
+        while k < size {
+            reduce(table, width, i, k, float(cells[i * size + k]), 0);
+            k += 1;
+        }
+        divide(table, width, i, float(cells[i * size + i]));
+    }
+}
+
+/// Divide row `i` by `by`.
+fn divide(table: &mut [Float], width: usize, i: usize, by: Float)
+    requires room { i * width + width ≤ length table.old }
+    ensures long { length table.new ≡ length table.old }
+    ensures row { (j : ℕ) → j < width → tables.cells width table.new i j ≡ div binary64 (tables.cells width table.old i j) by }
+    ensures rest { (at : ℕ) → ((j : ℕ) → j < width → at ≢ i * width + j) → tables.item table.new at ≡ tables.item table.old at }
+{
+    let start = i * width;
+    let mut j = 0usize;
+    while j < width {
+        table[start + j] = table[start + j] / by;
+        j += 1;
+    }
+}

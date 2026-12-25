@@ -1,0 +1,336 @@
+-- What one step does to a flat table, as a change of its grid.
+mod Steps where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs use Agrees, Grid, cells, item, nought, number
+from Rattle.matrices.specs.Cells use Filled, earlier-row, filled-cell, order-of, same-place
+from Rattle.pivots.specs use Solves, after, before, exchanged, lessened, place, reduced, swapped, written
+from RattleGenerated.Prelude use Some
+from RattleIeee.Arithmetic use div, mul, sub
+from RattleIeee.Float use Float, binary64, fin, inf, nan
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, ltb, ltb-eq-false_iff
+from native.List use
+    drop, get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-drop, get_or-set-ne, get_or-set_same,
+    get_or-take, length, length-append, length-drop, length-set, length-take_of_le, set, take
+from native.Nat use mul-le-mul_right
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub read : {A : Type 0} (list : List A) (i : ℕ) (x default : A) → get_elem? list i ≡ Some x → get_or list i default ≡ x
+read list i x default at =
+    let same = get_elem?-eq-get_or list default (at_bound list i at) in grind only (same, at)
+
+-- The same, through a slice of the whole list.
+pub seen : {A : Type 0} (list now : List A) (i : ℕ) (x default : A) → now ≡ list → get_elem? now i ≡ Some x → get_or list i default ≡ x
+seen list now i x default same at = read list i x default (ap (λ it. get_elem? it i) (sym same) ∙ at)
+
+pub last-or : (k i : ℕ) → k < suc i → (k < i) ⊎ (k ≡ i)
+last-or k i less = omega only less
+
+pub first-or : (k i : ℕ) → i ≤ k → (k ≡ i) ⊎ (i < k)
+first-or k i less = omega only less
+
+pub same-or : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+same-or a b = elim (order-of a b) [
+  | inl under ↦ inr (λ same. absurd (omega only (under, same)))
+  | inr rest ↦ elim rest [
+      | inl same ↦ inl same
+      | inr over ↦ inr (λ same. absurd (omega only (over, same)))
+      ]
+  ]
+
+pub yes : {A : Type 0} (test : Bool) (a b : A) → test ≡ true → cond test a b ≡ a
+yes test a b is = ap (λ it. cond it a b) is
+
+pub no : {A : Type 0} (test : Bool) (a b : A) → test ≡ false → cond test a b ≡ b
+no test a b is = ap (λ it. cond it a b) is
+
+pub is-same : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+is-same a b same = (eqb-eq-true_iff a b).1 same
+
+pub not-same : (a b : ℕ) → a ≢ b → eqb a b ≡ false
+not-same a b differ = (eqb-eq-false_iff a b).1 differ
+
+pub flipped : (x : Bool) → not x ≡ cond x false true
+flipped true = refl
+flipped false = refl
+
+pub finite-number : (x : Float) → is_finite (number x) ≡ is_finite x
+finite-number (fin _ _ _) = refl
+finite-number (inf _) = refl
+finite-number (nan _ _ _) = refl
+
+next-row : (k w : ℕ) → suc k * w ≡ k * w + w
+next-row k w = grind
+
+-- Row `k` lies wholly before row `i`.
+pub whole-row : (w k i : ℕ) → k < i → k * w + w ≤ i * w
+whole-row w k i less =
+    let rows : suc k * w ≤ i * w = mul-le-mul_right w less in
+    let step = next-row k w in
+    omega only (rows, step)
+
+-- One more item of a list whose items are known.
+pub longer-by : {A : Type 0} (default : A) (Is : ℕ → A → Type 0) (list new : List A) (x : A) (k k-new : ℕ) → k-new ≡ k + 1 → new ≡ list ++ x ∷ []
+    → length list ≡ k → ((i : ℕ) → i < k → Is i (get_or list i default)) → Is k x
+    → (length new ≡ k-new) × ((i : ℕ) → i < k-new → Is i (get_or new i default))
+longer-by default Is list new x k k-new next push long known-before now =
+    ( ap length push ∙ joined ∙ omega only (long, next)
+    , λ i less. elim (last-or i k (omega only (less, next))) [
+        | inl under ↦ subst (Is i) (sym (ap (λ it. get_or it i default) push ∙ get_or-append list (x ∷ []) default i (omega only (under, long)))) (known-before i under)
+        | inr same ↦
+            let past : length list ≤ i = omega only (same, long) in
+            let offset : i - length list ≡ 0 = omega only (same, long) in
+            subst (Is i)
+              (sym (ap (λ it. get_or it i default) push ∙ get_or-append_right list (x ∷ []) default i past ∙ ap (λ it. get_or (x ∷ []) it default) offset))
+              (subst (λ it. Is it x) (sym same) now)
+        ] )
+  where
+    joined : length (list ++ x ∷ []) ≡ length list + 1
+    joined = length-append list (x ∷ [])
+
+-- One more cell of a table that is built in order.
+pub grown : (size : ℕ) (see : Float → Float) (grid : Grid) (i j j-new : ℕ) (list new : List Float) (value : Float)
+    → j < size → j-new ≡ j + 1 → new ≡ list ++ value ∷ [] → see value ≡ grid i j
+    → Filled size see grid i j list → Filled size see grid i j-new new
+grown size see grid i j j-new list new value inside next push gives start =
+    let next' : suc j ≡ j-new = omega only next in
+    subst (λ it. Filled size see grid i it new) next'
+      (subst (λ it. Filled size see grid i (suc j) it) (sym push) (filled-cell size see grid i j list value inside start gives))
+
+abbrev pub Outside : (start width at : ℕ) → Type 0
+Outside start width at = (at < start) ⊎ (start + width ≤ at)
+
+-- A stretch of a list, replaced.
+abbrev pub Patched : (start width : ℕ) → (line old new : List Float) → Type 0
+Patched start width line old new =
+    ((j : ℕ) → j < width → item new (start + j) ≡ item line j)
+      × ((at : ℕ) → Outside start width at → item new at ≡ item old at)
+
+pub patched : (start width : ℕ) (line old new : List Float) → start + width ≤ length old → length line ≡ width
+    → new ≡ take start old ++ (line ++ drop width (drop start old)) → Patched start width line old new
+patched start width line old new room wide is = (inner, outer)
+  where
+    front : length (take start old) ≡ start
+    front = length-take_of_le start old (omega only room)
+    tail : List Float
+    tail = line ++ drop width (drop start old)
+    past : (at : ℕ) → start ≤ at → item new at ≡ item tail (at - start)
+    past at over =
+        ap (λ it. item it at) is
+          ∙ get_or-append_right (take start old) tail nought at (omega only (front, over))
+          ∙ ap (λ it. item tail (at - it)) front
+    inner : (j : ℕ) → j < width → item new (start + j) ≡ item line j
+    inner j less =
+        let offset : start + j - start ≡ j = omega in
+        past (start + j) (omega) ∙ ap (item tail) offset
+          ∙ get_or-append line (drop width (drop start old)) nought j (omega only (less, wide))
+    outer : (at : ℕ) → Outside start width at → item new at ≡ item old at
+    outer at (inl under) =
+        ap (λ it. item it at) is
+          ∙ get_or-append (take start old) tail nought at (omega only (front, under))
+          ∙ get_or-take start old at nought under
+    outer at (inr over) =
+        let offset : at - start - length line ≡ at - start - width = omega only wide in
+        let back : start + (width + (at - start - width)) ≡ at = omega only over in
+        past at (omega only over)
+          ∙ get_or-append_right line (drop width (drop start old)) nought (at - start) (omega only (over, wide))
+          ∙ ap (item (drop width (drop start old))) offset
+          ∙ get_or-drop width (drop start old) (at - start - width) nought
+          ∙ get_or-drop start old (width + (at - start - width)) nought
+          ∙ ap (item old) back
+
+-- The same in the first `cut` items of a longer list.
+pub patched-front : (cut start width : ℕ) (line old front new : List Float) → start + width ≤ cut → cut ≤ length old
+    → length front ≡ cut → Patched start width line (take cut old) front → new ≡ front ++ drop cut old
+    → Patched start width line old new
+patched-front cut start width line old front new room inside long part is = (inner, outer)
+  where
+    early : (at : ℕ) → at < cut → item new at ≡ item front at
+    early at less = ap (λ it. item it at) is ∙ get_or-append front (drop cut old) nought at (omega only (less, long))
+    inner : (j : ℕ) → j < width → item new (start + j) ≡ item line j
+    inner j less = early (start + j) (omega only (less, room)) ∙ part.0 j less
+    outer : (at : ℕ) → Outside start width at → item new at ≡ item old at
+    outer at away = elim (split at) [
+      | inl under ↦ early at under ∙ part.1 at away ∙ get_or-take cut old at nought under
+      | inr over ↦
+          let back : cut + (at - cut) ≡ at = omega only over in
+          ap (λ it. item it at) is
+            ∙ get_or-append_right front (drop cut old) nought at (omega only (over, long))
+            ∙ ap (λ it. item (drop cut old) (at - it)) long
+            ∙ get_or-drop cut old (at - cut) nought ∙ ap (item old) back
+      ]
+      where
+        split : (at : ℕ) → (at < cut) ⊎ (cut ≤ at)
+        split at = omega
+
+-- A cell of a part that was cut out of a table.
+pub cut : (table : List Float) (start count j : ℕ) → j < count
+    → item (drop start (take (start + count) table)) j ≡ item table (start + j)
+cut table start count j less =
+    get_or-drop start (take (start + count) table) j nought
+      ∙ get_or-take (start + count) table (start + j) nought (omega only less)
+
+-- A table with a new row `r` is the grid with that row.
+pub row-agrees : (height width r : ℕ) (grid : Grid) (line : ℕ → Float) (old new : List Float)
+    → Agrees height width grid old
+    → ((j : ℕ) → j < width → item new (r * width + j) ≡ line j)
+    → ((at : ℕ) → Outside (r * width) width at → item new at ≡ item old at)
+    → Agrees height width (λ i j. cond (eqb i r) (line j) (grid i j)) new
+row-agrees height width r grid line old new agree row rest i j i-in j-in = elim (order-of i r) [
+  | inl under ↦
+      let up = earlier-row width i j r j-in under in
+      rest (i * width + j) (inl (omega only up)) ∙ other (λ same. absurd (omega only (under, same)))
+  | inr more ↦ elim more [
+      | inl same ↦
+          ap (λ it. item new (it * width + j)) same ∙ row j j-in
+            ∙ sym (yes (eqb i r) (line j) (grid i j) (is-same i r same))
+      | inr over ↦
+          let up = whole-row width r i over in
+          rest (i * width + j) (inr (omega only up)) ∙ other (λ same. absurd (omega only (over, same)))
+      ]
+  ]
+  where
+    other : i ≢ r → item old (i * width + j) ≡ cond (eqb i r) (line j) (grid i j)
+    other differ = agree i j i-in j-in ∙ sym (no (eqb i r) (line j) (grid i j) (not-same i r differ))
+
+pub written-agrees : (height width r c : ℕ) (value : Float) (grid : Grid) (old : List Float)
+    → r < height → c < width → r * width + c < length old → Agrees height width grid old
+    → Agrees height width (written r c value grid) (set old (r * width + c) value)
+written-agrees height width r c value grid old r-in c-in inside agree i j i-in j-in = elim (same-or i r) [
+  | inl row ↦
+      elim (same-or j c) [
+        | inl column ↦
+            ap₂ (λ a b. item (set old (r * width + c) value) (a * width + b)) row column
+              ∙ get_or-set_same old (r * width + c) value nought inside
+              ∙ sym (yes (eqb j c) value (grid i j) (is-same j c column))
+        | inr miss ↦
+            kept (λ same. miss (same-place width i j r c j-in c-in same).1)
+              ∙ sym (no (eqb j c) value (grid i j) (not-same j c miss))
+        ]
+        ∙ sym (yes (eqb i r) (cond (eqb j c) value (grid i j)) (grid i j) (is-same i r row))
+  | inr miss ↦
+      kept (λ same. miss (same-place width i j r c j-in c-in same).0)
+        ∙ sym (no (eqb i r) (cond (eqb j c) value (grid i j)) (grid i j) (not-same i r miss))
+  ]
+  where
+    kept : i * width + j ≢ r * width + c → item (set old (r * width + c) value) (i * width + j) ≡ grid i j
+    kept differ = get_or-set-ne old (r * width + c) (i * width + j) value nought (λ same. differ (sym same)) ∙ agree i j i-in j-in
+
+-- Where a row comes from after rows `a` and `b` are swapped.
+pub swap-at-a : (a b : ℕ) → swapped a b a ≡ b
+swap-at-a a b = yes (eqb a a) b (cond (eqb a b) a a) (is-same a a refl)
+
+pub swap-at-b : (a b : ℕ) → a ≢ b → swapped a b b ≡ a
+swap-at-b a b differ =
+    no (eqb b a) b (cond (eqb b b) a b) (not-same b a (λ same. differ (sym same))) ∙ yes (eqb b b) a b (is-same b b refl)
+
+pub swap-away : (a b i : ℕ) → i ≢ a → i ≢ b → swapped a b i ≡ i
+swap-away a b i not-a not-b =
+    no (eqb i a) b (cond (eqb i b) a i) (not-same i a not-a) ∙ no (eqb i b) a i (not-same i b not-b)
+
+pub swap-none : (a i : ℕ) → swapped a a i ≡ i
+swap-none a i = elim (same-or i a) [
+  | inl same ↦ ap (swapped a a) same ∙ swap-at-a a a ∙ sym same
+  | inr differ ↦ swap-away a a i differ differ
+  ]
+
+pub exchanged-agrees : (height width a b : ℕ) (grid : Grid) (old new : List Float) → a < b → b < height
+    → Agrees height width grid old
+    → ((m : ℕ) → m < width → item new (a * width + m) ≡ item old (b * width + m))
+    → ((m : ℕ) → m < width → item new (b * width + m) ≡ item old (a * width + m))
+    → ((at : ℕ) → ((m : ℕ) → m < width → (at ≢ a * width + m) × (at ≢ b * width + m)) → item new at ≡ item old at)
+    → Agrees height width (exchanged a b grid) new
+exchanged-agrees height width a b grid old new ordered b-in agree firsts seconds rest i j i-in j-in = elim (same-or i a) [
+  | inl at-a ↦
+      ap (λ it. item new (it * width + j)) at-a ∙ firsts j j-in ∙ agree b j b-in j-in
+        ∙ ap (λ it. grid it j) (sym (ap (swapped a b) at-a ∙ swap-at-a a b))
+  | inr not-a ↦ elim (same-or i b) [
+      | inl at-b ↦
+          ap (λ it. item new (it * width + j)) at-b ∙ seconds j j-in ∙ agree a j (omega only (ordered, b-in)) j-in
+            ∙ ap (λ it. grid it j) (sym (ap (swapped a b) at-b ∙ swap-at-b a b (λ same. absurd (omega only (ordered, same)))))
+      | inr not-b ↦
+          rest (i * width + j)
+              (λ m m-in. ((λ same. not-a (same-place width i j a m j-in m-in same).0), (λ same. not-b (same-place width i j b m j-in m-in same).0)))
+            ∙ agree i j i-in j-in ∙ ap (λ it. grid it j) (sym (swap-away a b i not-a not-b))
+      ]
+  ]
+
+-- Two items of a list, swapped.
+pub swapped-places : (list : List ℕ) (a b x y i : ℕ) → a < b → b < length list → place list a ≡ x → place list b ≡ y
+    → place (set (set list a y) b x) i ≡ place list (swapped a b i)
+swapped-places list a b x y i ordered inside x-is y-is = elim (same-or i a) [
+  | inl at-a ↦
+      ap (place (set (set list a y) b x)) at-a
+        ∙ get_or-set-ne (set list a y) b a x 0 (λ same. absurd (omega only (ordered, same)))
+        ∙ get_or-set_same list a y 0 (omega only (ordered, inside)) ∙ sym y-is
+        ∙ ap (place list) (sym (ap (swapped a b) at-a ∙ swap-at-a a b))
+  | inr not-a ↦ elim (same-or i b) [
+      | inl at-b ↦
+          let long = length-set list a y in
+          ap (place (set (set list a y) b x)) at-b
+            ∙ get_or-set_same (set list a y) b x 0 (omega only (inside, long)) ∙ sym x-is
+            ∙ ap (place list) (sym (ap (swapped a b) at-b ∙ swap-at-b a b (λ same. absurd (omega only (ordered, same)))))
+      | inr not-b ↦
+          get_or-set-ne (set list a y) b i x 0 (λ same. not-b (sym same))
+            ∙ get_or-set-ne list a i y 0 (λ same. not-a (sym same))
+            ∙ ap (place list) (sym (swap-away a b i not-a not-b))
+      ]
+  ]
+
+pub swapped-inside : (size a b i : ℕ) → a < size → b < size → i < size → swapped a b i < size
+swapped-inside size a b i a-in b-in i-in = elim (same-or i a) [
+  | inl at-a ↦ subst (λ it. it < size) (sym (ap (swapped a b) at-a ∙ swap-at-a a b)) b-in
+  | inr not-a ↦ elim (same-or i b) [
+      | inl at-b ↦ subst (λ it. it < size) (sym (ap (swapped a b) at-b ∙ swap-at-b a b (λ same. not-a (at-b ∙ sym same)))) a-in
+      | inr not-b ↦ subst (λ it. it < size) (sym (swap-away a b i not-a not-b)) i-in
+      ]
+  ]
+
+-- The row and the column of a place.
+pub locate : (width height at : ℕ) → at < height * width → (i : ℕ) × (j : ℕ) × (i < height) × (j < width) × (i * width + j ≡ at)
+locate width zero at less = absurd (omega only less)
+locate width (suc height) at less = elim (split) [
+  | inl under ↦
+      let rest = locate width height at under in
+      (rest.0, rest.1, omega only (rest.2), rest.3, rest.4)
+  | inr over ↦
+      let step = next-row height width in
+      (height, at - height * width, omega, omega only (less, step, over), omega only over)
+  ]
+  where
+    split : (at < height * width) ⊎ (height * width ≤ at)
+    split = omega
+
+-- A row less all of another one.
+pub lessened-all : (by x y : Float) (j : ℕ) → lessened 0 by x y j ≡ sub binary64 x (mul binary64 by y)
+lessened-all by x y j = no (ltb j 0) x (sub binary64 x (mul binary64 by y)) ((ltb-eq-false_iff j 0).1 (omega))
+
+pub before-same : (grid : Grid) (one two : ℕ → Float) (i count : ℕ) (start : Float)
+    → ((k : ℕ) → k < count → one k ≡ two k) → before grid one i count start ≡ before grid two i count start
+before-same grid one two i zero start same = refl
+before-same grid one two i (suc count) start same =
+    ap₂ (λ total b. sub binary64 total (mul binary64 (grid i count) b))
+      (before-same grid one two i count start (λ k less. same k (omega only less))) (same count (omega))
+
+pub after-same : (grid : Grid) (one two : ℕ → Float) (i count : ℕ) (start : Float)
+    → ((k : ℕ) → k < count → one (i + 1 + k) ≡ two (i + 1 + k)) → after grid one i count start ≡ after grid two i count start
+after-same grid one two i zero start same = refl
+after-same grid one two i (suc count) start same =
+    ap₂ (λ total b. sub binary64 total (mul binary64 (grid i (i + 1 + count)) b))
+      (after-same grid one two i count start (λ k less. same k (omega only less))) (same count (omega))
+
+-- A solution reads only the first `size` entries.
+pub solves-same : (size : ℕ) (grid : Grid) (order : ℕ → ℕ) (target target' out out' : ℕ → Float)
+    → ((i : ℕ) → i < size → order i < size)
+    → ((i : ℕ) → i < size → target i ≡ target' i) → ((i : ℕ) → i < size → out i ≡ out' i)
+    → Solves size grid order target out → Solves size grid order target' out'
+solves-same size grid order target target' out out' placed same-target same-out solved =
+    ( solved.0
+    , (λ i less. solved.1 i less ∙ ap (before grid solved.0 i i) (same-target (order i) (placed i less)))
+    , (λ i less. sym (same-out i less) ∙ solved.2 i less
+        ∙ ap (λ it. div binary64 it (grid i i))
+            (after-same grid out out' i (size - suc i) (solved.0 i) (λ k under. same-out (i + 1 + k) (omega only (under, less))))) )

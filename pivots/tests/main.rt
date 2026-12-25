@@ -1,0 +1,92 @@
+use linear_algebra::{determinant, Error, Lu, Matrix};
+
+fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-8 * (1.0 + b.abs()) }
+
+fn main() {
+    // Needs a swap at once: the first pivot is zero.
+    let a = Matrix::new(3, 3, vec![0.0, 2.0, 1.0, 1.0, -2.0, -3.0, -1.0, 1.0, 2.0]).unwrap();
+    let factor = Lu::new(&a).unwrap();
+    assert_eq!(factor.size(), 3);
+    assert_eq!(factor.order(), &[1usize, 0, 2][..]);
+    let x = factor.solve(&[-8.0, 0.0, 3.0]).unwrap();
+    assert!(near(x[0], -4.0) && near(x[1], -5.0) && near(x[2], 2.0));
+    assert!(near(factor.determinant(), 1.0));
+    assert!(near(determinant(&a).unwrap(), 1.0));
+
+    let b = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    assert!(near(determinant(&b).unwrap(), -2.0));
+    let c = Lu::new(&b).unwrap().inverse();
+    let expected = [-2.0, 1.0, 1.5, -0.5];
+    let mut i = 0usize;
+    while i < 4 { assert!(near(c.data()[i], expected[i])); i += 1; }
+
+    // What it refuses.
+    let zeros = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
+    assert_eq!(Lu::new(&zeros).unwrap_err(), Error::Singular);
+    assert_eq!(determinant(&zeros).unwrap(), 0.0);
+    let flat = Matrix::new(2, 3, vec![0.0; 6]).unwrap();
+    assert_eq!(Lu::new(&flat).unwrap_err(), Error::Shape);
+    assert_eq!(determinant(&flat).unwrap_err(), Error::Shape);
+    for bad in [f64::NAN, f64::INFINITY] {
+        for at in [0usize, 1, 2, 3] {
+            let mut cells = vec![1.0, 2.0, 3.0, 4.0];
+            cells[at] = bad;
+            assert_eq!(Lu::new(&Matrix::new(2, 2, cells).unwrap()).unwrap_err(), Error::NonFinite);
+        }
+    }
+    assert_eq!(factor.solve(&[1.0]).unwrap_err(), Error::Shape);
+    assert_eq!(factor.solve_matrix(&b).unwrap_err(), Error::Shape);
+    let none = Lu::new(&Matrix::identity(0).unwrap()).unwrap();
+    assert_eq!(none.determinant(), 1.0);
+    assert_eq!(none.solve(&[]).unwrap().len(), 0);
+    assert_eq!(none.inverse().rows(), 0);
+
+    // Many sizes: put the triangles together again, and solve for known answers.
+    let mut size = 1usize;
+    let mut seed = 12345usize;
+    while size <= 60 {
+        let mut cells = Vec::new();
+        let mut n = 0usize;
+        while n < size * size {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            cells.push(seed as f64 / 1073741824.0 - 1.0);
+            n += 1;
+        }
+        let a = Matrix::new(size, size, cells).unwrap();
+        let factor = Lu::new(&a).unwrap();
+        let mut low = Vec::new();
+        let mut high = Vec::new();
+        n = 0;
+        while n < size * size {
+            let (i, j) = (n / size, n % size);
+            let cell = factor.data()[n];
+            assert!(j >= i || cell.abs() <= 1.0);
+            low.push(if j < i { cell } else if j == i { 1.0 } else { 0.0 });
+            high.push(if j < i { 0.0 } else { cell });
+            n += 1;
+        }
+        let again = Matrix::new(size, size, low).unwrap().multiply(&Matrix::new(size, size, high).unwrap()).unwrap();
+        n = 0;
+        while n < size * size {
+            assert!(near(again.data()[n], a.get(factor.order()[n / size], n % size).unwrap()), "size {}", size);
+            n += 1;
+        }
+        let mut truth = Vec::new();
+        n = 0;
+        while n < size * 3 { truth.push(n as f64 * 0.25 - 3.0); n += 1; }
+        let truth = Matrix::new(size, 3, truth).unwrap();
+        let target = a.multiply(&truth).unwrap();
+        let found = factor.solve_matrix(&target).unwrap();
+        n = 0;
+        while n < size * 3 { assert!((found.data()[n] - truth.data()[n]).abs() < 1e-6, "size {} entry {}", size, n); n += 1; }
+        // One column at a time gives the same bits.
+        let mut one = Vec::new();
+        n = 0;
+        while n < size { one.push(target.data()[n * 3 + 1]); n += 1; }
+        let single = factor.solve(&one).unwrap();
+        n = 0;
+        while n < size { assert_eq!(single[n], found.data()[n * 3 + 1]); n += 1; }
+        size += 1;
+    }
+    println!("pivots: ok");
+}

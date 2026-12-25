@@ -1,0 +1,151 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs use Grid, cell, cells, item, nought, number, one
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use NonFinite, Shape, Singular
+from RattleIeee.Arithmetic use div, mul, sub
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, ltb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub place : List ℕ → ℕ → ℕ
+place order k = get_or order k 0
+
+abbrev pub numbers : ℕ → List Float → Grid
+numbers width list i j = number (cells width list i j)
+
+-- A cell less `by` times another, from the column `from` on.
+abbrev pub lessened : (from : ℕ) (by x y : Float) (j : ℕ) → Float
+lessened from by x y j = cond (ltb j from) x (sub binary64 x (mul binary64 by y))
+
+abbrev pub reduced : (into other : ℕ) (by : Float) (from : ℕ) → Grid → Grid
+reduced into other by from grid i j = cond (eqb i into) (lessened from by (grid into j) (grid other j) j) (grid i j)
+
+abbrev pub swapped : (a b i : ℕ) → ℕ
+swapped a b i = cond (eqb i a) b (cond (eqb i b) a i)
+
+abbrev pub exchanged : (a b : ℕ) → Grid → Grid
+exchanged a b grid i j = grid (swapped a b i) j
+
+-- The first of `count` rows from `k` on with the largest cell in column `k`.
+abbrev pub best : Grid → (k count : ℕ) → ℕ
+best grid k zero = k
+best grid k (suc count) =
+    cond (lt (abs (grid (best grid k count) k)) (abs (grid (k + count) k))) (k + count) (best grid k count)
+
+abbrev pub chosen : (size k : ℕ) → Grid → ℕ
+chosen size k grid = best grid k (size - k)
+
+-- Column `k` is finite from the diagonal down, and not all zeros.
+abbrev pub Usable : (size k : ℕ) → Grid → Type 0
+Usable size k grid =
+    ((i : ℕ) → k ≤ i → i < size → is_finite (grid i k) ≡ true)
+      × (lt nought (abs (grid (chosen size k grid) k)) ≡ true)
+
+abbrev pub Stuck : (size k : ℕ) → Grid → Error → Type 0
+Stuck size k grid error =
+    ((error ≡ NonFinite) × ((i : ℕ) × (k ≤ i) × (i < size) × (is_finite (grid i k) ≡ false)))
+      ⊎ ((error ≡ Singular) × ((i : ℕ) → k ≤ i → i < size → is_finite (grid i k) ≡ true)
+          × (lt nought (abs (grid (chosen size k grid) k)) ≡ false))
+
+-- How many times row `k` goes into row `i`, kept where the cleared cell was.
+abbrev pub factor : (k i : ℕ) → Grid → Float
+factor k i grid = div binary64 (grid i k) (grid k k)
+
+abbrev pub written : (i j : ℕ) → Float → Grid → Grid
+written i j value grid k l = cond (eqb k i) (cond (eqb l j) value (grid k l)) (grid k l)
+
+abbrev pub cleared : (k i : ℕ) → Grid → Grid
+cleared k i grid = reduced i k (factor k i grid) (k + 1) (written i k (factor k i grid) grid)
+
+-- The `count` rows below row `k`, cleared one after the other.
+abbrev pub under : (k count : ℕ) → Grid → Grid
+under k zero grid = grid
+under k (suc count) grid = cleared k (k + 1 + count) (under k count grid)
+
+abbrev pub below : (size k : ℕ) → Grid → Grid
+below size k = under k (size - suc k)
+
+-- The table, the row that each of its rows came from, and whether the number
+-- of swaps is odd.
+abbrev pub State : Type 0
+State = Grid × (ℕ → ℕ) × Bool
+
+abbrev pub round : (size k : ℕ) → State → State
+round size k state =
+    ( below size k (exchanged k (chosen size k state.0) state.0)
+    , (λ i. state.1 (swapped k (chosen size k state.0) i))
+    , cond (ltb k (chosen size k state.0)) (cond state.2 false true) state.2 )
+
+abbrev pub rounds : (size count : ℕ) → State → State
+rounds size zero state = state
+rounds size (suc count) state = round size count (rounds size count state)
+
+abbrev pub after_rounds : Matrix → ℕ → State
+after_rounds matrix count = rounds matrix.height count ((λ i j. number (cell matrix i j)), (λ i. i), false)
+
+abbrev pub Went : Matrix → ℕ → Type 0
+Went matrix count = (k : ℕ) → k < count → Usable matrix.height k (after_rounds matrix k).0
+
+abbrev pub Factored : Matrix → ℕ → List Float → List ℕ → Bool → Type 0
+Factored matrix size list order odd =
+    (size ≡ matrix.height) × Went matrix matrix.height
+      × ((i j : ℕ) → i < matrix.height → j < matrix.height → numbers matrix.height list i j ≡ (after_rounds matrix matrix.height).0 i j)
+      × ((i : ℕ) → i < matrix.height → place order i ≡ (after_rounds matrix matrix.height).1 i)
+      × (odd ≡ (after_rounds matrix matrix.height).2)
+      × ((k : ℕ) → k < length list → is_finite (item list k) ≡ true)
+
+-- Not square, or a round without a pivot, or a cell that overflowed.
+abbrev pub Refused : Matrix → Error → Type 0
+Refused matrix error =
+    ((error ≡ Shape) × (matrix.height ≢ matrix.width))
+      ⊎ (((matrix.height ≡ matrix.width)
+          × ((k : ℕ) × (k < matrix.height) × Went matrix k × Stuck matrix.height k (after_rounds matrix k).0 error))
+      ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width) × Went matrix matrix.height
+          × ((i : ℕ) × (j : ℕ) × (i < matrix.height) × (j < matrix.height)
+              × (is_finite ((after_rounds matrix matrix.height).0 i j) ≡ false))))
+
+abbrev pub minus_one : Float
+minus_one = number (of_bits binary64 13830554455654793216)
+
+abbrev pub diagonal : Grid → Bool → ℕ → Float
+diagonal grid odd zero = cond odd minus_one one
+diagonal grid odd (suc count) = mul binary64 (diagonal grid odd count) (grid count count)
+
+abbrev pub determinant : ℕ → Grid → Bool → Float
+determinant size grid odd = diagonal grid odd size
+
+-- The signed product of the pivots, or zero if a column has none.
+abbrev pub Determined : Matrix → Float → Type 0
+Determined matrix value =
+    ((size : ℕ) × (list : List Float) × (order : List ℕ) × (odd : Bool)
+        × Factored matrix size list order odd × (number value ≡ determinant size (numbers size list) odd))
+      ⊎ ((number value ≡ nought) × Refused matrix Singular)
+
+abbrev pub Unknown : Matrix → Error → Type 0
+Unknown matrix error = (error ≢ Singular) × Refused matrix error
+
+-- `start` less row `i` of the lower triangle times the first `count` answers.
+abbrev pub before : Grid → (ℕ → Float) → (i count : ℕ) → Float → Float
+before grid out i zero start = start
+before grid out i (suc count) start = sub binary64 (before grid out i count start) (mul binary64 (grid i count) (out count))
+
+-- `start` less row `i` of the upper triangle times the `count` answers after `i`.
+abbrev pub after : Grid → (ℕ → Float) → (i count : ℕ) → Float → Float
+after grid out i zero start = start
+after grid out i (suc count) start =
+    sub binary64 (after grid out i count start) (mul binary64 (grid i (i + 1 + count)) (out (i + 1 + count)))
+
+-- Forward through the lower triangle, then backward through the upper one.
+abbrev pub Solves : ℕ → Grid → (ℕ → ℕ) → (target out : ℕ → Float) → Type 0
+Solves size grid order target out =
+    (middle : ℕ → Float)
+      × ((i : ℕ) → i < size → middle i ≡ before grid middle i i (target (order i)))
+      × ((i : ℕ) → i < size → out i ≡ div binary64 (after grid out i (size - suc i) (middle i)) (grid i i))

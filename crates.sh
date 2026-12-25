@@ -2,7 +2,8 @@
 crates='matrices
 factors matrices
 squares matrices
-spectra matrices'
+spectra matrices
+pivots matrices'
 
 names=$(echo "$crates" | cut -d' ' -f1)
 sources=$(for name in $names; do echo "$name/src"; done)

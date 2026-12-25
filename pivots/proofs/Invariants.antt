@@ -1,0 +1,210 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.matrices.specs as tables
+use Rattle.pivots.crate.given {𝓁} as goal
+use Rattle.pivots.specs as specs
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs.Cells use Filled
+from RattleIeee.Arithmetic use div
+from RattleIeee.Float use binary64
+from native.List use length
+from std.Bool use true
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub lessen : goal.lessen-given {0}
+lessen = record {
+  loop-j = λ now. record {
+    from : now.args.from ≤ now.j;
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → j < now.j → j < length now.args.line.old → tables.item now.line.old j
+      ≡ specs.lessened now.args.from now.by (tables.item now.args.line.old j) (tables.item now.row.now j) j;
+    rest : (j : ℕ) → now.j ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+}
+
+abbrev pub swap_rows : goal.swap_rows-given {0}
+swap_rows = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.width;
+    long : length now.table.old ≡ length now.args.table.old;
+    firsts : (m : ℕ) → m < now.k → tables.item now.table.old (now.first + m) ≡ tables.item now.args.table.old (now.second + m);
+    seconds : (m : ℕ) → m < now.k → tables.item now.table.old (now.second + m) ≡ tables.item now.args.table.old (now.first + m);
+    rest : (at : ℕ) → ((m : ℕ) → m < now.k → (at ≢ now.first + m) × (at ≢ now.second + m))
+      → tables.item now.table.old at ≡ tables.item now.args.table.old at;
+  };
+}
+
+abbrev pub pivot : goal.pivot-given {0}
+pivot = record {
+  loop-i = λ now. record {
+    from : now.args.k ≤ now.i;
+    inside : now.i ≤ now.size;
+    best : (now.args.k ≤ now.best) × (now.best < now.size);
+    fine : (i : ℕ) → now.args.k ≤ i → i < now.i → is_finite (tables.cells now.size now.work.now i now.args.k) ≡ true;
+    done : (grid : tables.Grid) → tables.Agrees now.size now.size grid now.work.now
+      → now.best ≡ specs.best grid now.args.k (now.i - now.args.k);
+  };
+}
+
+abbrev pub clear : goal.clear-given {0}
+clear = record {
+  loop-i = λ now. record {
+    from : now.args.k < now.i;
+    inside : now.i ≤ now.size;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : (grid : tables.Grid) → tables.Agrees now.size now.size grid now.args.work.old
+      → tables.Agrees now.size now.size (specs.under now.args.k (now.i - suc now.args.k) grid) now.work.old;
+  };
+}
+
+abbrev pub copied : goal.copied-given {0}
+copied = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.values.now;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → tables.item now.out k ≡ tables.number (tables.item now.values.now k);
+  };
+}
+
+abbrev pub settled : goal.settled-given {0}
+settled = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.values.now;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → tables.number (tables.item now.out k) ≡ tables.item now.values.now k;
+  };
+}
+
+abbrev pub counted : goal.counted-given {0}
+counted = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.size;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → specs.place now.out k ≡ k;
+  };
+}
+
+abbrev pub unbounded : goal.unbounded-given {0}
+unbounded = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.values.now;
+    done : (k : ℕ) → k < now.k → is_finite (tables.item now.values.now k) ≡ true;
+  };
+}
+
+abbrev pub impl-Lu-new : goal.impl-Lu-new-given {0}
+impl-Lu-new = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.size;
+    work : length now.work ≡ now.size * now.size;
+    paired : length now.order ≡ now.size;
+    placed : (i : ℕ) → i < now.size → specs.place now.order i < now.size;
+    went : specs.Went now.matrix.now now.k;
+    done : tables.Agrees now.size now.size (specs.after_rounds now.matrix.now now.k).0 now.work;
+    order : (i : ℕ) → i < now.size → specs.place now.order i ≡ (specs.after_rounds now.matrix.now now.k).1 i;
+    odd : now.odd ≡ (specs.after_rounds now.matrix.now now.k).2;
+  };
+}
+
+abbrev pub impl-Lu-determinant : goal.impl-Lu-determinant-given {0}
+impl-Lu-determinant = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.self.now.size;
+    done : now.out ≡ specs.diagonal (specs.numbers now.self.now.size now.self.now.cells) now.self.now.odd now.i;
+  };
+}
+
+abbrev pub impl-Lu-inverse : goal.impl-Lu-inverse-given {0}
+impl-Lu-inverse = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.self.now.size;
+    done : Filled now.self.now.size (λ value. value) tables.unit now.i 0 now.ones;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.self.now.size;
+    done : Filled now.self.now.size (λ value. value) tables.unit now.i now.j now.ones;
+  };
+}
+
+abbrev pub arranged : goal.arranged-given {0}
+arranged = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.order.now;
+    done : Filled now.width (λ value. value)
+      (λ i j. tables.number (tables.cells now.width now.target.now (specs.place now.order.now i) j)) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+    done : Filled now.width (λ value. value)
+      (λ i j. tables.number (tables.cells now.width now.target.now (specs.place now.order.now i) j)) now.i now.j now.out;
+  };
+}
+
+abbrev pub forward : goal.forward-given {0}
+forward = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.table.old ≡ length now.args.table.old;
+    done : (i j : ℕ) → i < now.i → j < now.width → tables.cells now.width now.table.old i j
+      ≡ specs.before (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) i i
+          (tables.cells now.width now.args.table.old i j);
+    rest : (i j : ℕ) → now.i ≤ i → i < now.size → j < now.width
+      → tables.cells now.width now.table.old i j ≡ tables.cells now.width now.args.table.old i j;
+  };
+  loop-k = λ now. record {
+    inside : now.k ≤ now.i;
+    long : length now.table.old ≡ length now.args.table.old;
+    done : (i j : ℕ) → i < now.i → j < now.width → tables.cells now.width now.table.old i j
+      ≡ specs.before (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) i i
+          (tables.cells now.width now.args.table.old i j);
+    here : (j : ℕ) → j < now.width → tables.cells now.width now.table.old now.i j
+      ≡ specs.before (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) now.i now.k
+          (tables.cells now.width now.args.table.old now.i j);
+    rest : (i j : ℕ) → now.i < i → i < now.size → j < now.width
+      → tables.cells now.width now.table.old i j ≡ tables.cells now.width now.args.table.old i j;
+  };
+}
+
+abbrev pub backward : goal.backward-given {0}
+backward = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.table.old ≡ length now.args.table.old;
+    done : (i j : ℕ) → now.i ≤ i → i < now.size → j < now.width → tables.cells now.width now.table.old i j
+      ≡ div binary64
+          (specs.after (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) i (now.size - suc i)
+            (tables.cells now.width now.args.table.old i j))
+          (specs.numbers now.size now.cells.now i i);
+    rest : (i j : ℕ) → i < now.i → j < now.width
+      → tables.cells now.width now.table.old i j ≡ tables.cells now.width now.args.table.old i j;
+  };
+  loop-k = λ now. record {
+    past : now.i < now.k;
+    inside : now.k ≤ now.size;
+    long : length now.table.old ≡ length now.args.table.old;
+    done : (i j : ℕ) → now.i < i → i < now.size → j < now.width → tables.cells now.width now.table.old i j
+      ≡ div binary64
+          (specs.after (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) i (now.size - suc i)
+            (tables.cells now.width now.args.table.old i j))
+          (specs.numbers now.size now.cells.now i i);
+    here : (j : ℕ) → j < now.width → tables.cells now.width now.table.old now.i j
+      ≡ specs.after (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) now.i (now.k - suc now.i)
+          (tables.cells now.width now.args.table.old now.i j);
+    rest : (i j : ℕ) → i < now.i → j < now.width
+      → tables.cells now.width now.table.old i j ≡ tables.cells now.width now.args.table.old i j;
+  };
+}
+
+abbrev pub divide : goal.divide-given {0}
+divide = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+    long : length now.table.old ≡ length now.args.table.old;
+    done : (j : ℕ) → j < now.j → tables.item now.table.old (now.args.i * now.width + j)
+      ≡ div binary64 (tables.item now.args.table.old (now.args.i * now.width + j)) now.by;
+    rest : (at : ℕ) → ((j : ℕ) → j < now.j → at ≢ now.args.i * now.width + j)
+      → tables.item now.table.old at ≡ tables.item now.args.table.old at;
+  };
+}

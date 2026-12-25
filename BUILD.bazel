@@ -6,6 +6,7 @@ rattle_library(
     deps = [
         "//factors:factors",
         "//matrices:matrices",
+        "//pivots:pivots",
         "//spectra:spectra",
         "//squares:squares",
         "@rattle//library/std",
