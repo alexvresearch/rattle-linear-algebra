@@ -1,0 +1,151 @@
+//! The Cholesky factor of a symmetric matrix, and solving with it.
+//!
+//! A contract names the exact 64-bit operations and their order. None claims
+//! how near a rounded solution is to the real one.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use matrices::{Error, Matrix, plain};
+use std::num::MaybeNan;
+
+ghost { use Rattle.matrices.specs as tables };
+ghost { from Prim.Native.Nat use ◌+◌, ◌*◌, ◌≤◌ };
+ghost { from RattleGenerated.Prelude use Err, Ok };
+ghost { from RattleIeee.Float use Float };
+ghost { from native.List use length };
+ghost { from std.List use List };
+ghost { from std.Path use ◌≡◌ };
+
+/// `start` minus the products of the first `count` cells of two rows.
+fn reduced(cells: &[f64], width: usize, i: usize, j: usize, count: usize, start: f64) -> f64
+    requires left { i * width + count ≤ length cells.now }
+    requires right { j * width + count ≤ length cells.now }
+    ensures { tables.number result ≡ specs.reduced (tables.cells width cells.now) i j count start }
+{
+    let left = &cells[i * width..i * width + count];
+    let right = &cells[j * width..j * width + count];
+    let mut total = MaybeNan::new(start);
+    let mut k = 0usize;
+    while k < count {
+        total = total - MaybeNan::new(left[k]) * MaybeNan::new(right[k]);
+        k += 1;
+    }
+    plain(total)
+}
+
+/// The lower triangle whose product with its own transpose is the matrix.
+#[derive(Clone, Debug, Drop)]
+pub struct Cholesky {
+    size: usize,
+    cells: Vec<f64>,
+    ghost square: { length cells ≡ size * size },
+}
+
+impl Cholesky {
+    /// Factor a symmetric, positive definite matrix. Only its lower triangle is read.
+    pub fn new(matrix: &Matrix) -> Result<Self, Error>
+        ensures factors {
+            (it : _) → result ≡ Ok it
+              → (it.size ≡ matrix.now.height) × specs.Factors (tables.cell matrix.now) it.size (it.size * it.size) it.cells
+        }
+        ensures told { elim result [ Err error ↦ specs.Refused matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
+    {
+        let size = matrix.rows();
+        if size != matrix.cols() {
+            return Err(Error::Shape);
+        }
+        let values = matrix.data();
+        let mut cells = Vec::with_capacity(values.len());
+        let mut i = 0usize;
+        while i < size {
+            let mut j = 0usize;
+            while j < size {
+                let value = if j > i {
+                    0.0
+                } else {
+                    let rest = reduced(&cells, size, i, j, j, values[i * size + j]);
+                    if j < i {
+                        plain(MaybeNan::new(rest) / MaybeNan::new(cells[j * size + j]))
+                    } else {
+                        if !(rest > 0.0 && rest.is_finite()) {
+                            return Err(Error::NotPositive);
+                        }
+                        plain(MaybeNan::new(rest).sqrt())
+                    }
+                };
+                cells.push(value);
+                j += 1;
+            }
+            i += 1;
+        }
+        Ok(Self { size, cells })
+    }
+
+    /// The number of rows.
+    pub fn size(&self) -> usize
+        ensures { result ≡ self.now.size }
+    { self.size }
+
+    /// The rows of the lower triangle, one after the other, with zeros above it.
+    pub fn data(&self) -> &[f64]
+        ensures { result.now ≡ self.now.cells }
+    { &self.cells }
+
+    /// Solve for the vector whose product with the factored matrix is `target`.
+    pub fn solve(&self, target: &[f64]) -> Result<Vec<f64>, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it
+              → (middle : List Float) × specs.Down self.now.size (tables.cells self.now.size self.now.cells) target.now middle
+                × specs.Up self.now.size (tables.cells self.now.size self.now.cells) middle it
+        }
+        ensures told { elim result [ Err error ↦ specs.WrongLength (length target.now) self.now.size error | Ok _ ↦ length target.now ≡ self.now.size ] }
+    {
+        if target.len() != self.size {
+            return Err(Error::Shape);
+        }
+        let mut out = down(&self.cells, self.size, target);
+        up(&self.cells, self.size, &mut out);
+        Ok(out)
+    }
+}
+
+/// Forward substitution: each entry from those before it.
+fn down(cells: &[f64], size: usize, target: &[f64]) -> Vec<f64>
+    requires square { length cells.now ≡ size * size }
+    requires paired { length target.now ≡ size }
+    ensures { specs.Down size (tables.cells size cells.now) target.now result }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(size);
+    let mut i = 0usize;
+    while i < size {
+        let mut total = MaybeNan::new(target[i]);
+        let mut k = 0usize;
+        while k < i {
+            total = total - MaybeNan::new(cells[i * size + k]) * MaybeNan::new(out[k]);
+            k += 1;
+        }
+        out.push(plain(total / MaybeNan::new(cells[i * size + i])));
+        i += 1;
+    }
+    out
+}
+
+/// Back substitution with the transposed triangle: each entry from those after it.
+fn up(cells: &[f64], size: usize, line: &mut [f64])
+    requires square { length cells.now ≡ size * size }
+    requires paired { length line.old ≡ size }
+    ensures { specs.Up size (tables.cells size cells.now) line.old line.new }
+{
+    let mut i = size;
+    while i > 0 {
+        i -= 1;
+        let mut total = MaybeNan::new(line[i]);
+        let mut k = i + 1;
+        while k < size {
+            total = total - MaybeNan::new(cells[k * size + i]) * MaybeNan::new(line[k]);
+            k += 1;
+        }
+        line[i] = plain(total / MaybeNan::new(cells[i * size + i]));
+    }
+}

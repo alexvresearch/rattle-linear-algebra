@@ -17,6 +17,8 @@ ghost { from std.Path use ◌≡◌ };
 pub enum Error {
     /// The sizes do not fit together, or a matrix would be too large.
     Shape,
+    /// The matrix is not positive definite, or not to within rounding.
+    NotPositive,
 }
 
 /// `height` rows of `width` cells.

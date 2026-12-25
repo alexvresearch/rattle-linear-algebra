@@ -1,0 +1,78 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs use Grid, cell, cells, item, nought, number
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use NotPositive, Shape
+from RattleIeee.Arithmetic use div, mul, sqrt, sub
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+-- `start` minus the products of the first `count` cells of rows `i` and `j`.
+abbrev pub reduced : Grid → (i j count : ℕ) → Float → Float
+reduced lower i j zero start = number start
+reduced lower i j (suc count) start =
+    sub binary64 (reduced lower i j count start) (mul binary64 (number (lower i count)) (number (lower j count)))
+
+-- What is left of a cell after the columns before it.
+abbrev pub left_over : Grid → Grid → ℕ → ℕ → Float
+left_over grid lower i j = reduced lower i j j (grid i j)
+
+-- Each cell from those before it: the square root on the diagonal, a quotient
+-- below it and zero above.
+abbrev pub step : Grid → Grid → ℕ → ℕ → Float
+step grid lower i j =
+    cond (ltb i j) nought
+      (cond (ltb j i) (div binary64 (left_over grid lower i j) (number (lower j j))) (sqrt binary64 (left_over grid lower i j)))
+
+abbrev pub positive : Float → Bool
+positive value = lt nought value && is_finite value
+
+-- The first `count` cells of the triangle, and every pivot so far is positive.
+abbrev pub Factors : Grid → ℕ → ℕ → List Float → Type 0
+Factors grid size count list =
+    (length list ≡ count)
+      × ((i j : ℕ) → j < size → i * size + j < count → number (item list (i * size + j)) ≡ step grid (cells size list) i j)
+      × ((i : ℕ) → i < size → i * size + i < count → positive (left_over grid (cells size list) i i) ≡ true)
+
+-- Not square, or a pivot that is not positive once every earlier cell is right.
+abbrev pub Refused : Matrix → Error → Type 0
+Refused matrix error =
+    ((error ≡ Shape) × (matrix.height ≢ matrix.width))
+      ⊎ ((error ≡ NotPositive) × (matrix.height ≡ matrix.width)
+          × ((i : ℕ) × (list : List Float) × (i < matrix.height)
+              × Factors (cell matrix) matrix.height (i * matrix.height + i) list
+              × (positive (left_over (cell matrix) (cells matrix.height list) i i) ≡ false)))
+
+-- `start` minus the first `count` cells of row `i` times the entries found so far.
+abbrev pub before : Grid → List Float → (i count : ℕ) → Float → Float
+before lower out i zero start = number start
+before lower out i (suc count) start =
+    sub binary64 (before lower out i count start) (mul binary64 (number (lower i count)) (number (item out count)))
+
+abbrev pub Down : ℕ → Grid → List Float → List Float → Type 0
+Down size lower target out =
+    (length out ≡ size)
+      × ((i : ℕ) → i < size
+          → number (item out i) ≡ div binary64 (before lower out i i (item target i)) (number (lower i i)))
+
+-- `start` minus column `i` below the diagonal times the entries after `i`.
+abbrev pub after : Grid → List Float → (i count : ℕ) → Float → Float
+after lower out i zero start = number start
+after lower out i (suc count) start =
+    sub binary64 (after lower out i count start)
+      (mul binary64 (number (lower (i + 1 + count) i)) (number (item out (i + 1 + count))))
+
+abbrev pub Up : ℕ → Grid → List Float → List Float → Type 0
+Up size lower target out =
+    (length out ≡ size)
+      × ((i : ℕ) → i < size
+          → number (item out i) ≡ div binary64 (after lower out i (size - suc i) (item target i)) (number (lower i i)))
+
+abbrev pub WrongLength : ℕ → ℕ → Error → Type 0
+WrongLength length size error = (error ≡ Shape) × (length ≢ size)

@@ -1,0 +1,59 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.factors.crate.given {𝓁} as goal
+use Rattle.factors.specs as specs
+use Rattle.matrices.specs as tables
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from RattleIeee.Arithmetic use div
+from RattleIeee.Float use binary64
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub reduced : goal.reduced-given {0}
+reduced = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.count;
+    total : now.total ≡ specs.reduced (tables.cells now.width now.args.cells.now) now.args.i now.args.j now.k now.start;
+  };
+}
+
+abbrev pub impl-Cholesky-new : goal.impl-Cholesky-new-given {0}
+impl-Cholesky-new = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : specs.Factors (tables.cell now.matrix.now) now.size (now.i * now.size) now.cells;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : specs.Factors (tables.cell now.matrix.now) now.size (now.i * now.size + now.j) now.cells;
+  };
+}
+
+abbrev pub down : goal.down-given {0}
+down = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : specs.Down now.i (tables.cells now.size now.cells.now) now.target.now now.out;
+  };
+  loop-k = λ now. record {
+    inside : now.k ≤ now.i;
+    total : now.total ≡ specs.before (tables.cells now.size now.cells.now) now.out now.i now.k (tables.item now.target.now now.i);
+  };
+}
+
+abbrev pub up : goal.up-given {0}
+up = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.line.old ≡ now.size;
+    rest : (k : ℕ) → k < now.i → tables.item now.line.old k ≡ tables.item now.args.line.old k;
+    done : (k : ℕ) → now.i ≤ k → k < now.size → tables.number (tables.item now.line.old k)
+      ≡ div binary64 (specs.after (tables.cells now.size now.cells.now) now.line.old k (now.size - suc k) (tables.item now.args.line.old k))
+          (tables.number (tables.cells now.size now.cells.now k k));
+  };
+  loop-k = λ now. record {
+    past : now.i < now.k;
+    inside : now.k ≤ now.size;
+    total : now.total ≡ specs.after (tables.cells now.size now.cells.now) now.line.old now.i (now.k - suc now.i) (tables.item now.args.line.old now.i);
+  };
+}

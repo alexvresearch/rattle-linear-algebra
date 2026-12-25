@@ -1,0 +1,46 @@
+use linear_algebra::{Cholesky, Error, Matrix};
+
+fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-9 * (1.0 + b.abs()) }
+
+fn main() {
+    // A classic example with a whole-number factor.
+    let a = Matrix::new(3, 3, vec![4.0, 12.0, -16.0, 12.0, 37.0, -43.0, -16.0, -43.0, 98.0]).unwrap();
+    let factor = Cholesky::new(&a).unwrap();
+    assert_eq!(factor.size(), 3);
+    assert_eq!(factor.data(), &[2.0, 0.0, 0.0, 6.0, 1.0, 0.0, -8.0, 5.0, 3.0][..]);
+    assert_eq!(factor.solve(&[0.0, 6.0, 39.0]).unwrap().len(), 3);
+    assert_eq!(factor.solve(&[1.0]).unwrap_err(), Error::Shape);
+
+    assert_eq!(Cholesky::new(&Matrix::new(2, 3, vec![0.0; 6]).unwrap()).unwrap_err(), Error::Shape);
+    for bad in [vec![1.0, 2.0, 2.0, 1.0], vec![0.0; 4], vec![-1.0, 0.0, 0.0, 1.0], vec![f64::NAN, 0.0, 0.0, 1.0], vec![f64::INFINITY, 0.0, 0.0, 1.0]] {
+        assert_eq!(Cholesky::new(&Matrix::new(2, 2, bad).unwrap()).unwrap_err(), Error::NotPositive);
+    }
+    assert_eq!(Cholesky::new(&Matrix::identity(0).unwrap()).unwrap().solve(&[]).unwrap().len(), 0);
+
+    // Solve for a known vector at several sizes.
+    let mut size = 1usize;
+    while size <= 60 {
+        let mut cells = Vec::new();
+        let mut n = 0usize;
+        while n < size * size { cells.push(((n * 7919) % 101) as f64 / 50.0 - 1.0); n += 1; }
+        let b = Matrix::new(size, size, cells).unwrap();
+        let mut sum = b.multiply(&b.transpose()).unwrap().data().to_vec();
+        let mut i = 0usize;
+        while i < size { sum[i * size + i] += 1.0; i += 1; }
+        let a = Matrix::new(size, size, sum).unwrap();
+        let mut truth = Vec::new();
+        i = 0;
+        while i < size { truth.push(i as f64 * 0.25 - 3.0); i += 1; }
+        let target = a.multiply(&Matrix::new(size, 1, truth.clone()).unwrap()).unwrap();
+        let factor = Cholesky::new(&a).unwrap();
+        let found = factor.solve(target.data()).unwrap();
+        i = 0;
+        while i < size { assert!(near(found[i], truth[i]), "size {} entry {}", size, i); i += 1; }
+        let lower = Matrix::new(size, size, factor.data().to_vec()).unwrap();
+        let again = lower.multiply(&lower.transpose()).unwrap();
+        i = 0;
+        while i < size * size { assert!(near(again.data()[i], a.data()[i])); i += 1; }
+        size += 1;
+    }
+    println!("factors: ok");
+}

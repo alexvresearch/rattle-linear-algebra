@@ -1,0 +1,322 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Triangles
+use Rattle.factors.crate.needs {𝓁} as goal
+use Rattle.factors.specs as specs
+use Rattle.matrices.specs as tables
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.factors.crate.proofs.Triangles use
+    after-same, before-same, factors-next, is-below, not-below, read, same-positive
+from RattleIeee.Arithmetic use div, mul, sqrt, sub
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use ltb
+from native.List use
+    drop, get_or-append, get_or-append_right, get_or-drop, get_or-set-ne, get_or-set_same, get_or-take, length, length-append,
+    length-set, set, take
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append, length-set)
+
+-- A cell of a part that was cut out of a table.
+cut : (table : List Float) (start count j : ℕ) → j < count
+    → tables.item (drop start (take (start + count) table)) j ≡ tables.item table (start + j)
+cut table start count j less =
+    get_or-drop start (take (start + count) table) j tables.nought
+      ∙ get_or-take (start + count) table (start + j) tables.nought (omega only less)
+
+pub reduced-loop-k-preserved : goal.reduced-loop-k-preserved-goal
+reduced-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let args = known.args in
+    let test = known.loop-k-test.is in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let grid = tables.cells args.width args.cells.now in
+    let left : known.element-left.value ≡ grid args.i k =
+      sym (read known.index-left.result.now k known.element-left.value known.element-left.is)
+        ∙ ap (λ it. tables.item it k) known.index-left.ensures.value
+        ∙ cut args.cells.now (args.i * args.width) args.count k test in
+    let right : known.element-right.value ≡ grid args.j k =
+      sym (read known.index-right.result.now k known.element-right.value known.element-right.is)
+        ∙ ap (λ it. tables.item it k) known.index-right.ensures.value
+        ∙ cut args.cells.now (args.j * args.width) args.count k test in
+    record {
+      inside = omega only (test, next);
+      total = known.total.is
+        ∙ ap₂ (λ a b. sub binary64 known.loop-k.total (mul binary64 a b))
+            (known.new.ensures.value ∙ ap tables.number left) (known.new-2.ensures.value ∙ ap tables.number right)
+        ∙ ap (λ it. sub binary64 it (mul binary64 (tables.number (grid args.i k)) (tables.number (grid args.j k)))) old.total
+        ∙ ap (λ it. specs.reduced grid args.i args.j it args.start) (sym next);
+    }
+
+pub impl-Cholesky-new-loop-j-preserved : goal.impl-Cholesky-new-loop-j-preserved-goal
+impl-Cholesky-new-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let matrix = known.args.matrix.now in
+    let grid = tables.cell matrix in
+    let size = known.rows-size.result in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let list = known.loop-j.cells in
+    let lower = tables.cells size list in
+    let test = known.loop-j-test.is in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let width : size ≡ matrix.width = known.if-size-cols.is ∙ known.cols.ensures.value in
+    let under : Float = div binary64 (specs.left_over grid lower i j) (tables.number (lower j j)) in
+    let root : Float = sqrt binary64 (specs.left_over grid lower i j) in
+    let gives : tables.number known.if-j-i.value ≡ specs.step grid lower i j = elim known.if-j-i.branch [
+      | inl way ↦ ap tables.number way.value-is ∙ sym (ap (λ it. cond it tables.nought (cond (ltb j i) under root)) (is-below i j way.if-j-i.is))
+      | inr way ↦
+          let from-values : way.element-values.value ≡ grid i j =
+            sym (read known.data-values.result.now (i * size + j) way.element-values.value way.element-values.is)
+              ∙ ap₂ (λ a b. tables.item a (i * b + j)) known.data-values.ensures.value width in
+          let rest : tables.number way.reduced-rest.result ≡ specs.left_over grid lower i j =
+            way.reduced-rest.ensures.value
+              ∙ ap₂ (λ a b. specs.reduced (tables.cells size a) i j j b) way.deref.ensures.value from-values in
+          ap tables.number way.value-is
+            ∙ elim way.if-j-i-else-j-i.branch [
+                | inl low ↦
+                    let pivot : low.element-value.value ≡ lower j j =
+                      sym (read low.deref-then-j-i.result.now (j * size + j) low.element-value.value low.element-value.is)
+                        ∙ ap (λ it. tables.item it (j * size + j)) low.deref-then-j-i.ensures.value in
+                    ap tables.number low.value-is ∙ low.plain-value.ensures.value
+                      ∙ ap₂ (λ a b. div binary64 a b) (low.new.ensures.value ∙ rest)
+                          (low.new-then-j-i.ensures.value ∙ ap tables.number pivot)
+                      ∙ sym (ap (λ it. cond it under root)
+                          (is-below j i low.if-j-i-else-j-i.is))
+                | inr equal ↦
+                    ap tables.number equal.value-is ∙ equal.plain-value-else-j-i.ensures.value ∙ equal.sqrt.ensures.value
+                      ∙ ap (sqrt binary64) (equal.new-else-j-i.ensures.value ∙ rest)
+                      ∙ sym (ap (λ it. cond it under root)
+                          (not-below j i equal.if-j-i-else-j-i.is))
+                ]
+            ∙ sym (ap (λ it. cond it tables.nought (cond (ltb j i) under root))
+                (not-below i j way.if-j-i.is))
+      ] in
+    let pivot : i ≡ j → specs.positive (specs.left_over grid lower i i) ≡ true = λ equal. elim known.if-j-i.branch [
+      | inl way ↦ let above = way.if-j-i.is in absurd (omega only (above, equal))
+      | inr way ↦ elim way.if-j-i-else-j-i.branch [
+          | inl low ↦ let left = low.if-j-i-else-j-i.is in absurd (omega only (left, equal))
+          | inr diagonal ↦
+              let from-values : way.element-values.value ≡ grid i j =
+                sym (read known.data-values.result.now (i * size + j) way.element-values.value way.element-values.is)
+                  ∙ ap₂ (λ a b. tables.item a (i * b + j)) known.data-values.ensures.value width in
+              let rest : tables.number way.reduced-rest.result ≡ specs.left_over grid lower i j =
+                way.reduced-rest.ensures.value
+                  ∙ ap₂ (λ a b. specs.reduced (tables.cells size a) i j j b) way.deref.ensures.value from-values in
+              ap (λ it. specs.positive (specs.left_over grid lower i it)) equal ∙ ap specs.positive (sym rest)
+                ∙ same-positive way.reduced-rest.result
+                ∙ ap₂ (λ a b. a && b) diagonal.if-rest-gt0.is (sym diagonal.is_finite.ensures.value ∙ diagonal.if-is_finite.is)
+          ]
+      ] in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. specs.Factors grid size (i * size + it) known.borrow-push.new) (sym next)
+        (subst (specs.Factors grid size (i * size + suc j)) (sym known.push.ensures.value)
+          (factors-next grid size i j list known.if-j-i.value test old.done gives pivot));
+    }
+
+pub impl-Cholesky-new-returns-else-rest-gt0-clause-told : goal.impl-Cholesky-new-returns-else-rest-gt0-clause-told-goal
+impl-Cholesky-new-returns-else-rest-gt0-clause-told known =
+    let matrix = known.args.matrix.now in
+    let grid = tables.cell matrix in
+    let size = known.rows-size.result in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let list = known.loop-j.cells in
+    let height : size ≡ matrix.height = known.rows-size.ensures.value in
+    let width : size ≡ matrix.width = known.if-size-cols.is ∙ known.cols.ensures.value in
+    let one = known.if-j-i.is in
+    let two = known.if-j-i-else-j-i.is in
+    let equal : j ≡ i = omega only (one, two) in
+    let row = known.loop-i-test.is in
+    let from-values : known.element-values.value ≡ grid i j =
+      sym (read known.data-values.result.now (i * size + j) known.element-values.value known.element-values.is)
+        ∙ ap₂ (λ a b. tables.item a (i * b + j)) known.data-values.ensures.value width in
+    let rest : tables.number known.reduced-rest.result ≡ specs.left_over grid (tables.cells size list) i j =
+      known.reduced-rest.ensures.value
+        ∙ ap₂ (λ a b. specs.reduced (tables.cells size a) i j j b) known.deref.ensures.value from-values in
+    let bad : specs.positive known.reduced-rest.result ≡ false = elim known.not-then-rest-gt0.branch [
+      | inl way ↦ ap (λ it. it && is_finite known.reduced-rest.result) way.if-rest-gt0.is
+      | inr way ↦ ap₂ (λ a b. a && b) way.if-rest-gt0.is (sym way.is_finite.ensures.value ∙ way.if-is_finite.is)
+      ] in
+    let stuck : (i < size) × specs.Factors grid size (i * size + i) list
+        × (specs.positive (specs.left_over grid (tables.cells size list) i i) ≡ false) =
+      ( row
+      , subst (λ it. specs.Factors grid size (i * size + it) list) equal known.loop-j.invariant.done
+      , ap (λ it. specs.positive (specs.left_over grid (tables.cells size list) i it)) (sym equal)
+          ∙ ap specs.positive (sym rest) ∙ same-positive known.reduced-rest.result ∙ bad ) in
+    let moved : (i < matrix.height) × specs.Factors grid matrix.height (i * matrix.height + i) list
+        × (specs.positive (specs.left_over grid (tables.cells matrix.height list) i i) ≡ false) =
+      subst (λ it. (i < it) × specs.Factors grid it (i * it + i) list
+          × (specs.positive (specs.left_over grid (tables.cells it list) i i) ≡ false)) height stuck in
+    inr (refl, sym height ∙ width, (i, list, moved.0, moved.1, moved.2))
+
+pub down-loop-k-init : goal.down-loop-k-init-goal
+down-loop-k-init known = record {
+    inside = omega;
+    total = known.new-total.ensures.value
+      ∙ ap tables.number (sym (read known.args.target.now known.loop-i.i known.element-target.value known.element-target.is));
+  }
+
+pub down-loop-k-preserved : goal.down-loop-k-preserved-goal
+down-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let i = known.loop-i.i in
+    let args = known.args in
+    let out = known.loop-i.out in
+    let test = known.loop-k-test.is in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let grid = tables.cells args.size args.cells.now in
+    let left = read args.cells.now (i * args.size + k) known.element-cells.value known.element-cells.is in
+    let right : known.element-value.value ≡ tables.item out k =
+      sym (read known.deref.result.now k known.element-value.value known.element-value.is)
+        ∙ ap (λ it. tables.item it k) known.deref.ensures.value in
+    record {
+      inside = omega only (test, next);
+      total = known.total.is
+        ∙ ap₂ (λ a b. sub binary64 known.loop-k.total (mul binary64 a b))
+            (known.new.ensures.value ∙ ap tables.number (sym left)) (known.new-2.ensures.value ∙ ap tables.number right)
+        ∙ ap (λ it. sub binary64 it (mul binary64 (tables.number (grid i k)) (tables.number (tables.item out k)))) old.total
+        ∙ ap (λ it. specs.before grid out i it (tables.item args.target.now i)) (sym next);
+    }
+
+new-or-old : (k i : ℕ) → k < suc i → (k < i) ⊎ (k ≡ i)
+new-or-old k i less = omega only less
+
+pub down-loop-i-preserved : goal.down-loop-i-preserved-goal
+down-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let args = known.args in
+    let out = known.loop-i.out in
+    let value = known.plain.result in
+    let more = out ++ value ∷ [] in
+    let test = known.loop-i-test.is in
+    let stop = known.loop-k-test.is in
+    let within = known.loop-k.invariant.inside in
+    let last : known.loop-k.k ≡ i = omega only (stop, within) in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    let grid = tables.cells args.size args.cells.now in
+    let long : length out ≡ i = old.done.0 in
+    let joined = length-append out (value ∷ []) in
+    let kept : (k : ℕ) → k < i → tables.item out k ≡ tables.item more k =
+      λ k less. sym (get_or-append out (value ∷ []) tables.nought k (subst (λ it. k < it) (sym long) less)) in
+    let fresh : tables.item more i ≡ value =
+      let zeroth : i - length out ≡ 0 = omega only long in
+      get_or-append_right out (value ∷ []) tables.nought i (omega only long) ∙ ap (tables.item (value ∷ [])) zeroth in
+    let pivot = read args.cells.now (i * args.size + i) known.element-cells.value known.element-cells.is in
+    let gives : tables.number value ≡ div binary64 (specs.before grid out i i (tables.item args.target.now i)) (tables.number (grid i i)) =
+      known.plain.ensures.value
+        ∙ ap₂ (λ a b. div binary64 a b)
+            (known.loop-k.invariant.total ∙ ap (λ it. specs.before grid out i it (tables.item args.target.now i)) last)
+            (known.new-3.ensures.value ∙ ap tables.number (sym pivot)) in
+    let whole : specs.Down (suc i) grid args.target.now more =
+      ( omega only (joined, long)
+      , λ k less. elim (new-or-old k i less) [
+          | inl under ↦ ap tables.number (sym (kept k under)) ∙ old.done.1 k under
+              ∙ ap (λ it. div binary64 it (tables.number (grid k k)))
+                  (before-same grid out more k k (tables.item args.target.now k) (λ m lower. kept m (omega only (lower, under))))
+          | inr same ↦ subst (λ it. tables.number (tables.item more it)
+                ≡ div binary64 (specs.before grid more it it (tables.item args.target.now it)) (tables.number (grid it it))) (sym same)
+              (ap tables.number fresh ∙ gives
+                ∙ ap (λ it. div binary64 it (tables.number (grid i i))) (before-same grid out more i i (tables.item args.target.now i) kept))
+          ] ) in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. specs.Down it grid args.target.now known.borrow-push.new) (sym next)
+        (subst (specs.Down (suc i) grid args.target.now) (sym known.push.ensures.value) whole);
+    }
+
+pub up-loop-k-init : goal.up-loop-k-init-goal
+up-loop-k-init known =
+    let i = known.i.result in
+    let start = known.k.is in
+    let step = known.i.is in
+    let some = known.loop-i-test.is in
+    let inside = known.loop-i.invariant.inside in
+    let none : known.k.result - suc i ≡ 0 = omega only start in
+    record {
+      past = omega only start;
+      inside = omega only (start, step, some, inside);
+      total = known.new-total.ensures.value
+        ∙ ap tables.number (sym (read known.loop-i.line i known.element-line.value known.element-line.is)
+          ∙ known.loop-i.invariant.rest i (omega only (step, some)))
+        ∙ ap (λ it. specs.after (tables.cells known.args.size known.args.cells.now) known.loop-i.line i it (tables.item known.args.line.old i)) (sym none);
+    }
+
+pub up-loop-k-preserved : goal.up-loop-k-preserved-goal
+up-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let i = known.i.result in
+    let args = known.args in
+    let line = known.loop-i.line in
+    let test = known.loop-k-test.is in
+    let next = known.k-2.is in
+    let past = old.past in
+    let grid = tables.cells args.size args.cells.now in
+    let count : ℕ = k - suc i in
+    let more : known.k-2.result - suc i ≡ suc count = omega only (next, past) in
+    let here : i + 1 + count ≡ k = omega only past in
+    let left = read args.cells.now (k * args.size + i) known.element-cells.value known.element-cells.is in
+    let right = read line k known.element-line-2.value known.element-line-2.is in
+    record {
+      past = omega only (past, next);
+      inside = omega only (test, next);
+      total = known.total.is
+        ∙ ap₂ (λ a b. sub binary64 known.loop-k.total (mul binary64 a b))
+            (known.new.ensures.value ∙ ap tables.number (sym left)) (known.new-2.ensures.value ∙ ap tables.number (sym right))
+        ∙ ap₂ (λ total at. sub binary64 total (mul binary64 (tables.number (grid at i)) (tables.number (tables.item line at)))) old.total (sym here)
+        ∙ ap (λ it. specs.after grid line i it (tables.item args.line.old i)) (sym more);
+    }
+
+here-or-past : (k i : ℕ) → i ≤ k → (i < k) ⊎ (k ≡ i)
+here-or-past k i under = omega only under
+
+pub up-loop-i-preserved : goal.up-loop-i-preserved-goal
+up-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.i.result in
+    let args = known.args in
+    let line = known.loop-i.line in
+    let value = known.plain-line.result in
+    let more = set line i value in
+    let some = known.loop-i-test.is in
+    let step = known.i.is in
+    let inside = old.inside in
+    let stop = known.loop-k-test.is in
+    let within = known.loop-k.invariant.inside in
+    let last : known.loop-k.k ≡ args.size = omega only (stop, within) in
+    let grid = tables.cells args.size args.cells.now in
+    let pivot = read args.cells.now (i * args.size + i) known.element-cells.value known.element-cells.is in
+    let kept : (at k : ℕ) → i ≤ at → at < k → tables.item line k ≡ tables.item more k =
+      λ at k low less. sym (get_or-set-ne line i k value tables.nought (omega only (low, less))) in
+    let fresh : tables.item more i ≡ value = get_or-set_same line i value tables.nought (omega only (old.long, step, some, inside)) in
+    let gives : tables.number value ≡ div binary64 (specs.after grid line i (args.size - suc i) (tables.item args.line.old i)) (tables.number (grid i i)) =
+      known.plain-line.ensures.value
+        ∙ ap₂ (λ a b. div binary64 a b)
+            (known.loop-k.invariant.total ∙ ap (λ it. specs.after grid line i (it - suc i) (tables.item args.line.old i)) last)
+            (known.new-3.ensures.value ∙ ap tables.number (sym pivot)) in
+    record {
+      inside = omega only (step, inside);
+      long = length-set line i value ∙ old.long;
+      rest = λ k less. get_or-set-ne line i k value tables.nought (omega only less) ∙ old.rest k (omega only (less, step));
+      done = λ k low less. elim (here-or-past k i low) [
+        | inl past ↦ ap tables.number (sym (kept i k (omega) past)) ∙ old.done k (omega only (past, step)) less
+            ∙ ap (λ it. div binary64 it (tables.number (grid k k)))
+                (after-same grid line more k (args.size - suc k) (tables.item args.line.old k) (λ m over. kept k m low over))
+        | inr same ↦ subst (λ it. tables.number (tables.item more it)
+              ≡ div binary64 (specs.after grid more it (args.size - suc it) (tables.item args.line.old it)) (tables.number (grid it it))) (sym same)
+            (ap tables.number fresh ∙ gives
+              ∙ ap (λ it. div binary64 it (tables.number (grid i i)))
+                  (after-same grid line more i (args.size - suc i) (tables.item args.line.old i) (λ m over. kept i m (omega) over)))
+        ];
+    }

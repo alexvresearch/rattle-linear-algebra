@@ -1,5 +1,6 @@
 # The library's crates in build order, each with the ones that it uses.
-crates='matrices'
+crates='matrices
+factors matrices'
 
 names=$(echo "$crates" | cut -d' ' -f1)
 sources=$(for name in $names; do echo "$name/src"; done)

@@ -4,6 +4,7 @@ rattle_library(
     name = "linear_algebra",
     visibility = ["//visibility:public"],
     deps = [
+        "//factors:factors",
         "//matrices:matrices",
         "@rattle//library/std",
     ],

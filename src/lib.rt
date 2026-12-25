@@ -3,4 +3,5 @@
 #![targets("x86_64-linux")]
 #![never_panics]
 
+pub use factors::Cholesky;
 pub use matrices::{Error, Matrix};
