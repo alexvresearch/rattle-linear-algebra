@@ -56,3 +56,56 @@ impl-Matrix-multiply = record {
       ≡ specs.product (specs.cell now.self.now) (specs.cell now.other.now) now.k now.i j;
   };
 }
+
+abbrev pub dotted : goal.dotted-given {0}
+dotted = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.a.now;
+    done : now.sum ≡ specs.dotted (specs.item now.a.now) (specs.item now.b.now) now.k;
+  };
+}
+
+abbrev pub impl-Matrix-apply : goal.impl-Matrix-apply-given {0}
+impl-Matrix-apply = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.self.now.height;
+    long : length now.out ≡ now.i;
+    done : (i : ℕ) → i < now.i
+      → specs.number (specs.item now.out i) ≡ specs.dotted (specs.cell now.self.now i) (specs.item now.vector.now) now.self.now.width;
+  };
+}
+
+abbrev pub impl-Matrix-add : goal.impl-Matrix-add-given {0}
+impl-Matrix-add = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.self.now.values;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → specs.number (specs.item now.out k) ≡ specs.plus (specs.item now.self.now.values k) (specs.item now.other.now.values k);
+  };
+}
+
+abbrev pub impl-Matrix-subtract : goal.impl-Matrix-subtract-given {0}
+impl-Matrix-subtract = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.self.now.values;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → specs.number (specs.item now.out k) ≡ specs.minus (specs.item now.self.now.values k) (specs.item now.other.now.values k);
+  };
+}
+
+abbrev pub impl-Matrix-scale : goal.impl-Matrix-scale-given {0}
+impl-Matrix-scale = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.self.now.values;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → specs.number (specs.item now.out k) ≡ specs.times (specs.item now.self.now.values k) now.by;
+  };
+}
+
+abbrev pub impl-Matrix-trace : goal.impl-Matrix-trace-given {0}
+impl-Matrix-trace = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.self.now.height;
+    done : now.sum ≡ specs.summed (λ i. specs.cell now.self.now i i) now.i;
+  };
+}

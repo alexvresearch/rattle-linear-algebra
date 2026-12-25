@@ -10,7 +10,7 @@ use std::num::MaybeNan;
 
 ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌ };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
-ghost { from native.List use get_elem?, length };
+ghost { from native.List use drop, get_elem?, length, take };
 ghost { from std.Path use ◌≡◌ };
 
 #[derive(Clone, Copy, Debug, Drop, PartialEq, Eq)]
@@ -61,6 +61,34 @@ pub fn add_scaled(line: &mut [f64], by: f64, row: &[f64])
         line[j] = plain(MaybeNan::new(line[j]) + by * MaybeNan::new(row[j]));
         j += 1;
     }
+}
+
+/// The sum of the products of two lists, from left to right.
+pub fn dot(a: &[f64], b: &[f64]) -> Result<f64, Error>
+    ensures value { (it : _) → result ≡ Ok it → specs.number it ≡ specs.dotted (specs.item a.now) (specs.item b.now) (length a.now) }
+    ensures told { elim result [ Err error ↦ specs.pair_fault (length a.now) (length b.now) ≡ Some error | Ok _ ↦ specs.pair_fault (length a.now) (length b.now) ≡ None ] }
+{
+    if a.len() == b.len() { Ok(plain(dotted(a, b))) } else { Err(Error::Shape) }
+}
+
+fn dotted(a: &[f64], b: &[f64]) -> MaybeNan<f64>
+    requires paired { length a.now ≡ length b.now }
+    ensures { result ≡ specs.dotted (specs.item a.now) (specs.item b.now) (length a.now) }
+{
+    let mut sum = MaybeNan::new(0.0);
+    let mut k = 0usize;
+    while k < a.len() {
+        sum = sum + MaybeNan::new(a[k]) * MaybeNan::new(b[k]);
+        k += 1;
+    }
+    sum
+}
+
+/// The root of the sum of the squares. Very large numbers overflow it.
+pub fn norm(values: &[f64]) -> f64
+    ensures { specs.number result ≡ specs.norm (specs.item values.now) (length values.now) }
+{
+    plain(dotted(values, values).sqrt())
 }
 
 impl Matrix {
@@ -165,4 +193,122 @@ impl Matrix {
         }
         Ok(Self { height: self.height, width: other.width, values: out })
     }
+
+    /// One row. Rows count from zero.
+    pub fn row(&self, i: usize) -> &[f64]
+        requires inside { i < self.now.height }
+        ensures { result.now ≡ take self.now.width (drop (i * self.now.width) self.now.values) }
+    {
+        let start = i * self.width;
+        &self.values[start..start + self.width]
+    }
+
+    /// The matrix times a column of numbers.
+    pub fn apply(&self, vector: &[f64]) -> Result<Vec<f64>, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it
+              → (length it ≡ self.now.height)
+                × ((i : ℕ) → i < self.now.height
+                    → specs.number (specs.item it i) ≡ specs.dotted (specs.cell self.now i) (specs.item vector.now) self.now.width)
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.pair_fault self.now.width (length vector.now) ≡ Some error
+              | Ok _ ↦ specs.pair_fault self.now.width (length vector.now) ≡ None
+              ]
+        }
+    {
+        if self.width != vector.len() {
+            return Err(Error::Shape);
+        }
+        let mut out = Vec::with_capacity(self.height);
+        let mut i = 0usize;
+        while i < self.height {
+            out.push(plain(dotted(self.row(i), vector)));
+            i += 1;
+        }
+        Ok(out)
+    }
+
+    /// Each cell plus the other's.
+    pub fn add(&self, other: &Matrix) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it
+              → specs.Holds self.now.height self.now.width specs.number
+                  (λ i j. specs.plus (specs.cell self.now i j) (specs.cell other.now i j)) it
+        }
+        ensures told { elim result [ Err error ↦ specs.same_fault self.now other.now ≡ Some error | Ok _ ↦ specs.same_fault self.now other.now ≡ None ] }
+    {
+        if self.height != other.height || self.width != other.width {
+            return Err(Error::Shape);
+        }
+        let mut out = Vec::with_capacity(self.values.len());
+        let mut k = 0usize;
+        while k < self.values.len() {
+            out.push(plain(MaybeNan::new(self.values[k]) + MaybeNan::new(other.values[k])));
+            k += 1;
+        }
+        Ok(Self { height: self.height, width: self.width, values: out })
+    }
+
+    /// Each cell less the other's.
+    pub fn subtract(&self, other: &Matrix) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it
+              → specs.Holds self.now.height self.now.width specs.number
+                  (λ i j. specs.minus (specs.cell self.now i j) (specs.cell other.now i j)) it
+        }
+        ensures told { elim result [ Err error ↦ specs.same_fault self.now other.now ≡ Some error | Ok _ ↦ specs.same_fault self.now other.now ≡ None ] }
+    {
+        if self.height != other.height || self.width != other.width {
+            return Err(Error::Shape);
+        }
+        let mut out = Vec::with_capacity(self.values.len());
+        let mut k = 0usize;
+        while k < self.values.len() {
+            out.push(plain(MaybeNan::new(self.values[k]) - MaybeNan::new(other.values[k])));
+            k += 1;
+        }
+        Ok(Self { height: self.height, width: self.width, values: out })
+    }
+
+    /// Each cell times one number.
+    pub fn scale(&self, by: f64) -> Self
+        ensures { specs.Holds self.now.height self.now.width specs.number (λ i j. specs.times (specs.cell self.now i j) by) result }
+    {
+        let mut out = Vec::with_capacity(self.values.len());
+        let mut k = 0usize;
+        while k < self.values.len() {
+            out.push(plain(MaybeNan::new(self.values[k]) * MaybeNan::new(by)));
+            k += 1;
+        }
+        Self { height: self.height, width: self.width, values: out }
+    }
+
+    /// The sum of the diagonal. Only a square matrix has one.
+    pub fn trace(&self) -> Result<f64, Error>
+        ensures value { (it : _) → result ≡ Ok it → specs.number it ≡ specs.summed (λ i. specs.cell self.now i i) self.now.height }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.pair_fault self.now.height self.now.width ≡ Some error
+              | Ok _ ↦ specs.pair_fault self.now.height self.now.width ≡ None
+              ]
+        }
+    {
+        if self.height != self.width {
+            return Err(Error::Shape);
+        }
+        let mut sum = MaybeNan::new(0.0);
+        let mut i = 0usize;
+        while i < self.height {
+            sum = sum + MaybeNan::new(self.values[i * self.width + i]);
+            i += 1;
+        }
+        Ok(plain(sum))
+    }
+
+    /// The Frobenius norm: the root of the sum of the squares of all cells.
+    pub fn norm(&self) -> f64
+        ensures { specs.number result ≡ specs.norm (specs.item self.now.values) (length self.now.values) }
+    { norm(&self.values) }
 }

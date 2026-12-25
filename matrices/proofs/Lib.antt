@@ -2,21 +2,21 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.matrices.crate.needs {𝓁} as goal
 use Rattle.matrices.specs as specs
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
 from Rattle.matrices.specs.Cells use Filled, filled-cell, filled-line
 from RattleGenerated.Prelude use Some
-from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Arithmetic use add, mul, sub
 from RattleIeee.Float use Float, binary64
 from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
 from native.List use
-    drop, get_elem?, get_elem?-eq-get_or, get_or, get_or-drop, get_or-replicate, get_or-set-ne, get_or-set_same, get_or-take,
-    length, length-append, length-set, set, take
+    drop, drop-take, get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-drop, get_or-replicate,
+    get_or-set-ne, get_or-set_same, get_or-take, length, length-append, length-drop, length-set, length-take_of_le, set, take
 from native.Nat use mul-le-mul_right
 from std.Bool use cond, false, true
-from std.List use List, ◌++◌
+from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
 
@@ -178,4 +178,160 @@ impl-Matrix-multiply-loop-i-preserved known =
           (filled-line other.width specs.number grid i known.loop-i.out known.loop-k.line old.done row.long
             (λ j less. row.done j less
               ∙ ap (λ it. specs.product (specs.cell self) (specs.cell other) it i j) last)));
+    }
+
+-- The same, through a slice of the whole list.
+seen : (list now : List Float) (i : ℕ) (x : Float) → now ≡ list → get_elem? now i ≡ Some x → specs.item list i ≡ x
+seen list now i x same at = read list i x (ap (λ it. get_elem? it i) (sym same) ∙ at)
+
+-- One more item of a list whose items are known.
+longer-by : (Is : ℕ → Float → Type 0) (list new : List Float) (x : Float) (k k-new : ℕ) → k-new ≡ k + 1 → new ≡ list ++ x ∷ []
+    → length list ≡ k → ((i : ℕ) → i < k → Is i (specs.item list i)) → Is k x
+    → (length new ≡ k-new) × ((i : ℕ) → i < k-new → Is i (specs.item new i))
+longer-by Is list new x k k-new next push long before now =
+    ( ap length push ∙ joined ∙ omega only (long, next)
+    , λ i less. elim (before-or-at i k (omega only (less, next))) [
+        | inl under ↦ subst (Is i) (sym (ap (λ it. specs.item it i) push ∙ get_or-append list (x ∷ []) specs.nought i (omega only (under, long)))) (before i under)
+        | inr same ↦
+            let past : length list ≤ i = omega only (same, long) in
+            let offset : i - length list ≡ 0 = omega only (same, long) in
+            subst (Is i)
+              (sym (ap (λ it. specs.item it i) push ∙ get_or-append_right list (x ∷ []) specs.nought i past ∙ ap (specs.item (x ∷ [])) offset))
+              (subst (λ it. Is it x) (sym same) now)
+        ] )
+  where
+    joined : length (list ++ x ∷ []) ≡ length list + 1
+    joined = length-append list (x ∷ [])
+
+pub dotted-loop-k-preserved : goal.dotted-loop-k-preserved-goal
+dotted-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let inside = at_bound a k known.element-a.is in
+    record {
+      inside = omega only (inside, next);
+      done = known.sum.is
+        ∙ ap₂ (add binary64) old.done
+            (ap₂ (mul binary64) (known.new.ensures.value ∙ ap specs.number (sym (read a k known.element-a.value known.element-a.is)))
+              (known.new-2.ensures.value ∙ ap specs.number (sym (read b k known.element-b.value known.element-b.is))))
+        ∙ sym (ap (specs.dotted (specs.item a) (specs.item b)) next);
+    }
+
+pub impl-Matrix-row-returns : goal.impl-Matrix-row-returns-goal
+impl-Matrix-row-returns known =
+    let width = known.args.self.now.width in
+    let start = known.start.result in
+    let table = known.deref.result.now in
+    let span : start + width - start ≡ width = omega in
+    known.index.ensures.value ∙ drop-take start (start + width) table
+      ∙ ap (λ it. take it (drop start table)) span
+      ∙ ap₂ (λ a b. take width (drop a b)) known.start.is known.deref.ensures.value
+
+dotted-same : (a a' b : ℕ → Float) (count : ℕ) → ((k : ℕ) → k < count → a k ≡ a' k) → specs.dotted a b count ≡ specs.dotted a' b count
+dotted-same a a' b zero _ = refl
+dotted-same a a' b (suc count) same =
+    ap₂ (add binary64) (dotted-same a a' b count (λ k less. same k (omega only less)))
+      (ap (λ it. specs.times it (b count)) (same count (omega)))
+
+row-long : (table : List Float) (height width i : ℕ) → length table ≡ height * width → i < height
+    → length (take width (drop (i * width) table)) ≡ width
+row-long table height width i shape inside =
+    let rows : suc i * width ≤ height * width = mul-le-mul_right width inside in
+    let step : suc i * width ≡ i * width + width = grind in
+    let left = length-drop (i * width) table in
+    length-take_of_le width (drop (i * width) table) (omega only (rows, step, shape, left))
+
+pub impl-Matrix-apply-loop-i-preserved : goal.impl-Matrix-apply-loop-i-preserved-goal
+impl-Matrix-apply-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let self = known.args.self.now in
+    let vector = known.args.vector.now in
+    let i = known.loop-i.i in
+    let row = known.row.result.now in
+    let test = known.loop-i-test.is in
+    let next = known.i.is in
+    let wide : length row ≡ self.width =
+      ap length known.row.ensures.value ∙ row-long self.values self.height self.width i known.ranges.self-invariant.shape test in
+    let gives : specs.number known.plain.result ≡ specs.dotted (specs.cell self i) (specs.item vector) self.width =
+      known.plain.ensures.value ∙ known.dotted.ensures.value
+      ∙ ap (specs.dotted (specs.item row) (specs.item vector)) wide
+      ∙ dotted-same (specs.item row) (specs.cell self i) (specs.item vector) self.width
+          (λ j less. ap (λ it. specs.item it j) known.row.ensures.value
+            ∙ get_or-take self.width (drop (i * self.width) self.values) j specs.nought less
+            ∙ get_or-drop (i * self.width) self.values j specs.nought) in
+    let more = longer-by (λ i x. specs.number x ≡ specs.dotted (specs.cell self i) (specs.item vector) self.width)
+      known.loop-i.out known.borrow-push.new known.plain.result i known.i.result next known.push.ensures.value old.long old.done gives in
+    record { inside = omega only (test, next); long = more.0; done = more.1; }
+
+pub impl-Matrix-add-loop-k-preserved : goal.impl-Matrix-add-loop-k-preserved-goal
+impl-Matrix-add-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let left = known.args.self.now.values in
+    let right = known.args.other.now.values in
+    let k = known.loop-k.k in
+    let next = known.k.is in
+    let test = known.loop-k-test.is in
+    let count = known.len-2.ensures.value in
+    let gives : specs.number known.plain.result ≡ specs.plus (specs.item left k) (specs.item right k) =
+      known.plain.ensures.value
+      ∙ ap₂ (add binary64)
+          (known.new.ensures.value ∙ ap specs.number (sym (seen left known.deref.result.now k known.element-value.value known.deref.ensures.value known.element-value.is)))
+          (known.new-2.ensures.value ∙ ap specs.number (sym (seen right known.deref-2.result.now k known.element-value-2.value known.deref-2.ensures.value known.element-value-2.is))) in
+    let more = longer-by (λ k x. specs.number x ≡ specs.plus (specs.item left k) (specs.item right k))
+      known.loop-k.out known.borrow-push.new known.plain.result k known.k.result next known.push.ensures.value old.long old.done gives in
+    record { inside = omega only (test, count, next); long = more.0; done = more.1; }
+
+pub impl-Matrix-subtract-loop-k-preserved : goal.impl-Matrix-subtract-loop-k-preserved-goal
+impl-Matrix-subtract-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let left = known.args.self.now.values in
+    let right = known.args.other.now.values in
+    let k = known.loop-k.k in
+    let next = known.k.is in
+    let test = known.loop-k-test.is in
+    let count = known.len-2.ensures.value in
+    let gives : specs.number known.plain.result ≡ specs.minus (specs.item left k) (specs.item right k) =
+      known.plain.ensures.value
+      ∙ ap₂ (sub binary64)
+          (known.new.ensures.value ∙ ap specs.number (sym (seen left known.deref.result.now k known.element-value.value known.deref.ensures.value known.element-value.is)))
+          (known.new-2.ensures.value ∙ ap specs.number (sym (seen right known.deref-2.result.now k known.element-value-2.value known.deref-2.ensures.value known.element-value-2.is))) in
+    let more = longer-by (λ k x. specs.number x ≡ specs.minus (specs.item left k) (specs.item right k))
+      known.loop-k.out known.borrow-push.new known.plain.result k known.k.result next known.push.ensures.value old.long old.done gives in
+    record { inside = omega only (test, count, next); long = more.0; done = more.1; }
+
+pub impl-Matrix-scale-loop-k-preserved : goal.impl-Matrix-scale-loop-k-preserved-goal
+impl-Matrix-scale-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let left = known.args.self.now.values in
+    let by = known.args.by in
+    let k = known.loop-k.k in
+    let next = known.k.is in
+    let test = known.loop-k-test.is in
+    let count = known.len-2.ensures.value in
+    let gives : specs.number known.plain.result ≡ specs.times (specs.item left k) by =
+      known.plain.ensures.value
+      ∙ ap₂ (mul binary64)
+          (known.new.ensures.value ∙ ap specs.number (sym (seen left known.deref.result.now k known.element-value.value known.deref.ensures.value known.element-value.is)))
+          known.new-2.ensures.value in
+    let more = longer-by (λ k x. specs.number x ≡ specs.times (specs.item left k) by)
+      known.loop-k.out known.borrow-push.new known.plain.result k known.k.result next known.push.ensures.value old.long old.done gives in
+    record { inside = omega only (test, count, next); long = more.0; done = more.1; }
+
+pub impl-Matrix-trace-loop-i-preserved : goal.impl-Matrix-trace-loop-i-preserved-goal
+impl-Matrix-trace-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let self = known.args.self.now in
+    let i = known.loop-i.i in
+    let test = known.loop-i-test.is in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    record {
+      inside = omega only (test, next);
+      done = known.sum.is
+        ∙ ap₂ (add binary64) old.done
+            (known.new.ensures.value
+              ∙ ap specs.number (sym (seen self.values known.deref.result.now (i * self.width + i) known.element-value.value known.deref.ensures.value known.element-value.is)))
+        ∙ sym (ap (specs.summed (λ i. specs.cell self i i)) next);
     }

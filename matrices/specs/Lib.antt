@@ -3,7 +3,7 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌^◌
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use Shape
 from RattleGenerated.Prelude use None, Option, Some
-from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Arithmetic use add, mul, sqrt, sub
 from RattleIeee.Convert use of_int
 from RattleIeee.Float use Float, binary64, canonicalize, fin
 from RattleIntegers.Integer use pos
@@ -63,6 +63,27 @@ product left right zero i j = nought
 product left right (suc count) i j =
     add binary64 (product left right count i j) (mul binary64 (number (left i count)) (number (right count j)))
 
+abbrev pub plus : Float → Float → Float
+plus a b = add binary64 (number a) (number b)
+
+abbrev pub minus : Float → Float → Float
+minus a b = sub binary64 (number a) (number b)
+
+abbrev pub times : Float → Float → Float
+times a b = mul binary64 (number a) (number b)
+
+-- The first `count` products, added from left to right.
+abbrev pub dotted : (ℕ → Float) → (ℕ → Float) → ℕ → Float
+dotted a b zero = nought
+dotted a b (suc count) = add binary64 (dotted a b count) (times (a count) (b count))
+
+abbrev pub summed : (ℕ → Float) → ℕ → Float
+summed a zero = nought
+summed a (suc count) = add binary64 (summed a count) (number (a count))
+
+abbrev pub norm : (ℕ → Float) → ℕ → Float
+norm a count = sqrt binary64 (dotted a a count)
+
 abbrev pub needs : Bool → Option Error
 needs fine = cond fine None (Some Shape)
 
@@ -74,3 +95,10 @@ new_fault rows cols values = needs (ltb (rows * cols) (2 ^ 64) && eqb (rows * co
 
 abbrev pub product_fault : Matrix → Matrix → Option Error
 product_fault left right = needs (eqb left.width right.height && ltb (left.height * right.width) (2 ^ 64))
+
+-- Two sizes that have to be equal.
+abbrev pub pair_fault : ℕ → ℕ → Option Error
+pair_fault a b = needs (eqb a b)
+
+abbrev pub same_fault : Matrix → Matrix → Option Error
+same_fault left right = needs (eqb left.height right.height && eqb left.width right.width)
