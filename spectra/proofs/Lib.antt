@@ -8,13 +8,13 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
-from Rattle.matrices.specs.Cells use Filled, filled-cell, in-table, order-of, same-place
+from Rattle.matrices.specs.Cells use Filled, earlier-row, filled-cell, in-table, order-of, same-place
 from Rattle.matrices.types use Error, Matrix
 from Rattle.spectra.types use Eigen
 from Rattle.rotations.specs.Order use finite-number, itself, lt-number, still-least
 from Rattle.rotations.specs.Lines use along, columns-agree, grown, is-same, kept, last-or, next-step, not-same, pushed-new, pushed-old, read, rows-agree, same-or, seen, set-one, set-two, Turned
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
-from RattleIeee.Arithmetic use add, mul, sub
+from RattleIeee.Arithmetic use add, mul, sqrt, sub
 from RattleIeee.Compare use le, lt
 from RattleIeee.Float use Float, binary64, neg
 from native.Bool use eqb, ltb, ltb-eq-false_iff, ltb-eq-true_iff
@@ -845,6 +845,131 @@ impl-Eigen-new-returns-clause-told known =
     told matrix known.deref-6.result.now size known.finish.result (sym tall ∙ wide)
       (λ error it. inr (inr (inr (inr (it.0, sym tall ∙ wide, (d, e, gone.0, (start.0, gone.2), ended, subst specs.Broken same it.1))))))
       known.finish.ensures.told
+
+pub root_values-returns-then-value-lt0-clause-no : goal.root_values-returns-then-value-lt0-clause-no-goal
+root_values-returns-then-value-lt0-clause-no known _ =
+    let k = known.loop-k.k in
+    let values = known.args.values.now in
+    let value = read values k known.element-values.value tables.nought known.element-values.is in
+    (k, at_bound values k known.element-values.is, ap (λ x. lt x tables.nought) value ∙ known.if-value-lt0.is)
+
+pub root_values-loop-k-preserved : goal.root_values-loop-k-preserved-goal
+root_values-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let values = known.args.values.now in
+    let value = read values k known.element-values.value tables.nought known.element-values.is in
+    let inside = at_bound values k known.element-values.is in
+    let next = known.k.is in
+    let fine : specs.negative values k ≡ false =
+      ap (λ x. lt x tables.nought) value ∙ known.if-value-lt0.is in
+    record {
+      inside = omega only (inside, next);
+      fine = λ l less. elim (last-or l k (omega only (less, next))) [
+        | inl under ↦ old.fine l under
+        | inr same ↦ ap (specs.negative values) same ∙ fine
+        ];
+      done = listed (specs.root values) k known.k.result known.loop-k.out known.borrow-push.new known.sqrt.result
+        next known.push.ensures.value (known.sqrt.ensures.value ∙ ap (sqrt binary64) (known.float.ensures.value ∙ ap tables.number (sym value))) old.done;
+    }
+
+pub weighted-loop-k-preserved : goal.weighted-loop-k-preserved-goal
+weighted-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let args = known.args in
+    let k = known.loop-k.k in
+    let test = known.loop-k-test.is in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let grid = tables.cells args.size args.vectors.now in
+    let left = sym (read args.vectors.now (args.i * args.size + k) known.element-vectors.value tables.nought known.element-vectors.is) in
+    let right = sym (read args.vectors.now (args.j * args.size + k) known.element-vectors-2.value tables.nought known.element-vectors-2.is) in
+    let root = sym (read args.roots.now k known.element-roots.value tables.nought known.element-roots.is) in
+    record {
+      inside = omega only (test, next);
+      done = known.sum.is ∙ ap₂ (add binary64) old.done
+          (ap₂ (mul binary64) (ap₂ (mul binary64) (known.float-left.ensures.value ∙ ap tables.number left) root)
+            (known.float-right.ensures.value ∙ ap tables.number right))
+        ∙ sym (ap (λ n. specs.weighted grid args.roots.now n args.i args.j) next);
+    }
+
+-- A copied entry comes from the already filled part of the upper triangle.
+root-entry : (size i j : ℕ) (vectors roots out : List Float) (value : Float)
+    → i < size → Filled size tables.number (specs.square_root size vectors roots) i j out
+    → (((j < i) × (value ≡ tables.cells size out j i))
+      ⊎ ((i ≤ j) × (tables.number value ≡ specs.weighted (tables.cells size vectors) roots size i j)))
+    → tables.number value ≡ specs.square_root size vectors roots i j
+root-entry size i j vectors roots out value row done choice =
+    let entry = specs.weighted (tables.cells size vectors) roots size in
+    elim choice [
+      | inl copied ↦
+          let before = earlier-row size j i i row copied.0 in
+          let later : j ≤ i = omega only copied in
+          ap tables.number copied.1 ∙ done.1 j i row (omega only before)
+            ∙ ap (λ b. cond b (entry i j) (entry j i)) ((ltb-eq-false_iff i j).1 later)
+            ∙ sym (ap (λ b. cond b (entry j i) (entry i j)) ((ltb-eq-true_iff j i).1 copied.0))
+      | inr fresh ↦ fresh.1 ∙ sym (ap (λ b. cond b (entry j i) (entry i j)) ((ltb-eq-false_iff j i).1 fresh.0))
+      ]
+
+pub assemble-returns-then-not-is_finite-clause-no : goal.assemble-returns-then-not-is_finite-clause-no-goal
+assemble-returns-then-not-is_finite-clause-no known _ =
+    let args = known.args in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let value = known.if-j-i.value in
+    let cell = root-entry args.size i j args.vectors.now args.roots.now known.loop-j.out value known.loop-i-test.is known.loop-j.invariant.done
+      (elim known.if-j-i.branch [
+        | inl way ↦ inl (way.if-j-i.is, way.value-is ∙ sym (seen known.loop-j.out way.deref-value.result.now (j * args.size + i)
+            way.element-value.value tables.nought way.deref-value.ensures.value way.element-value.is))
+        | inr way ↦ inr (way.if-j-i.is, ap tables.number way.value-is ∙ way.weighted-value.ensures.value)
+        ]) in
+    (i, j, known.loop-i-test.is, known.loop-j-test.is,
+      ap is_finite (sym cell) ∙ finite-number value ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is)
+
+pub assemble-loop-j-preserved : goal.assemble-loop-j-preserved-goal
+assemble-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let args = known.args in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    let value = known.if-j-i.value in
+    let out = known.loop-j.out in
+    let new = known.borrow-push.new in
+    let push = known.push.ensures.value in
+    let long = ap length push ∙ length-append out (value ∷ []) in
+    let cell = root-entry args.size i j args.vectors.now args.roots.now out value known.loop-i-test.is old.done
+      (elim known.if-j-i.branch [
+        | inl way ↦ inl (way.if-j-i.is, way.value-is ∙ sym (seen out way.deref-value.result.now (j * args.size + i)
+            way.element-value.value tables.nought way.deref-value.ensures.value way.element-value.is))
+        | inr way ↦ inr (way.if-j-i.is, ap tables.number way.value-is ∙ way.weighted-value.ensures.value)
+        ]) in
+    record {
+      inside = omega only (test, next);
+      done = grown args.size tables.number (specs.square_root args.size args.vectors.now args.roots.now) i j known.j.result
+        out new value test next push cell old.done;
+      fine = λ k less. elim (last-or k (length out) (omega only (less, long))) [
+        | inl under ↦ ap is_finite (pushed-old out new value k push under) ∙ old.fine k under
+        | inr same ↦ ap is_finite (pushed-new out new value k push same) ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+        ];
+    }
+
+pub symmetric_sqrt-returns-else-assemble-clause-told : goal.symmetric_sqrt-returns-else-assemble-clause-told-goal
+symmetric_sqrt-returns-else-assemble-clause-told known =
+    let matrix = known.args.matrix.now in
+    let eigen = known.in_ok-found.field-0 in
+    let is = known.in_ok-found.is in
+    let found = known.new-found.ensures in
+    let roots = known.deref-2.result.now in
+    let ready : specs.Computed matrix eigen =
+      (subst (Told matrix) is found.told, found.found eigen is, found.finite eigen is) in
+    let exact : specs.Roots eigen.values roots = subst (specs.Roots eigen.values) (sym known.deref-2.ensures.value)
+      (subst (λ values. specs.Roots values known.in-Some.field-0) known.deref.ensures.value
+        (known.root_values-roots.ensures.yes known.in-Some.field-0 known.in-Some.is)) in
+    let bad = subst (λ size. specs.BadEntry size (specs.square_root size eigen.vectors.values roots)) known.rows-size.ensures.value
+      (subst (λ table. specs.BadEntry known.rows-size.result (specs.square_root known.rows-size.result table roots))
+        known.data.ensures.value (known.assemble-cells.ensures.no known.in-None-assemble.is)) in
+    inr (eigen, ready, inr (refl, roots, exact, bad))
 
 pub transposed-loop-j-preserved : goal.transposed-loop-j-preserved-goal
 transposed-loop-j-preserved known =

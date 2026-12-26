@@ -1,5 +1,5 @@
 //! Orthogonal Hessenberg reduction for general square matrices and a QR
-//! eigensolver for symmetric matrices.
+//! eigensolver and square root for symmetric matrices.
 //!
 //! A contract names the exact 64-bit operations and their order. None claims
 //! how near a rounded result is to the real one.
@@ -386,6 +386,87 @@ fn gathered(turns: &[Float], order: &[usize], size: usize) -> Vec<f64>
         i += 1;
     }
     out
+}
+
+/// Take each scalar root once. Even a small negative value fails.
+fn root_values(values: &[f64]) -> Option<Vec<Float>>
+    ensures yes { (it : _) → result ≡ Some it → specs.Roots values.now it }
+    ensures no { result ≡ None → specs.Negative values.now }
+{
+    let mut out = Vec::with_capacity(values.len());
+    let mut k = 0usize;
+    while k < values.len() {
+        let value = values[k];
+        if value < 0.0 {
+            return None;
+        }
+        out.push(float(value).sqrt());
+        k += 1;
+    }
+    Some(out)
+}
+
+/// One entry of V diag(roots) Vᵀ, with the terms added in column order.
+fn weighted(vectors: &[f64], roots: &[Float], size: usize, i: usize, j: usize) -> f64
+    requires square { (length vectors.now ≡ size * size) × (length roots.now ≡ size) }
+    requires inside { (i < size) × (j < size) }
+    ensures { tables.number result ≡ specs.weighted (tables.cells size vectors.now) roots.now size i j }
+{
+    let mut sum = float(0.0);
+    let mut k = 0usize;
+    while k < size {
+        let left = float(vectors[i * size + k]);
+        let right = float(vectors[j * size + k]);
+        sum = sum + (left * roots[k]) * right;
+        k += 1;
+    }
+    plain(sum)
+}
+
+/// Copy entries from earlier rows so the two triangles agree down to the last bit.
+fn assemble(vectors: &[f64], roots: &[Float], size: usize) -> Option<Vec<f64>>
+    requires square { (length vectors.now ≡ size * size) × (length roots.now ≡ size) }
+    ensures yes { (it : _) → result ≡ Some it → specs.Built size (specs.square_root size vectors.now roots.now) it }
+    ensures no { result ≡ None → specs.BadEntry size (specs.square_root size vectors.now roots.now) }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(vectors.len());
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            let value = if j < i {
+                out[j * size + i]
+            } else {
+                weighted(vectors, roots, size, i, j)
+            };
+            if !value.is_finite() {
+                return None;
+            }
+            out.push(value);
+            j += 1;
+        }
+        i += 1;
+    }
+    Some(out)
+}
+
+/// The principal square root of a symmetric positive semidefinite matrix.
+/// Read the lower triangle as in `Eigen::new` and propagate its errors.
+/// Zero eigenvalues are allowed. Any negative computed value gives
+/// `NotPositive`. A nonfinite result gives `NonFinite`.
+pub fn symmetric_sqrt(matrix: &Matrix) -> Result<Matrix, Error>
+    ensures root { (it : _) → result ≡ Ok it → specs.Rooted matrix.now it }
+    ensures told { elim result [ Err error ↦ specs.Unrooted matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
+{
+    let found = Eigen::new(matrix)?;
+    let Some(roots) = root_values(&found.values) else {
+        return Err(Error::NotPositive);
+    };
+    let size = matrix.rows();
+    let Some(cells) = assemble(found.vectors.data(), &roots, size) else {
+        return Err(Error::NonFinite);
+    };
+    Ok(Matrix::new(size, size, cells)?)
 }
 
 /// Read both triangles, with columns stored as rows for the rotation sweep.

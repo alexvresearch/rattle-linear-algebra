@@ -3,7 +3,8 @@ from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
 from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, item, nought, number, one, unit
 from Rattle.matrices.types use Error, Matrix
-from Rattle.matrices.types.Error use NoConvergence, NonFinite, Shape
+from Rattle.matrices.types.Error use NoConvergence, NonFinite, NotPositive, Shape
+from Rattle.spectra.types use Eigen
 pub from Rattle.rotations.specs use Arranged, columns, cosine, largest, less, more, place, rows, sine, tangent
 from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
 from RattleIeee.Bits use of_bits
@@ -165,6 +166,9 @@ Stopped small stage free = cond free (stage.1 ≤ 1) (Stuck small stage)
 abbrev pub Broken : List Float → Type 0
 Broken list = (k : ℕ) × (k < length list) × (is_finite (item list k) ≡ false)
 
+abbrev pub Finite : List Float → Type 0
+Finite list = (k : ℕ) → k < length list → is_finite (item list k) ≡ true
+
 abbrev pub mirrored : Grid → Grid
 mirrored grid i j = number (cond (ltb i j) (grid j i) (grid i j))
 
@@ -215,6 +219,60 @@ Refused matrix error =
           × ((d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count
               × ((after matrix d e count).1 ≤ 1) × Broken (after matrix d e count).0.0)))))
 
+-- The square root uses the eigensolver's computed values without a cutoff.
+abbrev pub negative : List Float → ℕ → Bool
+negative values k = lt (item values k) nought
+
+abbrev pub Negative : List Float → Type 0
+Negative values = (k : ℕ) × (k < length values) × (negative values k ≡ true)
+
+abbrev pub root : List Float → ℕ → Float
+root values k = sqrt binary64 (number (item values k))
+
+abbrev pub Roots : (values roots : List Float) → Type 0
+Roots values roots = ((k : ℕ) → k < length values → negative values k ≡ false)
+    × Lists (length values) (root values) roots
+
+-- Each term scales the first row's cell before multiplying by the second.
+abbrev pub weighted : Grid → List Float → ℕ → Grid
+weighted vectors roots zero i j = nought
+weighted vectors roots (suc k) i j =
+    add binary64 (weighted vectors roots k i j)
+      (mul binary64 (mul binary64 (number (vectors i k)) (item roots k)) (number (vectors j k)))
+
+-- Evaluate the upper triangle once, then copy it below the diagonal.
+abbrev pub square_root : ℕ → (vectors roots : List Float) → Grid
+square_root size vectors roots i j =
+    let entry = weighted (cells size vectors) roots size in
+    cond (ltb j i) (entry j i) (entry i j)
+
+abbrev pub BadEntry : ℕ → Grid → Type 0
+BadEntry size grid = (i j : ℕ) × (i < size) × (j < size) × (is_finite (grid i j) ≡ false)
+
+abbrev pub Built : ℕ → Grid → List Float → Type 0
+Built size grid out =
+    (length out ≡ size * size)
+      × ((i j : ℕ) → i < size → j < size → number (cells size out i j) ≡ grid i j)
+      × Finite out
+
+abbrev pub Computed : Matrix → Eigen → Type 0
+Computed matrix eigen = (matrix.height ≡ matrix.width) × Found matrix eigen.values eigen.vectors
+    × ((k : ℕ) → k < matrix.height → is_finite (item eigen.values k) ≡ true)
+
+abbrev pub Rooted : (matrix out : Matrix) → Type 0
+Rooted matrix out =
+    (eigen : Eigen) × Computed matrix eigen × (roots : List Float) × Roots eigen.values roots
+      × Holds matrix.height matrix.height number (square_root matrix.height eigen.vectors.values roots) out
+      × Finite out.values
+
+abbrev pub Unrooted : Matrix → Error → Type 0
+Unrooted matrix error =
+    Refused matrix error
+      ⊎ ((eigen : Eigen) × Computed matrix eigen
+          × (((error ≡ NotPositive) × Negative eigen.values)
+            ⊎ ((error ≡ NonFinite) × (roots : List Float) × Roots eigen.values roots
+                × BadEntry matrix.height (square_root matrix.height eigen.vectors.values roots))))
+
 -- The existing sweep works across rows. On the transpose it clears the
 -- entries below the first subdiagonal of the original matrix.
 abbrev pub transposed : Grid → Grid
@@ -229,9 +287,6 @@ shown clear i past x = cond clear (cond (ltb past i) nought x) x
 
 abbrev pub restored : Bool → Grid → Grid
 restored clear grid i j = shown clear i (j + 1) (grid j i)
-
-abbrev pub Finite : List Float → Type 0
-Finite list = (k : ℕ) → k < length list → is_finite (item list k) ≡ true
 
 abbrev pub Sound : ℕ → Grid → Type 0
 Sound size grid = (i j : ℕ) → i < size → j < size → is_finite (grid i j) ≡ true

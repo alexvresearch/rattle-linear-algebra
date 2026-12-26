@@ -141,6 +141,37 @@ finish = record {
   };
 }
 
+abbrev pub root_values : goal.root_values-given {0}
+root_values = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.values.now;
+    fine : (k : ℕ) → k < now.k → specs.negative now.values.now k ≡ false;
+    done : specs.Lists now.k (specs.root now.values.now) now.out;
+  };
+}
+
+abbrev pub weighted : goal.weighted-given {0}
+weighted = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.size;
+    done : now.sum ≡ specs.weighted (tables.cells now.size now.vectors.now) now.roots.now now.k now.i now.j;
+  };
+}
+
+abbrev pub assemble : goal.assemble-given {0}
+assemble = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : Filled now.size tables.number (specs.square_root now.size now.vectors.now now.roots.now) now.i 0 now.out;
+    fine : specs.Finite now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size tables.number (specs.square_root now.size now.vectors.now now.roots.now) now.i now.j now.out;
+    fine : specs.Finite now.out;
+  };
+}
+
 abbrev pub transposed : goal.transposed-given {0}
 transposed = record {
   loop-i = λ now. record {
