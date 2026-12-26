@@ -2,6 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.factors.crate.given {𝓁} as goal
 use Rattle.factors.specs as specs
+use Rattle.factors.specs.Window as window
 use Rattle.matrices.specs as tables
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
@@ -198,5 +199,100 @@ band_sweep = record {
     long : length now.out.old ≡ length now.target.now.values;
     done : specs.BandRows now.upper now.bands.now now.target.now now.out.old now.i;
     line : (j : ℕ) → j < now.j → specs.BandCell now.upper now.bands.now now.target.now now.out.old now.i j;
+  };
+}
+
+abbrev pub load_rows : goal.load_rows-given {0}
+load_rows = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.input.now.height;
+    long : length now.out ≡ now.i * now.input.now.width;
+    done : now.out ≡ window.loaded now.input.now now.lower now.compact now.i;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.input.now.width;
+    long : length now.out ≡ now.i * now.input.now.width + now.j;
+    done : now.out ≡ window.line now.input.now now.lower now.compact now.i
+        (window.loaded now.input.now now.lower now.compact now.i) now.j;
+  };
+}
+
+abbrev pub stored : goal.stored-given {0}
+stored = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.values.now;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → tables.number (tables.item now.out k) ≡ tables.item now.values.now k;
+  };
+}
+
+abbrev pub band_pivot : goal.band_pivot-given {0}
+band_pivot = record {
+  loop-i = λ now. record {
+    from : now.args.k ≤ now.i;
+    inside : now.i ≤ now.end;
+    best : (now.args.k ≤ now.best) × (now.best < now.end);
+    fine : window.Candidates now.work.now now.width now.args.k now.i;
+    done : now.best ≡ window.best now.work.now now.width now.args.k (now.i - now.args.k);
+  };
+}
+
+abbrev pub exchange : goal.exchange-given {0}
+exchange = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : now.work.old ≡ window.exchanged now.args.work.old now.width now.a now.b now.j;
+  };
+}
+
+abbrev pub subtract_row : goal.subtract_row-given {0}
+subtract_row = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : now.work.old ≡ window.subtracted now.args.work.old now.width now.k now.i now.skip now.by now.j;
+  };
+}
+
+abbrev pub clear_window : goal.clear_window-given {0}
+clear_window = record {
+  loop-d = λ now. record {
+    inside : now.d ≤ now.end - now.k - 1;
+    long : length now.work.old ≡ length now.args.work.old;
+    packed : length now.by.old ≡ length now.args.by.old;
+    done : (now.work.old, now.by.old) ≡ window.cleared (now.args.work.old, now.args.by.old) now.width now.lower now.k now.d;
+  };
+}
+
+abbrev pub apply_window : goal.apply_window-given {0}
+apply_window = record {
+  loop-d = λ now. record {
+    inside : now.d ≤ now.end - now.k - 1;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : now.work.old ≡ window.applied now.args.work.old now.by.now now.width now.lower now.k now.d;
+  };
+}
+
+abbrev pub factor_windows : goal.factor_windows-given {0}
+factor_windows = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.size;
+    count : length now.order ≡ now.k;
+    placed : window.Inside now.order now.size now.k;
+    long : length now.work.old ≡ length now.args.work.old;
+    packed : length now.by.old ≡ length now.args.by.old;
+    went : window.Steps (now.args.work.old, now.args.by.old) now.size now.width now.lower now.k;
+    picked : window.Picks (now.args.work.old, now.args.by.old) now.size now.width now.lower now.k now.order;
+    done : (now.work.old, now.by.old) ≡ window.rounds (now.args.work.old, now.args.by.old) now.size now.width now.lower now.k;
+  };
+}
+
+abbrev pub replay_windows : goal.replay_windows-given {0}
+replay_windows = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.size;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : now.work.old ≡ window.replayed now.args.work.old now.by.now now.order.now now.size now.width now.lower now.k;
   };
 }

@@ -1,0 +1,167 @@
+-- Rows of a compact LU factorization. The active part of each row begins at
+-- the current pivot column. Swapping entire windows preserves the fill.
+mod Window where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs use cell, cells, item, nought, number
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use NonFinite, Shape, Singular
+from RattleIeee.Arithmetic use div, mul, sub
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use ltb
+from native.List use get_or, length, replicate, set
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+-- The first live column of input row i is max(i - lower, 0). Discard
+-- padding on either edge and keep a full window for subsequent fill.
+-- A target has no padding, so read it with compact = false and lower = 0.
+abbrev pub source : Matrix → ℕ → Bool → ℕ → ℕ → Float
+source input lower compact i j =
+    let skip = lower - i in
+    let last = cond compact (input.height - (i - lower)) input.width in
+    cond (ltb j (input.width - skip))
+      (cond (ltb j last) (number (cell input i (skip + j))) nought) nought
+
+abbrev pub line : Matrix → ℕ → Bool → ℕ → List Float → ℕ → List Float
+line input lower compact i start zero = start
+line input lower compact i start (suc j) =
+    line input lower compact i start j ++ source input lower compact i j ∷ []
+
+abbrev pub loaded : Matrix → ℕ → Bool → ℕ → List Float
+loaded input lower compact zero = []
+loaded input lower compact (suc i) =
+    line input lower compact i (loaded input lower compact i) input.width
+
+abbrev pub Rounded : (work out : List Float) → Type 0
+Rounded work out =
+    (length out ≡ length work) × ((k : ℕ) → k < length work → number (item out k) ≡ item work k)
+
+-- Exclusive end of the active rows. Natural subtraction stops at zero.
+abbrev pub limit : (size lower k : ℕ) → ℕ
+limit size lower k = size - (size - k - 1 - lower)
+
+-- First largest magnitude in the first slot, among rows k through end - 1.
+abbrev pub best : List Float → (width k count : ℕ) → ℕ
+best work width k zero = k
+best work width k (suc count) =
+    let p = best work width k count in
+    cond (lt (abs (cells width work p 0)) (abs (cells width work (k + count) 0))) (k + count) p
+
+abbrev pub chosen : List Float → (width k end : ℕ) → ℕ
+chosen work width k end = best work width k (end - k)
+
+abbrev pub Candidates : List Float → (width k end : ℕ) → Type 0
+Candidates work width k end = (i : ℕ) → k ≤ i → i < end → is_finite (cells width work i 0) ≡ true
+
+abbrev pub Usable : List Float → (width k end : ℕ) → Type 0
+Usable work width k end =
+    Candidates work width k end × (lt nought (abs (cells width work (chosen work width k end) 0)) ≡ true)
+
+abbrev pub Stuck : List Float → (width k end : ℕ) → Error → Type 0
+Stuck work width k end error =
+    ((error ≡ NonFinite) × ((i : ℕ) × (k ≤ i) × (i < end) × (is_finite (cells width work i 0) ≡ false)))
+      ⊎ ((error ≡ Singular) × Candidates work width k end
+          × (lt nought (abs (cells width work (chosen work width k end) 0)) ≡ false))
+
+-- Swap the first count slots of two rows.
+abbrev pub exchanged : List Float → (width a b count : ℕ) → List Float
+exchanged work width a b zero = work
+exchanged work width a b (suc j) =
+    let before = exchanged work width a b j in
+    set (set before (a * width + j) (cells width before b j)) (b * width + j) (cells width before a j)
+
+-- During factorization skip the cleared cell, move the rest one place
+-- left, and append zero. During a solve keep all the target columns.
+abbrev pub residual : List Float → (width k i skip : ℕ) → Float → ℕ → Float
+residual work width k i skip by j =
+    cond (ltb j (width - skip))
+      (sub binary64 (cells width work i (j + skip)) (mul binary64 by (cells width work k (j + skip)))) nought
+
+abbrev pub subtracted : List Float → (width k i skip : ℕ) → Float → ℕ → List Float
+subtracted work width k i skip by zero = work
+subtracted work width k i skip by (suc j) =
+    let before = subtracted work width k i skip by j in
+    set before (i * width + j) (residual before width k i skip by j)
+
+-- Each pivot stores one multiplier per row below it, in pivot order.
+abbrev pub Factors : Type 0
+Factors = List Float × List Float
+
+abbrev pub cleared : Factors → (width lower k count : ℕ) → Factors
+cleared start width lower k zero = start
+cleared start width lower k (suc d) =
+    let before = cleared start width lower k d in
+    let i = k + 1 + d in
+    let by = div binary64 (cells width before.0 i 0) (cells width before.0 k 0) in
+    (subtracted before.0 width k i 1 by width, set before.1 (k * lower + d) by)
+
+abbrev pub applied : List Float → List Float → (width lower k count : ℕ) → List Float
+applied start by width lower k zero = start
+applied start by width lower k (suc d) =
+    subtracted (applied start by width lower k d) width k (k + 1 + d) 0 (number (cells lower by k d)) width
+
+abbrev pub step : Factors → (width lower k end p : ℕ) → Factors
+step start width lower k end p =
+    cleared (exchanged start.0 width k p width, start.1) width lower k (end - k - 1)
+
+abbrev pub rounds : Factors → (size width lower count : ℕ) → Factors
+rounds start size width lower zero = start
+rounds start size width lower (suc k) =
+    let before = rounds start size width lower k in
+    let end = limit size lower k in
+    step before width lower k end (chosen before.0 width k end)
+
+abbrev pub place : List ℕ → ℕ → ℕ
+place order k = get_or order k 0
+
+abbrev pub Steps : Factors → (size width lower count : ℕ) → Type 0
+Steps start size width lower count =
+    (k : ℕ) → k < count → Usable (rounds start size width lower k).0 width k (limit size lower k)
+
+abbrev pub Picks : Factors → (size width lower count : ℕ) → List ℕ → Type 0
+Picks start size width lower count order =
+    (k : ℕ) → k < count → place order k ≡ chosen (rounds start size width lower k).0 width k (limit size lower k)
+
+abbrev pub Inside : List ℕ → (size count : ℕ) → Type 0
+Inside order size count = (k : ℕ) → k < count → place order k < size
+
+abbrev pub Halted : Factors → (size width lower : ℕ) → Error → Type 0
+Halted start size width lower error =
+    (k : ℕ) × (k < size) × Steps start size width lower k
+      × Stuck (rounds start size width lower k).0 width k (limit size lower k) error
+
+abbrev pub replayed : List Float → List Float → List ℕ → (size width lower count : ℕ) → List Float
+replayed start by order size width lower zero = start
+replayed start by order size width lower (suc k) =
+    let before = replayed start by order size width lower k in
+    applied (exchanged before width k (place order k) width) by width lower k (limit size lower k - k - 1)
+
+abbrev pub Layout : Matrix → ℕ → Type 0
+Layout bands lower = (lower < bands.width) ⊎ ((bands.height ≡ 0) × (lower ≡ 0))
+
+abbrev pub initial : Matrix → ℕ → Factors
+initial bands lower = (loaded bands lower true bands.height, replicate (bands.height * lower) nought)
+
+abbrev pub Complete : Matrix → ℕ → List Float → Type 0
+Complete bands lower values =
+    let start = initial bands lower in
+    Steps start bands.height bands.width lower bands.height
+      × Rounded (rounds start bands.height bands.width lower bands.height).0 values
+
+abbrev pub Factored : Matrix → ℕ → Matrix → List Float → List ℕ → Type 0
+Factored bands lower upper by order =
+    let start = initial bands lower in
+    Layout bands lower × (upper.height ≡ bands.height) × (upper.width ≡ bands.width)
+      × Complete bands lower upper.values
+      × Rounded (rounds start bands.height bands.width lower bands.height).1 by
+      × Picks start bands.height bands.width lower bands.height order
+
+abbrev pub Forward : List Float → List ℕ → ℕ → Matrix → Matrix → Type 0
+Forward by order lower target middle =
+    (middle.height ≡ target.height) × (middle.width ≡ target.width)
+      × Rounded (replayed (loaded target 0 false target.height) by order target.height target.width lower target.height) middle.values

@@ -1,3 +1,4 @@
+pub mod Window
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs use Grid, cell, cells, item, nought, number
@@ -279,3 +280,27 @@ BandFailure upper bands target error =
     BandBlocked bands target.height error
       ⊎ ((error ≡ NonFinite) × BandReady bands target.height
         × ((out : List Float) × BandSolution upper bands target out × Broken out))
+
+-- First reject a missing diagonal. Next check each pivot search, then
+-- the complete upper factor, including entries off the diagonal.
+abbrev pub WindowFailure : Matrix → ℕ → Error → Type 0
+WindowFailure bands lower error =
+    ((error ≡ Shape) × (bands.width ≤ lower) × ((bands.height ≢ 0) ⊎ (lower ≢ 0)))
+      ⊎ (Window.Layout bands lower ×
+          (Window.Halted (Window.initial bands lower) bands.height bands.width lower error
+            ⊎ ((error ≡ NonFinite) × ((values : List Float) × Window.Complete bands lower values × Broken values))))
+
+abbrev pub WindowSolution : Matrix → List Float → List ℕ → ℕ → Matrix → List Float → Type 0
+WindowSolution upper by order lower target out =
+    (middle : Matrix) × Window.Forward by order lower target middle × BandSolution true upper middle out
+
+abbrev pub WindowResult : Matrix → List Float → List ℕ → ℕ → Matrix → Matrix → Type 0
+WindowResult upper by order lower target answer =
+    (target.height ≡ upper.height) × (answer.height ≡ target.height) × (answer.width ≡ target.width)
+      × WindowSolution upper by order lower target answer.values × Finite answer.values
+
+abbrev pub WindowUnsolved : Matrix → List Float → List ℕ → ℕ → Matrix → Error → Type 0
+WindowUnsolved upper by order lower target error =
+    WrongLength target.height upper.height error
+      ⊎ ((error ≡ NonFinite) × (target.height ≡ upper.height)
+        × ((out : List Float) × WindowSolution upper by order lower target out × Broken out))

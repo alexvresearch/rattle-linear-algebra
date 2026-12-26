@@ -1,4 +1,4 @@
-use linear_algebra::{Cholesky, Error, Matrix, TridiagonalLu, solve_lower, solve_lower_band, solve_upper, solve_upper_band};
+use linear_algebra::{BandLu, Cholesky, Error, Lu, Matrix, TridiagonalLu, solve_lower, solve_lower_band, solve_upper, solve_upper_band};
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-9 * (1.0 + b.abs()) }
 
@@ -262,7 +262,162 @@ fn long_triangular_bands() {
     assert_eq!(solve_upper_band(&sums, &Matrix::new(n, 1, right).unwrap()).unwrap(), ones);
 }
 
+fn band_pivot() {
+    // The first pivot comes from the last candidate. Its rightmost entry
+    // must survive as fill two columns beyond the original upper band.
+    let bands = Matrix::new(5, 5, vec![
+        f64::NAN, f64::NAN, 0., 2., 1.,
+        f64::NAN, 1., 3., 1., 1.,
+        4., 1., 5., 1., 2.,
+        2., 1., 6., 1., f64::NAN,
+        1., 1., 7., f64::NAN, f64::NAN,
+    ]).unwrap();
+    let dense = Matrix::new(5, 5, vec![
+        0., 2., 1., 0., 0.,
+        1., 3., 1., 1., 0.,
+        4., 1., 5., 1., 2.,
+        0., 2., 1., 6., 1.,
+        0., 0., 1., 1., 7.,
+    ]).unwrap();
+    let answer = Matrix::new(5, 2, vec![2., 1., -1., 0., 3., 2., 1., -2., 1., 1.]).unwrap();
+    let target = dense.multiply(&answer).unwrap();
+    let lu = BandLu::new(&bands, 2).unwrap();
+    assert_eq!(lu.size(), 5);
+    let solved = lu.solve(&target).unwrap();
+    assert_eq!(solved.rows(), 5);
+    assert_eq!(solved.cols(), 2);
+    let mut i = 0usize;
+    while i < answer.data().len() {
+        assert!(near(solved.data()[i], answer.data()[i]));
+        i += 1;
+    }
+}
+
+fn band_edges() {
+    let empty = Matrix::identity(0).unwrap();
+    let none = Matrix::new(0, 3, Vec::new()).unwrap();
+    let no_columns = Matrix::new(2, 0, Vec::new()).unwrap();
+    assert_eq!(BandLu::new(&empty, 0).unwrap().solve(&none).unwrap(), none);
+    assert_eq!(BandLu::new(&none, 2).unwrap().solve(&empty).unwrap(), empty);
+    assert_eq!(BandLu::new(&no_columns, 0).unwrap_err(), Error::Shape);
+    assert_eq!(BandLu::new(&none, 3).unwrap_err(), Error::Shape);
+
+    let diagonal = Matrix::new(2, 1, vec![-2., 0.5]).unwrap();
+    assert_eq!(BandLu::new(&diagonal, usize::MAX).unwrap_err(), Error::Shape);
+    let factor = BandLu::new(&diagonal, 0).unwrap();
+    assert_eq!(factor.solve(&no_columns).unwrap(), no_columns);
+    assert_eq!(factor.solve(&empty).unwrap_err(), Error::Shape);
+    assert_eq!(factor.solve(&diagonal).unwrap().data(), &[1., 1.][..]);
+
+    // Equal magnitudes keep the first pivot. Swapping the rows instead
+    // would put 1.0 in the first entry after the rounded back solve.
+    let tie = Matrix::new(2, 3, vec![0., 1., 1e16, 1., 0., 0.]).unwrap();
+    let rhs = Matrix::new(2, 1, vec![1e16, 1.]).unwrap();
+    let result = BandLu::new(&tie, 1).unwrap().solve(&rhs).unwrap();
+    assert_eq!(result.data(), &[0., 1.][..]);
+
+    // Shape before arithmetic. Search the whole active column before
+    // reporting a zero pivot. Later columns do not affect this decision.
+    let zero = Matrix::new(2, 3, vec![0., -0., f64::NAN, 0., 1., 0.]).unwrap();
+    assert_eq!(BandLu::new(&zero, 3).unwrap_err(), Error::Shape);
+    assert_eq!(BandLu::new(&zero, 1).unwrap_err(), Error::Singular);
+    let singular = Matrix::new(2, 3, vec![0., 1., 2., 2., 4., 0.]).unwrap();
+    assert_eq!(BandLu::new(&singular, 1).unwrap_err(), Error::Singular);
+    let huge = Matrix::new(2, 3, vec![0., 1., 1e308, 1., -1e308, 0.]).unwrap();
+    assert_eq!(BandLu::new(&huge, 1).unwrap_err(), Error::NonFinite);
+    for bad in [f64::INFINITY, f64::NAN] {
+        let candidate = Matrix::new(2, 2, vec![0., -0., bad, 1.]).unwrap();
+        let above = Matrix::new(2, 2, vec![1., bad, 1., 0.]).unwrap();
+        assert_eq!(BandLu::new(&candidate, 1).unwrap_err(), Error::NonFinite);
+        assert_eq!(BandLu::new(&above, 0).unwrap_err(), Error::NonFinite);
+        assert_eq!(factor.solve(&candidate).unwrap_err(), Error::NonFinite);
+    }
+    let tiny = Matrix::new(1, 3, vec![f64::NAN, -1e-200, f64::NAN]).unwrap();
+    let one = BandLu::new(&tiny, 1).unwrap();
+    let big = Matrix::new(1, 1, vec![1e200]).unwrap();
+    assert_eq!(one.solve(&big).unwrap_err(), Error::NonFinite);
+    let origin = Matrix::new(1, 1, vec![0.]).unwrap();
+    assert_eq!(one.solve(&origin).unwrap().data()[0].to_bits(), (-0.0f64).to_bits());
+}
+
+fn compare_band_shapes() {
+    // All combinations include diagonal, one-sided, unequal and overwide bands.
+    // A large first subdiagonal makes the pivot move in successive columns.
+    let n = 7usize;
+    let target = Matrix::new(n, 2, vec![
+        2., -1., 4., 3., 5., 7., -8., 1., 6., -2., 0., 3., 1., 9.,
+    ]).unwrap();
+    let mut lower = 0usize;
+    while lower <= n {
+        let mut upper = 0usize;
+        while upper <= n {
+            let width = lower + 1 + upper;
+            let mut table = vec![0.; n * n];
+            let mut bands = vec![f64::NAN; n * width];
+            let mut i = 0usize;
+            while i < n {
+                let mut j = 0usize;
+                while j < n {
+                    if j + lower >= i && i + upper >= j {
+                        let x = if i == j { 3. } else if i == j + 1 { 4. }
+                            else { -((3 * i + 2 * j + 1) as f64) / 71. };
+                        bands[i * width + (lower + j - i)] = x;
+                        table[i * n + j] = x;
+                    }
+                    j += 1;
+                }
+                i += 1;
+            }
+            let compact = Matrix::new(n, width, bands).unwrap();
+            let dense = Matrix::new(n, n, table).unwrap();
+            let expected = Lu::new(&dense).unwrap().solve_matrix(&target).unwrap();
+            let lu = BandLu::new(&compact, lower).unwrap();
+            let found = lu.solve(&target).unwrap();
+            let again = lu.solve(&dense).unwrap();
+            i = 0;
+            while i < n * 2 {
+                assert!(near(found.data()[i], expected.data()[i]), "lower {} upper {} at {}", lower, upper, i);
+                i += 1;
+            }
+            i = 0;
+            while i < n * n {
+                assert!(near(again.data()[i], if i % (n + 1) == 0 { 1. } else { 0. }));
+                i += 1;
+            }
+            upper += 1;
+        }
+        lower += 1;
+    }
+}
+
+fn long_band() {
+    // The corresponding dense matrix would need 32 GiB.
+    let n = 65536usize;
+    let mut bands = vec![-1.; n * 5];
+    let mut i = 0usize;
+    while i < n {
+        bands[i * 5 + 2] = 6.;
+        i += 1;
+    }
+    let mut sums = vec![2.; n];
+    sums[0] = 4.;
+    sums[1] = 3.;
+    sums[n - 2] = 3.;
+    sums[n - 1] = 4.;
+    let lu = BandLu::new(&Matrix::new(n, 5, bands).unwrap(), 2).unwrap();
+    let x = lu.solve(&Matrix::new(n, 1, sums).unwrap()).unwrap();
+    i = 0;
+    while i < n {
+        assert!(near(x.data()[i], 1.));
+        i += 1;
+    }
+}
+
 fn main() {
+    band_pivot();
+    band_edges();
+    compare_band_shapes();
+    long_band();
     triangular_band_solves();
     triangular_band_edges();
     compare_triangular_bands();

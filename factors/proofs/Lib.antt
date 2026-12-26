@@ -5,6 +5,8 @@ pub mod Band
 use Rattle.factors.crate.proofs.Band as band
 use Rattle.factors.crate.needs {𝓁} as goal
 use Rattle.factors.specs as specs
+use Rattle.factors.specs.Window as window
+from Rattle.core.specs.Numbers.F64 use abs
 use Rattle.matrices.specs as tables
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
@@ -14,13 +16,14 @@ from Rattle.factors.crate.proofs.Triangles use
     partly-wider, read, same-place, same-positive, taken-same
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
-from Rattle.matrices.types use Matrix
+from Rattle.matrices.types use Error, Matrix
+from RattleGenerated.Prelude use Err, Ok, Result
 from RattleIeee.Arithmetic use div, mul, sqrt, sub
 from RattleIeee.Compare use eq, lt
-from RattleIeee.Float use Float, binary64
+from RattleIeee.Float use Float, binary64, fin, inf, nan
 from native.Bool use ltb
 from native.List use
-    drop, get_or-append, get_or-append_right, get_or-drop, get_or-set-ne, get_or-set_same, get_or-take, length, length-append,
+    drop, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-drop, get_or-set-ne, get_or-set_same, get_or-take, length, length-append,
     length-set, length-take_of_le, set, take
 from native.Nat use mul-le-mul_right
 from std.Bool use Bool, cond, false, true, ◌&&◌
@@ -1136,3 +1139,336 @@ check_band-loop-i-preserved known =
             , ap (λ it. eq it tables.nought) here ∙ known.if-pivot-eq0.is )
         ];
     }
+
+-- Compact LU rows.
+yes : {A : Type 0} (test : Bool) (a b : A) → test ≡ true → cond test a b ≡ a
+yes test a b is = ap (λ it. cond it a b) is
+
+no : {A : Type 0} (test : Bool) (a b : A) → test ≡ false → cond test a b ≡ b
+no test a b is = ap (λ it. cond it a b) is
+
+finite-number : (x : Float) → is_finite (tables.number x) ≡ is_finite x
+finite-number (fin _ _ _) = refl
+finite-number (inf _) = refl
+finite-number (nan _ _ _) = refl
+
+-- One more item of a list whose items are known.
+longer-by : {A : Type 0} (default : A) (Is : ℕ → A → Type 0) (list new : List A) (x : A) (k k-new : ℕ) → k-new ≡ k + 1 → new ≡ list ++ x ∷ []
+    → length list ≡ k → ((i : ℕ) → i < k → Is i (get_or list i default)) → Is k x
+    → (length new ≡ k-new) × ((i : ℕ) → i < k-new → Is i (get_or new i default))
+longer-by default Is list new x k k-new next push long known-before now =
+    ( ap length push ∙ joined ∙ omega only (long, next)
+    , λ i less. elim (new-or-old i k (omega only (less, next))) [
+        | inl under ↦ subst (Is i) (sym (ap (λ it. get_or it i default) push ∙ get_or-append list (x ∷ []) default i (omega only (under, long)))) (known-before i under)
+        | inr same ↦
+            let past : length list ≤ i = omega only (same, long) in
+            let offset : i - length list ≡ 0 = omega only (same, long) in
+            subst (Is i)
+              (sym (ap (λ it. get_or it i default) push ∙ get_or-append_right list (x ∷ []) default i past ∙ ap (λ it. get_or (x ∷ []) it default) offset))
+              (subst (λ it. Is it x) (sym same) now)
+        ] )
+  where
+    joined : length (list ++ x ∷ []) ≡ length list + 1
+    joined = length-append list (x ∷ [])
+
+pub stored-loop-k-preserved : goal.stored-loop-k-preserved-goal
+stored-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let values = known.args.values.now in
+    let k = known.loop-k.k in
+    let next = known.k.is in
+    let inside = at_bound values k known.element-values.is in
+    let more = longer-by tables.nought (λ k x. tables.number x ≡ tables.item values k) known.loop-k.out known.borrow-push.new known.plain.result
+      k known.k.result next known.push.ensures.value old.long old.done
+      (known.plain.ensures.value ∙ sym (read values k known.element-values.value known.element-values.is)) in
+    record { inside = omega only (inside, next); long = more.0; done = more.1; }
+
+pub band_pivot-returns-then-not-is_finite : goal.band_pivot-returns-then-not-is_finite-goal
+band_pivot-returns-then-not-is_finite known =
+    let args = known.args in
+    let i = known.loop-i.i in
+    let cell = read args.work.now (i * args.width + 0) known.element-work.value known.element-work.is in
+    inl (refl, (i, known.loop-i.invariant.from, known.loop-i-test.is,
+      ap is_finite (cell ∙ sym known.plain.ensures.value)
+        ∙ finite-number known.plain.result ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is))
+
+pub band_pivot-loop-i-preserved : goal.band_pivot-loop-i-preserved-goal
+band_pivot-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let args = known.args in
+    let width = args.width in
+    let k = args.k in
+    let work = args.work.now in
+    let i = known.loop-i.i in
+    let best = known.loop-i.best in
+    let from = old.from in
+    let test = known.loop-i-test.is in
+    let next = known.i.is in
+    let cell = read work (i * width + 0) known.element-work.value known.element-work.is in
+    let top = read work (best * width + 0) known.element-work-2.value known.element-work-2.is in
+    record {
+      from = omega only (from, next);
+      inside = omega only (test, next);
+      best = elim known.if-abs-abs.branch [
+        | inl way ↦ subst (λ it. (k ≤ it) × (it < args.end)) (sym way.best-is) (from, test)
+        | inr way ↦ subst (λ it. (k ≤ it) × (it < args.end)) (sym way.best-is) old.best
+        ];
+      fine = λ j low less. elim (new-or-old j i (omega only (less, next))) [
+        | inl under ↦ old.fine j low under
+        | inr same ↦
+            ap (λ it. is_finite (tables.cells width work it 0)) same
+              ∙ ap is_finite (cell ∙ sym known.plain.ensures.value) ∙ finite-number known.plain.result
+              ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+        ];
+      done =
+        let count = i - k in
+        let so-far = window.best work width k count in
+        let place : k + count ≡ i = omega only from in
+        let more : known.i.result - k ≡ suc count = omega only (from, next) in
+        let value : ℕ → Float = λ row. abs (tables.cells width work row 0) in
+        let left : known.abs.result ≡ value so-far =
+          known.abs.ensures.value ∙ ap abs (sym top) ∙ ap value old.done in
+        let right : known.abs-2.result ≡ value (k + count) =
+          known.abs-2.ensures.value ∙ ap abs (sym cell) ∙ ap value (sym place) in
+        let choice = lt (value so-far) (value (k + count)) in
+        let test-is = sym (ap₂ lt left right) in
+        elim known.if-abs-abs.branch [
+          | inl way ↦ way.best-is ∙ sym place ∙ sym (yes choice (k + count) so-far (test-is ∙ way.if-abs-abs.is))
+          | inr way ↦ way.best-is ∙ old.done ∙ sym (no choice (k + count) so-far (test-is ∙ way.if-abs-abs.is))
+          ]
+          ∙ sym (ap (window.best work width k) more);
+    }
+
+pub exchange-loop-j-preserved : goal.exchange-loop-j-preserved-goal
+exchange-loop-j-preserved known =
+    let args = known.args in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let work = known.loop-j.work in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let a = args.a * args.width + j in
+    let b = args.b * args.width + j in
+    let held = known.element-work.value in
+    let other = known.element-work-2.value in
+    let first = read work a held known.element-work.is in
+    let second = read work b other known.element-work-2.is in
+    let moved : List Float → List Float = λ row. set (set row a (tables.item row b)) b (tables.item row a) in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      long = length-set (set work a other) b held ∙ length-set work a other ∙ old.long;
+      done = ap₂ (λ x y. set (set work a y) b x) (sym first) (sym second) ∙ ap moved old.done
+        ∙ ap (window.exchanged args.work.old args.width args.a args.b) (sym next);
+    }
+
+pub source-returns : goal.source-returns-goal
+source-returns known =
+    let args = known.args in
+    let input = args.input.now in
+    let skip = args.lower - args.i in
+    let last = cond args.compact (input.height - (args.i - args.lower)) input.width in
+    let last-is : known.if-compact.last ≡ last = elim known.if-compact.branch [
+      | inl way ↦ way.last-is ∙ way.last.is ∙ ap₂ (λ x y. x - y) way.rows.ensures.value way.saturating_sub.ensures.value
+          ∙ sym (yes args.compact _ _ way.if-compact.is)
+      | inr way ↦ way.last-is ∙ known.cols-width.ensures.value ∙ sym (no args.compact _ _ way.if-compact.is)
+      ] in
+    let at = args.i * known.cols-width.result + (known.saturating_sub-skip.result + args.j) in
+    let cell = read known.data.result.now at known.element-value.value known.element-value.is in
+    let found = band-read input known.data.result.now known.cols-width.result args.i (known.saturating_sub-skip.result + args.j)
+      args.i (skip + args.j) known.element-value.value known.data.ensures.value known.cols-width.ensures.value refl
+      (ap (λ d. d + args.j) known.saturating_sub-skip.ensures.value) cell in
+    let left = is-below args.j (input.width - skip)
+      (omega only (known.if-j-saturating_sub.is, known.saturating_sub-2.ensures.value,
+        known.cols-width.ensures.value, known.saturating_sub-skip.ensures.value)) in
+    let right = is-below args.j last (omega only (known.if-j-last.is, last-is)) in
+    known.new-2.ensures.value ∙ ap tables.number found
+      ∙ sym (yes (ltb args.j last) _ tables.nought right)
+      ∙ sym (yes (ltb args.j (input.width - skip)) _ tables.nought left)
+
+pub residual-returns : goal.residual-returns-goal
+residual-returns known =
+    let args = known.args in
+    let work = args.work.now in
+    let left = sym (read work (args.i * args.width + known.at.result) known.element-work.value known.element-work.is)
+      ∙ ap (tables.cells args.width work args.i) known.at.is in
+    let right = sym (read work (args.k * args.width + known.at.result) known.element-work-2.value known.element-work-2.is)
+      ∙ ap (tables.cells args.width work args.k) known.at.is in
+    let active = is-below args.j (args.width - args.skip)
+      (omega only (known.if-j-saturating_sub.is, known.saturating_sub.ensures.value)) in
+    ap₂ (λ x y. sub binary64 x (mul binary64 args.by y)) left right
+      ∙ sym (yes (ltb args.j (args.width - args.skip)) _ tables.nought active)
+
+pub band_pivot-returns-then-not-new-abs : goal.band_pivot-returns-then-not-new-abs-goal
+band_pivot-returns-then-not-new-abs known =
+    let args = known.args in
+    let old = known.loop-i.invariant in
+    let last : known.loop-i.i ≡ args.end = omega only (old.inside, known.loop-i-test.is) in
+    let chosen = old.done ∙ ap (λ end. window.best args.work.now args.width args.k (end - args.k)) last in
+    let fine = subst (window.Candidates args.work.now args.width args.k) last old.fine in
+    let top = read args.work.now (known.loop-i.best * args.width + 0) known.element-work.value known.element-work.is in
+    let value = known.abs-3.ensures.value ∙ ap abs (sym top ∙ ap (λ p. tables.cells args.width args.work.now p 0) chosen) in
+    let positive = sym (ap₂ lt known.new.ensures.value value) ∙ known.if-not-new-abs.is in
+    inr (refl, fine, positive)
+
+pub band_pivot-returns : goal.band_pivot-returns-goal
+band_pivot-returns known =
+    let args = known.args in
+    let old = known.loop-i.invariant in
+    let last : known.loop-i.i ≡ args.end = omega only (old.inside, known.loop-i-test.is) in
+    let chosen = old.done ∙ ap (λ end. window.best args.work.now args.width args.k (end - args.k)) last in
+    let fine = subst (window.Candidates args.work.now args.width args.k) last old.fine in
+    let top = read args.work.now (known.loop-i.best * args.width + 0) known.element-work.value known.element-work.is in
+    let value = known.abs-3.ensures.value ∙ ap abs (sym top ∙ ap (λ p. tables.cells args.width args.work.now p 0) chosen) in
+    let positive = sym (ap₂ lt known.new.ensures.value value) ∙ known.if-not-new-abs.is in
+    (old.best.0, old.best.1, chosen, (fine, positive))
+
+pub clear_window-loop-d-preserved : goal.clear_window-loop-d-preserved-goal
+clear_window-loop-d-preserved known =
+    let args = known.args in
+    let width = args.width in
+    let lower = args.lower in
+    let k = args.k in
+    let d = known.loop-d.d in
+    let work = known.loop-d.work in
+    let by = known.loop-d.by in
+    let old = known.loop-d.invariant in
+    let next : known.d.result ≡ suc d = omega only known.d.is in
+    let left = sym (read work (known.i.result * width + 0) known.element-work.value known.element-work.is)
+      ∙ ap (λ i. tables.cells width work i 0) known.i.is in
+    let right = sym (read work (k * width + 0) known.element-work-2.value known.element-work-2.is) in
+    let value = known.factor.is ∙ ap₂ (div binary64) left right in
+    let clear : window.Factors → window.Factors = λ pair.
+      let factor = div binary64 (tables.cells width pair.0 (k + 1 + d) 0) (tables.cells width pair.0 k 0) in
+      (window.subtracted pair.0 width k (k + 1 + d) 1 factor width, set pair.1 (k * lower + d) factor) in
+    record {
+      inside = omega only (known.loop-d-test.is, next);
+      long = known.subtract_row.ensures.long ∙ old.long;
+      packed = length-set by (k * lower + d) known.factor.result ∙ old.packed;
+      done = ap (λ row. (row, set by (k * lower + d) known.factor.result)) known.subtract_row.ensures.row
+        ∙ ap₂ (λ i factor. (window.subtracted work width k i 1 factor width, set by (k * lower + d) factor)) known.i.is value
+        ∙ ap clear old.done ∙ ap (window.cleared (args.work.old, args.by.old) width lower k) (sym next);
+    }
+
+pub apply_window-loop-d-preserved : goal.apply_window-loop-d-preserved-goal
+apply_window-loop-d-preserved known =
+    let args = known.args in
+    let k = args.k in
+    let d = known.loop-d.d in
+    let old = known.loop-d.invariant in
+    let next : known.d.result ≡ suc d = omega only known.d.is in
+    let value = known.new.ensures.value ∙ ap tables.number (sym (read args.by.now (k * args.lower + d) known.element-by.value known.element-by.is)) in
+    record {
+      inside = omega only (known.loop-d-test.is, next);
+      long = known.subtract_row.ensures.long ∙ old.long;
+      done = known.subtract_row.ensures.row
+        ∙ ap₂ (λ work by. window.subtracted work args.width k (k + 1 + d) 0 by args.width) old.done value
+        ∙ ap (window.applied args.work.old args.by.now args.width args.lower k) (sym next);
+    }
+
+abbrev Choice : List Float → (width k end : ℕ) → Result ℕ Error → Type 0
+Choice work width k end result = elim result [
+  | Err error ↦ window.Stuck work width k end error
+  | Ok p ↦ (k ≤ p) × (p < end) × (p ≡ window.chosen work width k end) × window.Usable work width k end
+  ]
+
+pub factor_windows-loop-k-preserved : goal.factor_windows-loop-k-preserved-goal
+factor_windows-loop-k-preserved known =
+    let args = known.args in
+    let k = known.loop-k.k in
+    let size = args.size in
+    let width = args.width in
+    let lower = args.lower in
+    let work = known.loop-k.work in
+    let p = known.in-Ok.field-0 in
+    let old = known.loop-k.invariant in
+    let next = known.k.is in
+    let last = known.band_end-end.ensures.value in
+    let start : window.Factors = (args.work.old, args.by.old) in
+    let rounds = window.rounds start size width lower in
+    let end = window.limit size lower in
+    let choice = subst (Choice work width k known.band_end-end.result) known.in-Ok.is known.band_pivot.ensures.value in
+    let before = ap (λ (pair : window.Factors). pair.0) old.done in
+    let here = choice.2 ∙ ap₂ (λ table stop. window.chosen table width k stop) before last in
+    let passed : window.Usable (rounds k).0 width k (end k) =
+      subst (λ stop. window.Usable (rounds k).0 width k stop) last
+        (subst (λ table. window.Usable table width k known.band_end-end.result) before choice.3) in
+    let more = longer-by 0 (λ j row. row ≡ window.chosen (rounds j).0 width j (end j)) known.loop-k.order known.borrow-push.new p
+      k known.k.result next known.push.ensures.value old.count old.picked here in
+    let placed = longer-by 0 (λ _ row. row < size) known.loop-k.order known.borrow-push.new p
+      k known.k.result next known.push.ensures.value old.count old.placed
+      (omega only (choice.1, known.band_end-end.ensures.bounds.1)) in
+    let exchanged = ap (λ table. window.cleared (table, known.loop-k.by) width lower k (known.band_end-end.result - k - 1))
+      known.exchange.ensures.swapped in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      count = more.0;
+      placed = placed.1;
+      long = known.clear_window.ensures.long.0 ∙ known.exchange.ensures.long ∙ old.long;
+      packed = known.clear_window.ensures.long.1 ∙ old.packed;
+      went = λ j less. elim (new-or-old j k (omega only (less, next))) [
+        | inl under ↦ old.went j under
+        | inr same ↦ subst (λ i. window.Usable (rounds i).0 width i (end i)) (sym same) passed
+        ];
+      picked = more.1;
+      done = known.clear_window.ensures.cleared ∙ exchanged
+        ∙ ap (λ state. window.step state width lower k known.band_end-end.result p) old.done
+        ∙ ap₂ (window.step (rounds k) width lower k) last here
+        ∙ ap rounds (let same : suc k ≡ known.k.result = omega only next in same);
+    }
+
+pub replay_windows-exchange-requires-clause-room : goal.replay_windows-exchange-requires-clause-room-goal
+replay_windows-exchange-requires-clause-room known =
+    let args = known.args in
+    let k = known.loop-k.k in
+    let p = known.element-order.value in
+    let bound = known.loop-k-test.is in
+    let read-at = get_elem?-eq-get_or args.order.now 0 (at_bound args.order.now k known.element-order.is) in
+    let place : window.place args.order.now k ≡ p = grind only (read-at, known.element-order.is) in
+    let room : (i : ℕ) → i < args.size → i * args.width + args.width ≤ length known.loop-k.work = λ i less.
+      let before = mul-le-mul_right args.width less in
+      let next = next-row i args.width in
+      omega only (before, next, known.loop-k.invariant.long, known.requires.packed.0) in
+    (room k bound, room p (subst (λ i. i < args.size) place (known.requires.placed k bound)))
+
+pub replay_windows-loop-k-preserved : goal.replay_windows-loop-k-preserved-goal
+replay_windows-loop-k-preserved known =
+    let args = known.args in
+    let k = known.loop-k.k in
+    let width = args.width in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let old = known.loop-k.invariant in
+    let read-at = get_elem?-eq-get_or args.order.now 0 (at_bound args.order.now k known.element-order.is) in
+    let place : known.element-order.value ≡ window.place args.order.now k = grind only (read-at, known.element-order.is) in
+    let exchanged = known.exchange.ensures.swapped ∙ ap₂ (λ work p. window.exchanged work width k p width) old.done place in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      long = known.apply_window.ensures.long ∙ known.exchange.ensures.long ∙ old.long;
+      done = known.apply_window.ensures.applied
+        ∙ ap₂ (λ work end. window.applied work args.by.now width args.lower k (end - k - 1)) exchanged known.band_end-end.ensures.value
+        ∙ ap (window.replayed args.work.old args.by.now args.order.now args.size width args.lower) (sym next);
+    }
+
+-- On a non-finite result, exhibit the actual completed upper factor or
+-- the intermediate target and solution that failed the finiteness check.
+pub impl-BandLu-new-returns-then-not-all_finite-clause-told : goal.impl-BandLu-new-returns-then-not-all_finite-clause-told-goal
+impl-BandLu-new-returns-then-not-all_finite-clause-told known error is =
+    let bands = known.args.bands.now in
+    let lower = known.args.lower in
+    let layout : window.Layout bands lower = elim known.not-then-lower-width.branch [
+      | inl way ↦ inl (omega only (way.if-lower-width.is, known.cols-width.ensures.value))
+      | inr way ↦ inr (sym known.rows-size.ensures.value ∙ way.if-size-ne0.is, way.if-lower-ne0.is)
+      ] in
+    let cells = known.deref-2.result.now in
+    let complete : window.Complete bands lower cells = grind auto in
+    inr (layout, inr (grind only is, (cells, complete, known.all_finite.ensures.no known.if-not-all_finite.is)))
+
+pub impl-BandLu-solve-returns-then-not-all_finite-clause-told : goal.impl-BandLu-solve-returns-then-not-all_finite-clause-told-goal
+impl-BandLu-solve-returns-then-not-all_finite-clause-told known error is =
+    let factor = known.args.self.now in
+    let target = known.args.target.now in
+    let middle = known.in_ok-middle.field-0 in
+    let out = known.deref-4.result.now in
+    let same = sym known.rows-size.ensures.value ∙ known.if-size-size.is ∙ known.size.ensures.value in
+    let forward : window.Forward factor.by factor.order factor.lower target middle = grind auto in
+    let copied = known.deref_mut-2.ensures.after ∙ sym known.deref-4.ensures.value in
+    let upper = subst (specs.BandSolution true factor.upper middle) copied known.band_sweep.ensures.value in
+    inr (grind only is, same, (out, (middle, forward, upper), known.all_finite.ensures.no known.if-not-all_finite.is))

@@ -1,4 +1,4 @@
-//! Triangular systems, tridiagonal systems and Cholesky factors.
+//! Triangular and banded systems and Cholesky factors.
 //!
 //! A contract names the exact 64-bit operations and their order. None claims
 //! how near a rounded solution is to the real one.
@@ -10,6 +10,7 @@ use matrices::{Error, Matrix, plain};
 use std::num::MaybeNan;
 
 ghost { use Rattle.matrices.specs as tables };
+ghost { use Rattle.factors.specs.Window as window };
 ghost { from Prim.Native.Nat use ◌+◌, ◌-◌, ◌*◌, ◌≤◌ };
 ghost { from RattleGenerated.Prelude use Err, Ok };
 ghost { from RattleIeee.Float use Float };
@@ -620,4 +621,270 @@ pub fn solve_upper_band(bands: &Matrix, target: &Matrix) -> Result<Matrix, Error
     ensures told { (error : _) → result ≡ Err error → specs.BandFailure true bands.now target.now error }
 {
     solve_band(true, bands, target)
+}
+
+type Scalar = MaybeNan<f64>;
+
+/// Discard both edges of a compact coefficient row. Targets have no padding.
+#[inline(always)]
+fn source(input: &Matrix, lower: usize, compact: bool, i: usize, j: usize) -> Scalar
+    requires inside { i < input.now.height }
+    ensures { result ≡ window.source input.now lower compact i j }
+{
+    let width = input.cols();
+    let skip = lower.saturating_sub(i);
+    let last = if compact { input.rows() - i.saturating_sub(lower) } else { width };
+    if j >= width.saturating_sub(skip) { return Scalar::new(0.); }
+    if j >= last { return Scalar::new(0.); }
+    Scalar::new(input.data()[i * width + (skip + j)])
+}
+
+fn load_rows(input: &Matrix, lower: usize, compact: bool) -> Vec<Scalar>
+    ensures long { length result ≡ length input.now.values }
+    ensures loaded { result ≡ window.loaded input.now lower compact input.now.height }
+{
+    let mut out = Vec::with_capacity(input.data().len());
+    let mut i = 0usize;
+    while i < input.rows() {
+        let mut j = 0usize;
+        while j < input.cols() {
+            out.push(source(input, lower, compact, i, j));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+fn stored(values: &[Scalar]) -> Vec<f64>
+    ensures { window.Rounded values.now result }
+{
+    let mut out = Vec::with_capacity(values.len());
+    let mut k = 0usize;
+    while k < values.len() {
+        out.push(plain(values[k]));
+        k += 1;
+    }
+    out
+}
+
+#[inline(always)]
+fn band_end(size: usize, lower: usize, k: usize) -> usize
+    requires inside { k < size }
+    ensures value { result ≡ window.limit size lower k }
+    ensures bounds { (k < result) × (result ≤ size) × (result - k - 1 ≤ lower) }
+{
+    size - (size - k - 1).saturating_sub(lower)
+}
+
+fn band_pivot(work: &[Scalar], width: usize, k: usize, end: usize) -> Result<usize, Error>
+    requires room { (k < end) × (0 < width) × (end * width ≤ length work.now) }
+    ensures {
+        elim result [
+          | Err error ↦ window.Stuck work.now width k end error
+          | Ok p ↦ (k ≤ p) × (p < end) × (p ≡ window.chosen work.now width k end) × window.Usable work.now width k end
+          ]
+    }
+{
+    let mut best = k;
+    let mut i = k;
+    while i < end {
+        let cell = work[i * width + 0];
+        if !plain(cell).is_finite() {
+            return Err(Error::NonFinite);
+        }
+        if work[best * width + 0].abs() < cell.abs() {
+            best = i;
+        }
+        i += 1;
+    }
+    if !(Scalar::new(0.) < work[best * width + 0].abs()) { return Err(Error::Singular); }
+    Ok(best)
+}
+
+/// The same row swap is replayed on every column of a target.
+fn exchange(work: &mut [Scalar], width: usize, a: usize, b: usize)
+    requires room { (a * width + width ≤ length work.old) × (b * width + width ≤ length work.old) }
+    ensures long { length work.new ≡ length work.old }
+    ensures swapped { work.new ≡ window.exchanged work.old width a b width }
+{
+    let mut j = 0usize;
+    while j < width {
+        let held = work[a * width + j];
+        work[a * width + j] = work[b * width + j];
+        work[b * width + j] = held;
+        j += 1;
+    }
+}
+
+#[inline(always)]
+fn residual(work: &[Scalar], width: usize, k: usize, i: usize, skip: usize, by: Scalar, j: usize) -> Scalar
+    requires room { (i * width + width ≤ length work.now) × (k * width + width ≤ length work.now) }
+    ensures { result ≡ window.residual work.now width k i skip by j }
+{
+    if j >= width.saturating_sub(skip) { return Scalar::new(0.); }
+    let at = j + skip;
+    work[i * width + at] - by * work[k * width + at]
+}
+
+fn subtract_row(work: &mut [Scalar], width: usize, k: usize, i: usize, skip: usize, by: Scalar)
+    requires room { (i * width + width ≤ length work.old) × (k * width + width ≤ length work.old) }
+    ensures long { length work.new ≡ length work.old }
+    ensures row { work.new ≡ window.subtracted work.old width k i skip by width }
+{
+    let mut j = 0usize;
+    while j < width {
+        work[i * width + j] = residual(work, width, k, i, skip, by, j);
+        j += 1;
+    }
+}
+
+/// Clear the rows below a pivot, retaining their multipliers for each solve.
+fn clear_window(work: &mut [Scalar], by: &mut [Scalar], width: usize, lower: usize, k: usize, end: usize)
+    requires room {
+        (0 < width) × (k < end) × (end * width ≤ length work.old)
+          × (k * lower + (end - k - 1) ≤ length by.old)
+    }
+    ensures long { (length work.new ≡ length work.old) × (length by.new ≡ length by.old) }
+    ensures cleared { (work.new, by.new) ≡ window.cleared (work.old, by.old) width lower k (end - k - 1) }
+{
+    let mut d = 0usize;
+    while d < end - k - 1 {
+        let i = k + 1 + d;
+        let factor = work[i * width + 0] / work[k * width + 0];
+        by[k * lower + d] = factor;
+        subtract_row(work, width, k, i, 1, factor);
+        d += 1;
+    }
+}
+
+fn apply_window(work: &mut [Scalar], by: &[f64], width: usize, lower: usize, k: usize, end: usize)
+    requires room { (k < end) × (end * width ≤ length work.old) × (k * lower + (end - k - 1) ≤ length by.now) }
+    ensures long { length work.new ≡ length work.old }
+    ensures applied { work.new ≡ window.applied work.old by.now width lower k (end - k - 1) }
+{
+    let mut d = 0usize;
+    while d < end - k - 1 {
+        subtract_row(work, width, k, k + 1 + d, 0, Scalar::new(by[k * lower + d]));
+        d += 1;
+    }
+}
+
+fn factor_windows(work: &mut [Scalar], by: &mut [Scalar], size: usize, width: usize, lower: usize) -> Result<Vec<usize>, Error>
+    requires packed { (length work.old ≡ size * width) × (length by.old ≡ size * lower) × (0 < size → 0 < width) }
+    ensures {
+        elim result [
+          | Err error ↦ window.Halted (work.old, by.old) size width lower error
+          | Ok order ↦ (length order ≡ size) × window.Inside order size size
+              × (length work.new ≡ length work.old) × (length by.new ≡ length by.old)
+              × window.Steps (work.old, by.old) size width lower size
+              × window.Picks (work.old, by.old) size width lower size order
+              × ((work.new, by.new) ≡ window.rounds (work.old, by.old) size width lower size)
+          ]
+    }
+{
+    let mut order = Vec::with_capacity(size);
+    let mut k = 0usize;
+    while k < size {
+        let end = band_end(size, lower, k);
+        let p = match band_pivot(work, width, k, end) {
+            Ok(p) => p,
+            Err(error) => return Err(error),
+        };
+        order.push(p);
+        exchange(work, width, k, p);
+        clear_window(work, by, width, lower, k, end);
+        k += 1;
+    }
+    Ok(order)
+}
+
+fn replay_windows(work: &mut [Scalar], by: &[f64], order: &[usize], size: usize, width: usize, lower: usize)
+    requires packed { (length work.old ≡ size * width) × (length by.now ≡ size * lower) × (length order.now ≡ size) }
+    requires placed { window.Inside order.now size size }
+    ensures long { length work.new ≡ length work.old }
+    ensures replayed { work.new ≡ window.replayed work.old by.now order.now size width lower size }
+{
+    let mut k = 0usize;
+    while k < size {
+        let end = band_end(size, lower, k);
+        exchange(work, width, k, order[k]);
+        apply_window(work, by, width, lower, k, end);
+        k += 1;
+    }
+}
+
+/// Reusable LU factors for a square system with a band on each side of
+/// the diagonal. Pivot searches stay inside the lower band.
+#[derive(Clone, Debug, Drop)]
+pub struct BandLu {
+    upper: Matrix,
+    lower: usize,
+    by: Vec<f64>,
+    order: Vec<usize>,
+    ghost wide: { 0 < upper.height → 0 < upper.width },
+    ghost packed: { length by ≡ upper.height * lower },
+    ghost paired: { length order ≡ upper.height },
+    ghost placed: { window.Inside order upper.height upper.height },
+}
+
+impl BandLu {
+    /// Slot `lower` holds the diagonal. Slots to its left and right hold
+    /// the earlier and later columns of that row, in ascending order.
+    /// Ignore slots outside the system, even if they contain NaNs.
+    pub fn new(bands: &Matrix, lower: usize) -> Result<Self, Error>
+        ensures factored {
+            (it : _) → result ≡ Ok it → (it.lower ≡ lower)
+              × window.Factored bands.now lower it.upper it.by it.order × specs.Finite it.upper.values
+        }
+        ensures told { (error : _) → result ≡ Err error → specs.WindowFailure bands.now lower error }
+    {
+        let size = bands.rows();
+        let width = bands.cols();
+        if lower >= width && (size != 0 || lower != 0) {
+            return Err(Error::Shape);
+        }
+        let mut work = load_rows(bands, lower, true);
+        let mut by = vec![Scalar::new(0.); size * lower];
+        let order = factor_windows(&mut work, &mut by, size, width, lower)?;
+        let cells = stored(&work);
+        if !all_finite(&cells) {
+            return Err(Error::NonFinite);
+        }
+        let upper = Matrix::new(size, width, cells)?;
+        Ok(Self { upper, lower, by: stored(&by), order })
+    }
+
+    /// The number of equations.
+    pub fn size(&self) -> usize
+        ensures { result ≡ self.now.upper.height }
+    { self.upper.rows() }
+
+    /// Solve for each target column. Replay each swap immediately before
+    /// the corresponding elimination, then solve the upper band.
+    pub fn solve(&self, target: &Matrix) -> Result<Matrix, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it
+              → specs.WindowResult self.now.upper self.now.by self.now.order self.now.lower target.now it
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → specs.WindowUnsolved self.now.upper self.now.by self.now.order self.now.lower target.now error
+        }
+    {
+        let size = target.rows();
+        if size != self.size() {
+            return Err(Error::Shape);
+        }
+        let width = target.cols();
+        let mut work = load_rows(target, 0, false);
+        replay_windows(&mut work, &self.by, &self.order, size, width, self.lower);
+        let middle = Matrix::new(size, width, stored(&work))?;
+        let mut out = vec![0.; target.data().len()];
+        band_sweep(true, &self.upper, &middle, &mut out);
+        if !all_finite(&out) {
+            return Err(Error::NonFinite);
+        }
+        Matrix::new(size, width, out)
+    }
 }
