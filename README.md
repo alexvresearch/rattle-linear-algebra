@@ -15,10 +15,12 @@
   <a href="#contributing">Get help</a>
 </p>
 
-**rattle-linear-algebra** works on dense matrices of 64-bit floats in
+**rattle-linear-algebra** works on dense matrices and compact tridiagonal
+systems of 64-bit floats in
 [Rattle](https://github.com/anthropics/rattle).
 
 - **Square systems** with `Lu`, plus inverses and determinants
+- **Tridiagonal systems** stored as three slices with [`TridiagonalLu`](API.md#tridiagonal-systems) on `main`
 - **Symmetric, positive definite systems** with `Cholesky`
 - **Triangular systems** with [`solve_lower` and `solve_upper`](API.md#triangular-systems) on `main`
 - **Least squares**, all at once, one equation at a time, or reused across
@@ -79,6 +81,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | Task | Example |
 | --- | --- |
 | Find the currents in a circuit | [Quick start](examples/quickstart.rt) |
+| Find temperatures along a rod (main) | [Tridiagonal systems](examples/tridiagonal.rt) |
 | Recover weekly counts from running totals (main) | [Triangular systems](examples/triangular.rt) |
 | Fit a line to the length of a spring | [Trend](examples/trend.rt) |
 | Fit two sensor trends to the same times (main) | [Two probes](examples/qr.rt) |

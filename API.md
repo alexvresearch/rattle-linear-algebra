@@ -52,6 +52,41 @@ the factorization.
 matrix. Rounding can hide that a matrix is singular, so a tiny pivot or a very
 large answer deserves a second look.
 
+## Tridiagonal systems
+
+Available on `main` after `0.2.1`. The [rod example](examples/tridiagonal.rt)
+solves twice with one factor. A tridiagonal matrix has entries only on the
+diagonal and the two bands immediately beside it.
+
+| Call | Result |
+| --- | --- |
+| `TridiagonalLu::new(&lower, &diagonal, &upper)` | The two bidiagonal factors, computed by Thomas elimination without row swaps. |
+| `size()` | The length of the diagonal. |
+| `solve(&target)` | A new solution vector. The factor and target stay unchanged. |
+
+For size `n`, pass `n` diagonal entries and `n - 1` entries on each side.
+Entry `k` of `lower` is at row `k + 1`, column `k`. Entry `k` of `upper` is
+at row `k`, column `k + 1`. There is no padding. For `n = 0` all slices
+are empty and the solution is empty. For `n = 1` only the diagonal and
+target have an entry. Storage and work are linear in `n` for both calls.
+
+Use this method when elimination can proceed without row exchanges, for
+example on a strictly diagonally dominant matrix. The factorization checks
+the band lengths first (`Shape`). It sets `p[0] = diagonal[0]`, then computes
+the multiplier `m[k] = lower[k] / p[k]` and the next pivot
+`p[k + 1] = diagonal[k + 1] - m[k] * upper[k]`. The first invalid pivot
+in row order determines the error. Infinity or NaN gives `NonFinite`,
+either signed zero gives `Singular`. A nonsingular matrix can still require
+a row exchange. Use [`Lu`](#square-systems) for pivoting. A tiny finite
+pivot passes this check and can amplify rounding error.
+
+`solve` checks the target length first (`Shape`). Forward substitution starts
+with `y[0] = target[0]` and computes `y[k + 1] = target[k + 1] - m[k] * y[k]`.
+Back substitution divides the last `y` by its pivot, then computes
+`x[k] = (y[k] - upper[k] * x[k + 1]) / p[k]` in reverse row order.
+Each arithmetic operation rounds to `f64`. Any infinite or NaN entry of
+the solution gives `NonFinite`.
+
 ## Symmetric, positive definite systems
 
 `Cholesky` does about half the work of `Lu`. It reads the lower triangle only,

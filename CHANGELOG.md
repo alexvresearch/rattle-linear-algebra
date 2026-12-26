@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Factor three diagonals with [`TridiagonalLu`](API.md#tridiagonal-systems)
+  and reuse the factor for several targets without building a dense matrix.
+  See the [rod example](examples/tridiagonal.rt).
 - Solve a lower or upper triangular system directly with [`solve_lower` or
   `solve_upper`](API.md#triangular-systems). The unused half of the matrix
   can contain any values. See the [weekly counts example](examples/triangular.rt).

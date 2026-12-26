@@ -1,0 +1,19 @@
+//! Temperatures at three equally spaced points along a uniform insulated rod.
+use linear_algebra::TridiagonalLu;
+
+fn main() {
+    // At equilibrium each interior temperature is the mean of its neighbours.
+    // Move the two known endpoint temperatures to the right-hand side.
+    let side = [-1.0, -1.0];
+    let rod = TridiagonalLu::new(&side, &[2.0, 2.0, 2.0], &side).unwrap();
+    let morning = rod.solve(&[0.0, 0.0, 80.0]).unwrap();
+    let evening = rod.solve(&[60.0, 0.0, 20.0]).unwrap();
+
+    let mut i = 0usize;
+    while i < rod.size() {
+        assert!((morning[i] - (20.0 + 20.0 * i as f64)).abs() < 1e-10);
+        assert!((evening[i] - (50.0 - 10.0 * i as f64)).abs() < 1e-10);
+        println!("point {}  morning {:.1}  evening {:.1}", i + 1, morning[i], evening[i]);
+        i += 1;
+    }
+}

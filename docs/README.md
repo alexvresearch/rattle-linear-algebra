@@ -7,6 +7,7 @@
 | You have | Use |
 | --- | --- |
 | As many equations as unknowns | `Lu` |
+| Three adjacent diagonals and no need for row swaps (`main` after `0.2.1`) | `TridiagonalLu` |
 | A stored square triangular matrix and a target vector (`main` after `0.2.1`) | `solve_lower` or `solve_upper` |
 | A symmetric, positive definite matrix | `Cholesky` |
 | More equations than unknowns, with noise | `least_squares` |
@@ -18,6 +19,26 @@
 `Cholesky::new` and `Eigen::new` use the diagonal and the cells below it.
 If you fill both halves of the matrix, check that they agree. Neither
 method reports a mismatch.
+
+## Solve a tridiagonal system
+
+At equilibrium, each interior point on a uniform rod with insulated sides
+has the mean temperature of its two neighbours. For three equally spaced
+interior points and ends held at 0 and 80 degrees, the equations are
+`2a - b = 0`, `-a + 2b - c = 0` and `-b + 2c = 80`. Keep just the
+three diagonals. Changing the endpoints changes only the target.
+
+```rust
+let side = [-1.0, -1.0];
+let rod = TridiagonalLu::new(&side, &[2.0, 2.0, 2.0], &side).unwrap();
+let morning = rod.solve(&[0.0, 0.0, 80.0]).unwrap();
+let evening = rod.solve(&[60.0, 0.0, 20.0]).unwrap();
+```
+
+The interior temperatures are 20, 40 and 60 degrees in the morning,
+then 50, 40 and 30 in the evening. Run the [example](../examples/tridiagonal.rt)
+with `./run examples/tridiagonal.rt` on `main`. The [pivot checks](../API.md#tridiagonal-systems)
+allow negative pivots but stop on zero because the method never swaps rows.
 
 ## Solve a triangular system
 

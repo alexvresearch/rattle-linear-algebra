@@ -13,6 +13,7 @@ under Rosetta on an Apple M4 Pro.
 | --- | --- | --- |
 | Matrices | Dense `f64` matrices, products, sums, trace, norms | One thread. No views of a part of a matrix |
 | Systems | LU with row swaps, Cholesky, inverse, determinant | LU processes up to four columns at a time. A solve took 2.0 times as long as NumPy. |
+| [Tridiagonal systems](API.md#tridiagonal-systems) | Reusable LU factors stored in three bands | No row exchanges. A zero pivot stops factorization. |
 | [Triangular systems](docs/README.md#solve-a-triangular-system) | Solve a lower or upper triangular system with one target vector | Requires dense storage even when one side is unused. |
 | Least squares | With or without a penalty, all at once, one equation at a time, or reused across responses with [`Qr`](docs/README.md#fit-several-responses-to-one-design) | Without a penalty, dependent columns can give `Singular`. Use `Svd` for the shortest solution. `Qr` stores `m * n` rotation slots alongside the triangle. |
 | Singular values | Any matrix, with rank, condition number and pseudo-inverse | Computing the values and vectors took 4.0 times as long as NumPy. |
@@ -20,7 +21,7 @@ under Rosetta on an Apple M4 Pro.
 
 ## Next
 
-- Banded matrices and compact storage for triangular systems.
+- Wider bands and compact storage for triangular systems.
 
 ## Later
 
