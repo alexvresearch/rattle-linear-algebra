@@ -1,0 +1,18 @@
+//! Recover three weekly counts from running totals in either direction.
+use linear_algebra::{Matrix, solve_lower, solve_upper};
+
+fn main() {
+    let sums = Matrix::new(3, 3, vec![
+        1., 0., 0.,
+        1., 1., 0.,
+        1., 1., 1.,
+    ]).unwrap();
+
+    // Totals through the end of each week.
+    let weekly = solve_lower(&sums, &[12., 31., 46.]).unwrap();
+    // Totals from the start of each week through the last.
+    let remaining = solve_upper(&sums.transpose(), &[46., 34., 15.]).unwrap();
+    assert_eq!(weekly, vec![12., 19., 15.]);
+    assert_eq!(weekly, remaining);
+    println!("weekly counts  {:.0}  {:.0}  {:.0}", weekly[0], weekly[1], weekly[2]);
+}

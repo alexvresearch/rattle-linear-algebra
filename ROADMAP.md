@@ -13,6 +13,7 @@ under Rosetta on an Apple M4 Pro.
 | --- | --- | --- |
 | Matrices | Dense `f64` matrices, products, sums, trace, norms | One thread. No views of a part of a matrix |
 | Systems | LU with row swaps, Cholesky, inverse, determinant | LU processes up to four columns at a time. A solve took 2.0 times as long as NumPy. |
+| [Triangular systems](docs/README.md#solve-a-triangular-system) | Solve a lower or upper triangular system with one target vector | Requires dense storage even when one side is unused. |
 | Least squares | With or without a penalty, all at once or one equation at a time | Without a penalty, dependent columns can give `Singular`. Use `Svd` for the shortest solution. |
 | Singular values | Any matrix, with rank, condition number and pseudo-inverse | Computing the values and vectors took 4.0 times as long as NumPy. |
 | Eigenvalues | Symmetric matrices | Always computes all values and vectors. This took 3.4 times as long as NumPy. |
@@ -20,7 +21,7 @@ under Rosetta on an Apple M4 Pro.
 ## Next
 
 - QR factors.
-- Triangular and banded matrices.
+- Banded matrices and compact storage for triangular systems.
 
 ## Later
 

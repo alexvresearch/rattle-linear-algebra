@@ -7,6 +7,7 @@
 | You have | Use |
 | --- | --- |
 | As many equations as unknowns | `Lu` |
+| A stored square triangular matrix and a target vector (`main` after `0.2.1`) | `solve_lower` or `solve_upper` |
 | A symmetric, positive definite matrix | `Cholesky` |
 | More equations than unknowns, with noise | `least_squares` |
 | Equations that arrive one by one, or too many for memory | `Triangle` |
@@ -16,6 +17,32 @@
 `Cholesky::new` and `Eigen::new` use the diagonal and the cells below it.
 If you fill both halves of the matrix, check that they agree. Neither
 method reports a mismatch.
+
+## Solve a triangular system
+
+Suppose a shop has shipped 12 orders by the end of week one, 31 by the
+end of week two and 46 by the end of week three. How many went out each
+week? The first row counts one week, the second adds two and the last
+adds all three.
+
+```rust
+let sums = Matrix::new(3, 3, vec![
+    1., 0., 0.,
+    1., 1., 0.,
+    1., 1., 1.,
+]).unwrap();
+let weekly = solve_lower(&sums, &[12., 31., 46.]).unwrap();
+```
+
+The result is 12, 19 and 15 orders. If you have the totals **from** each
+week to the end, use `solve_upper(&sums.transpose(), &[46., 34., 15.])`
+to recover the same counts. Run [both solves](../examples/triangular.rt)
+with `./run examples/triangular.rt` on `main`.
+
+Each call reads the diagonal and its own side of the matrix. The other
+side can even contain NaN. For a Cholesky factor use `Cholesky::solve`.
+For least squares one equation at a time use `Triangle`. The [API
+reference](../API.md#triangular-systems) lists the checks in order.
 
 ## Solve more than once
 

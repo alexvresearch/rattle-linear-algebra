@@ -63,6 +63,32 @@ so it does not notice a matrix that is not symmetric.
 | `solve(&target)` | `Shape` if the length differs from `size()`. Otherwise the solution, which can contain infinity or NaN. |
 | `size()`, `data()` | The number of rows, and the triangle with zeros above it. |
 
+## Triangular systems
+
+Available on `main` after `0.2.1`. See the [weekly counts example](examples/triangular.rt). `solve_lower` and `solve_upper` solve a
+square triangular system directly from a stored `Matrix` and a target slice.
+They are separate from `Cholesky::solve` and from `Triangle` for least squares.
+
+| Call | Result |
+| --- | --- |
+| `solve_lower(&matrix, &target)` | Solves using the diagonal and the cells below it. Ignores the cells above the diagonal. |
+| `solve_upper(&matrix, &target)` | Solves using the diagonal and the cells above it. Ignores the cells below the diagonal. |
+
+Both functions accept a 0 × 0 matrix with an empty target slice and return an
+empty vector. Both validate in the same order.
+
+1. `Shape` if `matrix.rows() != matrix.cols()` or `target.len() != matrix.cols()`.
+2. Diagonal entries in row order from index `0`, including in `solve_upper`.
+   The first bad entry decides the error, returning `NonFinite` if it is
+   infinite or NaN and `Singular` if it is `0.0` or `-0.0`.
+3. Forward or backward substitution in `f64`, subtracting each product from the target
+   entry in increasing column order before dividing by the diagonal entry.
+   `NonFinite` if any entry of the computed solution is infinite or NaN.
+
+The unused triangle can contain NaN or infinite values. Both calls return
+only finite entries on `Ok`. `Cholesky::solve` checks the target length
+and can return nonfinite entries.
+
 ## Least squares
 
 | Call | Result |

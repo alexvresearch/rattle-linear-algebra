@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Solve a lower or upper triangular system directly with [`solve_lower` or
+  `solve_upper`](API.md#triangular-systems). The unused half of the matrix
+  can contain any values. See the [weekly counts example](examples/triangular.rt).
+
 ## 0.2.1
 
 - Large matrices are faster, with the same results down to the last bit. At 500
