@@ -4,9 +4,11 @@ use Rattle.factors.crate.given {𝓁} as goal
 use Rattle.factors.specs as specs
 use Rattle.matrices.specs as tables
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from RattleIeee.Arithmetic use div
 from RattleIeee.Float use Float, binary64
 from native.List use length
+from std.Bool use true
 from std.List use List
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
@@ -98,12 +100,28 @@ up = record {
     long : length now.line.old ≡ now.size;
     rest : (k : ℕ) → k < now.i → tables.item now.line.old k ≡ tables.item now.args.line.old k;
     done : (k : ℕ) → now.i ≤ k → k < now.size → tables.number (tables.item now.line.old k)
-      ≡ div binary64 (specs.after (tables.cells now.size now.cells.now) now.line.old k (now.size - suc k) (tables.item now.args.line.old k))
-          (tables.number (tables.cells now.size now.cells.now k k));
+      ≡ div binary64 (specs.after (specs.lower_view now.transposed (tables.cells now.size now.cells.now)) now.line.old k (now.size - suc k) (tables.item now.args.line.old k))
+          (tables.number (specs.lower_view now.transposed (tables.cells now.size now.cells.now) k k));
   };
   loop-k = λ now. record {
     past : now.i < now.k;
     inside : now.k ≤ now.size;
-    total : now.total ≡ specs.after (tables.cells now.size now.cells.now) now.line.old now.i (now.k - suc now.i) (tables.item now.args.line.old now.i);
+    total : now.total ≡ specs.after (specs.lower_view now.transposed (tables.cells now.size now.cells.now)) now.line.old now.i (now.k - suc now.i) (tables.item now.args.line.old now.i);
+  };
+}
+
+abbrev pub checked_size : goal.checked_size-given {0}
+checked_size = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : specs.Pivots now.matrix.now now.i;
+  };
+}
+
+abbrev pub all_finite : goal.all_finite-given {0}
+all_finite = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.cells.now;
+    done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
   };
 }

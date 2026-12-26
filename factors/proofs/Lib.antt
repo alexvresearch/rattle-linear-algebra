@@ -14,7 +14,7 @@ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
 from Rattle.matrices.types use Matrix
 from RattleIeee.Arithmetic use div, mul, sqrt, sub
-from RattleIeee.Compare use lt
+from RattleIeee.Compare use eq, lt
 from RattleIeee.Float use Float, binary64
 from native.Bool use ltb
 from native.List use
@@ -585,6 +585,17 @@ down-loop-i-preserved known =
         (subst (specs.Down (suc i) grid args.target.now) (sym known.push.ensures.value) whole);
     }
 
+pub coefficient-returns : goal.coefficient-returns-goal
+coefficient-returns known =
+    let args = known.args in
+    let grid = tables.cells args.size args.cells.now in
+    elim known.if-transposed.branch [
+      | inl way ↦ way.value-is ∙ sym (read args.cells.now (args.k * args.size + args.i) way.element-cells.value way.element-cells.is)
+          ∙ ap (λ flag. specs.lower_view flag grid args.k args.i) (sym way.if-transposed.is)
+      | inr way ↦ way.value-is ∙ sym (read args.cells.now (args.i * args.size + args.k) way.element-cells.value way.element-cells.is)
+          ∙ ap (λ flag. specs.lower_view flag grid args.k args.i) (sym way.if-transposed.is)
+      ]
+
 pub up-loop-k-init : goal.up-loop-k-init-goal
 up-loop-k-init known =
     let i = known.i.result in
@@ -599,7 +610,7 @@ up-loop-k-init known =
       total = known.new-total.ensures.value
         ∙ ap tables.number (sym (read known.loop-i.line i known.element-line.value known.element-line.is)
           ∙ known.loop-i.invariant.rest i (omega only (step, some)))
-        ∙ ap (λ it. specs.after (tables.cells known.args.size known.args.cells.now) known.loop-i.line i it (tables.item known.args.line.old i)) (sym none);
+        ∙ ap (λ it. specs.after (specs.lower_view known.args.transposed (tables.cells known.args.size known.args.cells.now)) known.loop-i.line i it (tables.item known.args.line.old i)) (sym none);
     }
 
 pub up-loop-k-preserved : goal.up-loop-k-preserved-goal
@@ -612,18 +623,18 @@ up-loop-k-preserved known =
     let test = known.loop-k-test.is in
     let next = known.k-2.is in
     let past = old.past in
-    let grid = tables.cells args.size args.cells.now in
+    let grid = specs.lower_view args.transposed (tables.cells args.size args.cells.now) in
     let count : ℕ = k - suc i in
     let more : known.k-2.result - suc i ≡ suc count = omega only (next, past) in
     let here : i + 1 + count ≡ k = omega only past in
-    let left = read args.cells.now (k * args.size + i) known.element-cells.value known.element-cells.is in
+    let left = known.coefficient.ensures.value in
     let right = read line k known.element-line-2.value known.element-line-2.is in
     record {
       past = omega only (past, next);
       inside = omega only (test, next);
       total = known.total.is
         ∙ ap₂ (λ a b. sub binary64 known.loop-k.total (mul binary64 a b))
-            (known.new.ensures.value ∙ ap tables.number (sym left)) (known.new-2.ensures.value ∙ ap tables.number (sym right))
+            (known.new.ensures.value ∙ ap tables.number left) (known.new-2.ensures.value ∙ ap tables.number (sym right))
         ∙ ap₂ (λ total at. sub binary64 total (mul binary64 (tables.number (grid at i)) (tables.number (tables.item line at)))) old.total (sym here)
         ∙ ap (λ it. specs.after grid line i it (tables.item args.line.old i)) (sym more);
     }
@@ -645,8 +656,8 @@ up-loop-i-preserved known =
     let stop = known.loop-k-test.is in
     let within = known.loop-k.invariant.inside in
     let last : known.loop-k.k ≡ args.size = omega only (stop, within) in
-    let grid = tables.cells args.size args.cells.now in
-    let pivot = read args.cells.now (i * args.size + i) known.element-cells.value known.element-cells.is in
+    let grid = specs.lower_view args.transposed (tables.cells args.size args.cells.now) in
+    let pivot = known.coefficient-2.ensures.value in
     let kept : (at k : ℕ) → i ≤ at → at < k → tables.item line k ≡ tables.item more k =
       λ at k low less. sym (get_or-set-ne line i k value tables.nought (omega only (low, less))) in
     let fresh : tables.item more i ≡ value = get_or-set_same line i value tables.nought (omega only (old.long, step, some, inside)) in
@@ -654,7 +665,7 @@ up-loop-i-preserved known =
       known.plain-line.ensures.value
         ∙ ap₂ (λ a b. div binary64 a b)
             (known.loop-k.invariant.total ∙ ap (λ it. specs.after grid line i (it - suc i) (tables.item args.line.old i)) last)
-            (known.new-3.ensures.value ∙ ap tables.number (sym pivot)) in
+            (known.new-3.ensures.value ∙ ap tables.number pivot) in
     record {
       inside = omega only (step, inside);
       long = length-set line i value ∙ old.long;
@@ -668,5 +679,91 @@ up-loop-i-preserved known =
             (ap tables.number fresh ∙ gives
               ∙ ap (λ it. div binary64 it (tables.number (grid i i)))
                   (after-same grid line more i (args.size - suc i) (tables.item args.line.old i) (λ m over. kept i m (omega) over)))
+        ];
+    }
+
+pub backward-returns : goal.backward-returns-goal
+backward-returns known =
+    let args = known.args in
+    let solved = specs.Up args.size (λ i j. tables.cells args.size args.cells.now j i) in
+    let start = known.deref_mut.ensures.before ∙ all_equal same-number _ _ known.to_vec-out.ensures.value in
+    subst (solved args.target.now) known.deref_mut.ensures.after
+      (subst (λ it. solved it known.deref_mut.result.new) start known.up.ensures.value)
+
+pub all_finite-returns-then-not-is_finite-clause-no : goal.all_finite-returns-then-not-is_finite-clause-no-goal
+all_finite-returns-then-not-is_finite-clause-no known _ =
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let cell = read cells k known.element-cells.value known.element-cells.is in
+    (k, at_bound cells k known.element-cells.is, ap is_finite cell ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is)
+
+pub all_finite-loop-k-preserved : goal.all_finite-loop-k-preserved-goal
+all_finite-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let inside = at_bound cells k known.element-cells.is in
+    let cell = read cells k known.element-cells.value known.element-cells.is in
+    record {
+      inside = omega only (inside, next);
+      done = λ l less. elim (new-or-old l k (omega only (less, next))) [
+        | inl under ↦ old.done l under
+        | inr same ↦
+            ap (λ it. is_finite (tables.item cells it)) same ∙ ap is_finite cell ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+        ];
+    }
+
+diagonal : (matrix : Matrix) (size i : ℕ) (cells : List Float) (value : Float)
+    → size ≡ matrix.width → cells ≡ matrix.values → tables.cells size cells i i ≡ value → tables.cell matrix i i ≡ value
+diagonal matrix size i cells value width stored at =
+    ap₂ (λ w list. tables.cells w list i i) (sym width) (sym stored) ∙ at
+
+pub checked_size-returns-then-not-is_finite : goal.checked_size-returns-then-not-is_finite-goal
+checked_size-returns-then-not-is_finite known =
+    let size = known.cols-size.result in
+    let width = known.cols-size.ensures.value in
+    let i = known.loop-i.i in
+    let cells = known.data-cells.result.now in
+    let value = known.element-cells.value in
+    let at = diagonal known.args.matrix.now size i cells value width known.data-cells.ensures.value
+      (read cells (i * size + i) value known.element-cells.is) in
+    inr ((sym known.rows.ensures.value ∙ known.if-rows-size.is ∙ width, known.if-count-size.is ∙ width),
+        (i, omega only (known.loop-i-test.is, width), known.loop-i.invariant.done,
+         inl (refl, ap is_finite at ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is)))
+
+pub checked_size-returns-then-pivot-eq0 : goal.checked_size-returns-then-pivot-eq0-goal
+checked_size-returns-then-pivot-eq0 known =
+    let size = known.cols-size.result in
+    let width = known.cols-size.ensures.value in
+    let i = known.loop-i.i in
+    let cells = known.data-cells.result.now in
+    let value = known.element-cells.value in
+    let at = diagonal known.args.matrix.now size i cells value width known.data-cells.ensures.value
+      (read cells (i * size + i) value known.element-cells.is) in
+    inr ((sym known.rows.ensures.value ∙ known.if-rows-size.is ∙ width, known.if-count-size.is ∙ width),
+        (i, omega only (known.loop-i-test.is, width), known.loop-i.invariant.done,
+         inr (refl, ap is_finite at ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is,
+           ap (λ it. eq it tables.nought) at ∙ known.if-pivot-eq0.is)))
+
+pub checked_size-loop-i-preserved : goal.checked_size-loop-i-preserved-goal
+checked_size-loop-i-preserved known =
+    let size = known.cols-size.result in
+    let width = known.cols-size.ensures.value in
+    let i = known.loop-i.i in
+    let cells = known.data-cells.result.now in
+    let value = known.element-cells.value in
+    let at = diagonal known.args.matrix.now size i cells value width known.data-cells.ensures.value
+      (read cells (i * size + i) value known.element-cells.is) in
+    let matrix = known.args.matrix.now in
+    let next = known.i.is in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      done = λ k less. elim (new-or-old k i (omega only (less, next))) [
+        | inl under ↦ known.loop-i.invariant.done k under
+        | inr same ↦
+            let here = ap (λ j. tables.cell matrix j j) same ∙ at in
+            ( ap is_finite here ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+            , ap (λ it. eq it tables.nought) here ∙ known.if-pivot-eq0.is )
         ];
     }

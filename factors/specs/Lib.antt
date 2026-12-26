@@ -2,9 +2,9 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs use Grid, cell, cells, item, nought, number
 from Rattle.matrices.types use Error, Matrix
-from Rattle.matrices.types.Error use NotPositive, Shape
+from Rattle.matrices.types.Error use NonFinite, NotPositive, Shape, Singular
 from RattleIeee.Arithmetic use div, mul, sqrt, sub
-from RattleIeee.Compare use lt
+from RattleIeee.Compare use eq, lt
 from RattleIeee.Float use Float, binary64
 from native.Bool use ltb
 from native.List use length
@@ -107,3 +107,40 @@ Up size lower target out =
 
 abbrev pub WrongLength : ℕ → ℕ → Error → Type 0
 WrongLength length size error = (error ≡ Shape) × (length ≢ size)
+
+-- Up reads columns of a lower triangle. View a stored upper triangle as its transpose.
+abbrev pub lower_view : Bool → Grid → Grid
+lower_view transposed grid = cond transposed grid (λ i j. grid j i)
+
+abbrev pub Upper : ℕ → Grid → List Float → List Float → Type 0
+Upper size grid = Up size (λ i j. grid j i)
+
+-- Check the diagonal in row order, even for a backward solve.
+abbrev pub Pivots : Matrix → ℕ → Type 0
+Pivots matrix count =
+    (i : ℕ) → i < count → (is_finite (cell matrix i i) ≡ true) × (eq (cell matrix i i) nought ≡ false)
+
+abbrev pub Paired : Matrix → ℕ → Type 0
+Paired matrix count = (matrix.height ≡ matrix.width) × (count ≡ matrix.width)
+
+abbrev pub Ready : Matrix → ℕ → Type 0
+Ready matrix count = Paired matrix count × Pivots matrix matrix.width
+
+abbrev pub Blocked : Matrix → ℕ → Error → Type 0
+Blocked matrix count error =
+    ((error ≡ Shape) × ((matrix.height ≢ matrix.width) ⊎ (count ≢ matrix.width)))
+      ⊎ (Paired matrix count × ((i : ℕ) × (i < matrix.width) × Pivots matrix i
+        × (((error ≡ NonFinite) × (is_finite (cell matrix i i) ≡ false))
+          ⊎ ((error ≡ Singular) × (is_finite (cell matrix i i) ≡ true) × (eq (cell matrix i i) nought ≡ true)))))
+
+abbrev pub Finite : List Float → Type 0
+Finite out = (k : ℕ) → k < length out → is_finite (item out k) ≡ true
+
+abbrev pub Broken : List Float → Type 0
+Broken out = (k : ℕ) × (k < length out) × (is_finite (item out k) ≡ false)
+
+-- Once the diagonal passes, only a non-finite entry of the specified solution can fail.
+abbrev pub Unsolved : Matrix → ℕ → (List Float → Type 0) → Error → Type 0
+Unsolved matrix count steps error =
+    Blocked matrix count error
+      ⊎ ((error ≡ NonFinite) × Ready matrix count × ((out : List Float) × steps out × Broken out))

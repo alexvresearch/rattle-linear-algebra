@@ -1,4 +1,4 @@
-//! The Cholesky factor of a symmetric matrix, and solving with it.
+//! Triangular systems and the Cholesky factor of a symmetric matrix.
 //!
 //! A contract names the exact 64-bit operations and their order. None claims
 //! how near a rounded solution is to the real one.
@@ -14,6 +14,7 @@ ghost { from Prim.Native.Nat use ◌+◌, ◌*◌, ◌≤◌ };
 ghost { from RattleGenerated.Prelude use Err, Ok };
 ghost { from RattleIeee.Float use Float };
 ghost { from native.List use length };
+ghost { from std.Bool use false, true };
 ghost { from std.List use List };
 ghost { from std.Logic use ◌⊎◌ };
 ghost { from std.Path use ◌≡◌ };
@@ -190,7 +191,7 @@ impl Cholesky {
             return Err(Error::Shape);
         }
         let mut out = down(&self.cells, self.size, target);
-        up(&self.cells, self.size, &mut out);
+        up(&self.cells, self.size, true, &mut out);
         Ok(out)
     }
 }
@@ -216,11 +217,21 @@ fn down(cells: &[f64], size: usize, target: &[f64]) -> Vec<f64>
     out
 }
 
-/// Back substitution with the transposed triangle: each entry from those after it.
-fn up(cells: &[f64], size: usize, line: &mut [f64])
+/// Read a coefficient of the upper system from either storage order.
+#[inline(always)]
+fn coefficient(cells: &[f64], size: usize, transposed: bool, i: usize, k: usize) -> f64
+    requires square { length cells.now ≡ size * size }
+    requires inside { (i < size) × (k < size) }
+    ensures { result ≡ specs.lower_view transposed (tables.cells size cells.now) k i }
+{
+    if transposed { cells[k * size + i] } else { cells[i * size + k] }
+}
+
+/// Back substitution: each entry from those after it.
+fn up(cells: &[f64], size: usize, transposed: bool, line: &mut [f64])
     requires square { length cells.now ≡ size * size }
     requires paired { length line.old ≡ size }
-    ensures { specs.Up size (tables.cells size cells.now) line.old line.new }
+    ensures { specs.Up size (specs.lower_view transposed (tables.cells size cells.now)) line.old line.new }
 {
     let mut i = size;
     while i > 0 {
@@ -228,9 +239,104 @@ fn up(cells: &[f64], size: usize, line: &mut [f64])
         let mut total = MaybeNan::new(line[i]);
         let mut k = i + 1;
         while k < size {
-            total = total - MaybeNan::new(cells[k * size + i]) * MaybeNan::new(line[k]);
+            total = total - MaybeNan::new(coefficient(cells, size, transposed, i, k)) * MaybeNan::new(line[k]);
             k += 1;
         }
-        line[i] = plain(total / MaybeNan::new(cells[i * size + i]));
+        line[i] = plain(total / MaybeNan::new(coefficient(cells, size, transposed, i, i)));
     }
+}
+
+/// Back substitution with a stored upper triangle, leaving the target untouched.
+fn backward(cells: &[f64], size: usize, target: &[f64]) -> Vec<f64>
+    requires square { length cells.now ≡ size * size }
+    requires paired { length target.now ≡ size }
+    ensures { specs.Upper size (tables.cells size cells.now) target.now result }
+{
+    let mut out = target.to_vec();
+    up(cells, size, false, &mut out);
+    out
+}
+
+/// A square system with a matching target and finite, nonzero pivots.
+fn checked_size(matrix: &Matrix, count: usize) -> Result<usize, Error>
+    ensures {
+        elim result [
+          | Err error ↦ specs.Blocked matrix.now count error
+          | Ok size ↦ (size ≡ matrix.now.width) × specs.Ready matrix.now count
+          ]
+    }
+{
+    let size = matrix.cols();
+    if matrix.rows() != size || count != size {
+        return Err(Error::Shape);
+    }
+    let cells = matrix.data();
+    let mut i = 0usize;
+    while i < size {
+        let pivot = cells[i * size + i];
+        if !pivot.is_finite() {
+            return Err(Error::NonFinite);
+        }
+        if pivot == 0.0 {
+            return Err(Error::Singular);
+        }
+        i += 1;
+    }
+    Ok(size)
+}
+
+fn all_finite(cells: &[f64]) -> bool
+    ensures yes { result ≡ true → specs.Finite cells.now }
+    ensures no { result ≡ false → specs.Broken cells.now }
+{
+    let mut k = 0usize;
+    while k < cells.len() {
+        if !cells[k].is_finite() {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Solve using the lower triangle, including its diagonal. Ignore the cells above it.
+pub fn solve_lower(matrix: &Matrix, target: &[f64]) -> Result<Vec<f64>, Error>
+    ensures solved {
+        (it : _) → result ≡ Ok it → specs.Down matrix.now.width (tables.cell matrix.now) target.now it × specs.Finite it
+    }
+    ensures told {
+        elim result [
+          | Err error ↦ specs.Unsolved matrix.now (length target.now)
+              (specs.Down matrix.now.width (tables.cell matrix.now) target.now) error
+          | Ok _ ↦ specs.Ready matrix.now (length target.now)
+          ]
+    }
+{
+    let size = checked_size(matrix, target.len())?;
+    let out = down(matrix.data(), size, target);
+    if !all_finite(&out) {
+        return Err(Error::NonFinite);
+    }
+    Ok(out)
+}
+
+/// Solve using the upper triangle, including its diagonal. Ignore the cells below it.
+pub fn solve_upper(matrix: &Matrix, target: &[f64]) -> Result<Vec<f64>, Error>
+    ensures solved {
+        (it : _) → result ≡ Ok it → specs.Upper matrix.now.width (tables.cell matrix.now) target.now it × specs.Finite it
+    }
+    ensures told {
+        elim result [
+          | Err error ↦ specs.Unsolved matrix.now (length target.now)
+              (specs.Upper matrix.now.width (tables.cell matrix.now) target.now) error
+          | Ok _ ↦ specs.Ready matrix.now (length target.now)
+          ]
+    }
+{
+    let size = checked_size(matrix, target.len())?;
+    let out = backward(matrix.data(), size, target);
+    if !all_finite(&out) {
+        return Err(Error::NonFinite);
+    }
+    Ok(out)
 }
