@@ -40,7 +40,7 @@ indices, integer overflow and panics in the library's own code.
 | [pivots](pivots/src/lib.rt) | Which row each round picks and what it leaves in each cell, every entry of a solution or an inverse, and the determinant |
 | [factors](factors/src/lib.rt) | Cholesky, tridiagonal and pivoted band LU factors and every entry of a `Cholesky::solve`, `TridiagonalLu::solve`, `BandLu::solve`, `solve_lower`, `solve_upper`, `solve_lower_band` or `solve_upper_band` result |
 | [squares](squares/src/lib.rt) | Every rotation that takes in an equation, recorded rotations and replay for `Qr`, and every entry of the fit |
-| [spectra](spectra/src/lib.rt) | Each Givens rotation, both finite Hessenberg factors and the zeros below the first subdiagonal. For symmetric matrices, every QR step, the order of the values and the stopping condition |
+| [spectra](spectra/src/lib.rt) | Each Givens rotation, both finite Hessenberg factors and the zeros below the first subdiagonal. For symmetric matrices, every QR step, the order of the values, the stopping condition and each finite entry of the principal square root |
 | [singular](singular/src/lib.rt) | Every rotation, that the values are in order, and that the method stopped because a whole round found nothing to rotate. Also the rank, every entry of a solution and every cell of the pseudo-inverse |
 | [rotations](rotations/src/lib.rt) | Every cell after two rows or columns are turned into each other, and an order that has each place once. Only the crates inside use it |
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compute the principal [symmetric square root](API.md#symmetric-square-root)
+  with `symmetric_sqrt`, including matrices with zero eigenvalues.
+  See the [sensor covariance example](examples/covariance.rt).
 - Reduce a real square matrix to upper [Hessenberg form](API.md#hessenberg-reduction)
   and keep the orthogonal change of basis. See the [tank example](examples/hessenberg.rt).
 

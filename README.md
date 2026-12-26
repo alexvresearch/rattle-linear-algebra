@@ -30,6 +30,8 @@ floats in [Rattle](https://github.com/anthropics/rattle).
   when columns depend on each other
 - **Hessenberg reduction** of real square matrices with [`Hessenberg`](API.md#hessenberg-reduction) on `main`
 - **Eigenvalues and eigenvectors** of symmetric matrices
+- **Matrix square roots** of symmetric positive semidefinite matrices with
+  [`symmetric_sqrt`](API.md#symmetric-square-root) on `main`
 
 Every public function has a [proved contract](CONTRIBUTING.md#proof-coverage).
 It says exactly what the function returns and when it refuses its input.

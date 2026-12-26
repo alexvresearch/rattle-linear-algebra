@@ -295,6 +295,30 @@ Hessenberg form. The diagonal need not contain the eigenvalues.
 `Shape` means that the matrix is not square, `NonFinite` that a cell is or
 becomes infinite or NaN, and `NoConvergence` that 30 QR steps did not separate the next eigenvalue.
 
+## Symmetric square root
+
+`symmetric_sqrt(&matrix)` returns the principal square root of a real
+symmetric positive semidefinite matrix. For the result `root`,
+`root.multiply(&root)` recovers the input up to rounding. For example, the
+root of `[[5, -5], [-5, 10]]` is `[[2, -1], [-1, 3]]`.
+
+The function calls [`Eigen::new`](#eigenvalues). It reads the diagonal and
+the cells below it and treats the upper triangle as their mirror image.
+Even NaN and infinity in the supplied upper triangle are ignored.
+
+With eigenvectors `V` and eigenvalues `d`, the result is
+`V diag(√d) Vᵀ`. For each `i ≤ j`, the sum starts at zero and adds
+`(V[i,k] * sqrt(d[k])) * V[j,k]` in increasing order of `k`. Each operation
+rounds to 64 bits. Copying the upper triangle to the lower makes the result
+exactly symmetric. A 0 × 0 input gives a 0 × 0 result.
+
+The eigensolver checks the shape first and can return `Shape`, `NonFinite`
+or `NoConvergence`. Zero eigenvalues are allowed. Any negative computed
+eigenvalue gives `NotPositive`, even if rounding made it slightly negative.
+There is no cutoff. A nonfinite entry in the result gives `NonFinite`.
+
+See the [sensor covariance example](examples/covariance.rt).
+
 ## Errors
 
 Every error is an `Error`: `Shape`, `NotPositive`, `Singular`, `NonFinite`,

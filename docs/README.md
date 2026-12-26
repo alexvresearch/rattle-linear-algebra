@@ -18,10 +18,11 @@
 | Columns that may depend on each other, or fewer equations than unknowns | `Svd` |
 | A real square matrix to reduce to upper Hessenberg form (`main` after `0.2.1`) | [`Hessenberg`](../API.md#hessenberg-reduction) |
 | A symmetric matrix, and you want its main directions | `Eigen` |
+| A symmetric positive semidefinite matrix whose square root you need (`main` after `0.2.1`) | [`symmetric_sqrt`](../API.md#symmetric-square-root) |
 
-`Cholesky::new` and `Eigen::new` use the diagonal and the cells below it.
-If you fill both halves of the matrix, check that they agree. Neither
-method reports a mismatch.
+`Cholesky::new`, `Eigen::new` and `symmetric_sqrt` use the diagonal and the
+cells below it. If you fill both halves of the matrix, check that they
+agree. These functions ignore the upper triangle.
 
 ## Solve a tridiagonal system
 
@@ -226,6 +227,22 @@ the pivot test and error order.
 Column `j` of `vectors()` belongs to `values()[j]`. The smallest value comes
 first, so the main direction is the last column. The sign of a column carries
 no meaning. The [example](../examples/axes.rt) picks one to print.
+
+## Generate correlated sensor errors
+
+Start with two independent signals of unit variance. To give the sensor
+errors variances 5 and 10 and covariance 5, multiply each pair of signals
+by the square root of the target covariance matrix.
+
+```rust
+let covariance = Matrix::new(2, 2, vec![5.0, 5.0, 5.0, 10.0])?;
+let gain = symmetric_sqrt(&covariance)?;
+let errors = gain.apply(&[1.0, -1.0])?;
+```
+
+This pair gives errors of 1 and −2 up to rounding. The
+[complete example](../examples/covariance.rt) also checks the covariance
+by multiplying the gain by its transpose.
 
 ## Call the library from proved code
 
