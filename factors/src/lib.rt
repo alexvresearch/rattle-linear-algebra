@@ -1,4 +1,4 @@
-//! Triangular systems and the Cholesky factor of a symmetric matrix.
+//! Triangular systems, tridiagonal systems and Cholesky factors.
 //!
 //! A contract names the exact 64-bit operations and their order. None claims
 //! how near a rounded solution is to the real one.
@@ -10,7 +10,7 @@ use matrices::{Error, Matrix, plain};
 use std::num::MaybeNan;
 
 ghost { use Rattle.matrices.specs as tables };
-ghost { from Prim.Native.Nat use ◌+◌, ◌*◌, ◌≤◌ };
+ghost { from Prim.Native.Nat use ◌+◌, ◌-◌, ◌*◌, ◌≤◌ };
 ghost { from RattleGenerated.Prelude use Err, Ok };
 ghost { from RattleIeee.Float use Float };
 ghost { from native.List use length };
@@ -339,4 +339,154 @@ pub fn solve_upper(matrix: &Matrix, target: &[f64]) -> Result<Vec<f64>, Error>
         return Err(Error::NonFinite);
     }
     Ok(out)
+}
+
+/// Number of entries immediately below or above a diagonal of this length.
+fn span(size: usize) -> usize
+    ensures { result ≡ size - 1 }
+{
+    if size == 0 { 0 } else { size - 1 }
+}
+
+/// Overwrite the two changing bands. The superdiagonal stays as supplied.
+fn eliminate(lower: &mut [f64], diagonal: &mut [f64], upper: &[f64])
+    requires packed { specs.Packed lower.old diagonal.old upper.now }
+    ensures { specs.Bands lower.old diagonal.old upper.now lower.new diagonal.new }
+{
+    let mut k = 0usize;
+    while k < lower.len() {
+        let by = MaybeNan::new(lower[k]) / MaybeNan::new(diagonal[k]);
+        lower[k] = plain(by);
+        diagonal[k + 1] = plain(MaybeNan::new(diagonal[k + 1]) - by * MaybeNan::new(upper[k]));
+        k += 1;
+    }
+}
+
+fn check_pivots(pivots: &[f64]) -> Result<(), Error>
+    ensures {
+        elim result [
+          | Err error ↦ specs.FailedPivot pivots.now error
+          | Ok _ ↦ specs.Clear pivots.now (length pivots.now)
+          ]
+    }
+{
+    let mut i = 0usize;
+    while i < pivots.len() {
+        let pivot = pivots[i];
+        if !pivot.is_finite() {
+            return Err(Error::NonFinite);
+        }
+        if pivot == 0.0 {
+            return Err(Error::Singular);
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+fn sweep(by: &[f64], line: &mut [f64])
+    requires packed { length by.now ≡ length line.old - 1 }
+    ensures { specs.Forward by.now line.old line.new }
+{
+    let mut k = 0usize;
+    while k < by.len() {
+        line[k + 1] = plain(MaybeNan::new(line[k + 1]) - MaybeNan::new(by[k]) * MaybeNan::new(line[k]));
+        k += 1;
+    }
+}
+
+fn remainder(upper: &[f64], line: &[f64], k: usize) -> MaybeNan<f64>
+    requires packed { length upper.now ≡ length line.now - 1 }
+    requires inside { k < length line.now }
+    ensures { result ≡ specs.remainder upper.now line.now line.now k }
+{
+    let value = MaybeNan::new(line[k]);
+    if k < upper.len() {
+        value - MaybeNan::new(upper[k]) * MaybeNan::new(line[k + 1])
+    } else {
+        value
+    }
+}
+
+fn back_sweep(pivots: &[f64], upper: &[f64], line: &mut [f64])
+    requires packed { length upper.now ≡ length line.old - 1 }
+    requires paired { length pivots.now ≡ length line.old }
+    ensures { specs.Reverse pivots.now upper.now line.old line.new }
+{
+    let mut i = line.len();
+    while i > 0 {
+        i -= 1;
+        line[i] = plain(remainder(upper, line, i) / MaybeNan::new(pivots[i]));
+    }
+}
+
+fn substitute(by: &[f64], pivots: &[f64], upper: &[f64], target: &[f64]) -> Vec<f64>
+    requires packed { specs.Packed by.now pivots.now upper.now }
+    requires paired { length target.now ≡ length pivots.now }
+    ensures { specs.Substitutions by.now pivots.now upper.now target.now result }
+{
+    let mut out = target.to_vec();
+    sweep(by, &mut out);
+    back_sweep(pivots, upper, &mut out);
+    out
+}
+
+/// Reusable bidiagonal factors of a tridiagonal system, without row exchanges.
+#[derive(Clone, Debug, Drop)]
+pub struct TridiagonalLu {
+    by: Vec<f64>,
+    pivots: Vec<f64>,
+    upper: Vec<f64>,
+    ghost packed: { (length by ≡ length pivots - 1) × (length upper ≡ length pivots - 1) },
+}
+
+impl TridiagonalLu {
+    /// Thomas elimination. Each outer band has one fewer entry than the
+    /// diagonal, or none for an empty system. Every rounded pivot must be
+    /// finite and nonzero, even if exchanging rows could rescue the system.
+    pub fn new(lower: &[f64], diagonal: &[f64], upper: &[f64]) -> Result<Self, Error>
+        ensures {
+            elim result [
+              | Err error ↦ specs.FailedBands lower.now diagonal.now upper.now error
+              | Ok it ↦ specs.Packed lower.now diagonal.now upper.now
+                  × specs.Bands lower.now diagonal.now upper.now it.by it.pivots
+                  × (it.upper ≡ upper.now) × specs.Clear it.pivots (length it.pivots)
+              ]
+        }
+    {
+        let count = span(diagonal.len());
+        if lower.len() != count || upper.len() != count {
+            return Err(Error::Shape);
+        }
+        let mut by = lower.to_vec();
+        let mut pivots = diagonal.to_vec();
+        eliminate(&mut by, &mut pivots, upper);
+        check_pivots(&pivots)?;
+        Ok(Self { by, pivots, upper: upper.to_vec() })
+    }
+
+    /// The number of equations.
+    pub fn size(&self) -> usize
+        ensures { result ≡ length self.now.pivots }
+    { self.pivots.len() }
+
+    /// Solve for a new right-hand side, keeping the factors and target intact.
+    pub fn solve(&self, target: &[f64]) -> Result<Vec<f64>, Error>
+        ensures {
+            elim result [
+              | Err error ↦ specs.FailedSolve self.now.by self.now.pivots self.now.upper target.now error
+              | Ok out ↦ (length target.now ≡ length self.now.pivots)
+                  × specs.Substitutions self.now.by self.now.pivots self.now.upper target.now out × specs.Finite out
+              ]
+        }
+    {
+        if target.len() != self.size() {
+            return Err(Error::Shape);
+        }
+        let out = substitute(&self.by, &self.pivots, &self.upper, target);
+        if !all_finite(&out) {
+            return Err(Error::NonFinite);
+        }
+        Ok(out)
+    }
 }

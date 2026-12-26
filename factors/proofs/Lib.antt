@@ -21,7 +21,7 @@ from native.List use
     drop, get_or-append, get_or-append_right, get_or-drop, get_or-set-ne, get_or-set_same, get_or-take, length, length-append,
     length-set, length-take_of_le, set, take
 from native.Nat use mul-le-mul_right
-from std.Bool use cond, false, true, ◌&&◌
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
@@ -767,3 +767,221 @@ checked_size-loop-i-preserved known =
             , ap (λ it. eq it tables.nought) here ∙ known.if-pivot-eq0.is )
         ];
     }
+
+-- Each elimination and forward substitution step writes the first untouched cell.
+extended : (line : List Float) (at : ℕ) (value : Float) (want : ℕ → Float)
+    → at < length line
+    → ((j : ℕ) → j < at → tables.number (tables.item line j) ≡ want j)
+    → tables.number value ≡ want at
+    → (j : ℕ) → j ≤ at → tables.number (tables.item (set line at value) j) ≡ want j
+extended line at value want inside done gives j less = elim (new-or-old j at (omega only less)) [
+  | inl under ↦ ap tables.number (get_or-set-ne line at j value tables.nought (omega only under)) ∙ done j under
+  | inr same ↦ subst (λ it. tables.number (tables.item (set line at value) it) ≡ want it) (sym same)
+      (ap tables.number (get_or-set_same line at value tables.nought inside) ∙ gives)
+  ]
+
+pub eliminate-loop-k-init : goal.eliminate-loop-k-init-goal
+eliminate-loop-k-init known =
+    let args = known.args in
+    record {
+      inside = omega;
+      narrow = refl;
+      long = refl;
+      multipliers = λ j less. absurd (omega only less);
+      pivots = λ j less. subst (λ it. tables.number (tables.item args.diagonal.old it)
+          ≡ specs.pivot args.lower.old args.diagonal.old args.upper.now it) (let same : 0 ≡ j = omega only less in same) refl;
+      lower = λ _ _. refl;
+      diagonal = λ _ _. refl;
+    }
+
+pub sweep-loop-k-init : goal.sweep-loop-k-init-goal
+sweep-loop-k-init known =
+    let args = known.args in
+    record {
+      inside = omega;
+      long = refl;
+      done = λ j less. subst (λ it. tables.number (tables.item args.line.old it)
+          ≡ specs.swept args.by.now args.line.old it) (let same : 0 ≡ j = omega only less in same) refl;
+      rest = λ _ _. refl;
+    }
+
+pub check_pivots-returns-then-not-is_finite : goal.check_pivots-returns-then-not-is_finite-goal
+check_pivots-returns-then-not-is_finite known =
+    let i = known.loop-i.i in
+    let pivots = known.args.pivots.now in
+    let at = read pivots i known.element-pivots.value known.element-pivots.is in
+    (i, at_bound pivots i known.element-pivots.is, known.loop-i.invariant.done,
+       inl (refl, ap is_finite at ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is))
+
+pub check_pivots-returns-then-pivot-eq0 : goal.check_pivots-returns-then-pivot-eq0-goal
+check_pivots-returns-then-pivot-eq0 known =
+    let i = known.loop-i.i in
+    let pivots = known.args.pivots.now in
+    let at = read pivots i known.element-pivots.value known.element-pivots.is in
+    (i, at_bound pivots i known.element-pivots.is, known.loop-i.invariant.done,
+       inr (refl, ap is_finite at ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is,
+         ap (λ it. eq it tables.nought) at ∙ known.if-pivot-eq0.is))
+
+pub check_pivots-loop-i-preserved : goal.check_pivots-loop-i-preserved-goal
+check_pivots-loop-i-preserved known =
+    let i = known.loop-i.i in
+    let pivots = known.args.pivots.now in
+    let at = read pivots i known.element-pivots.value known.element-pivots.is in
+    let next = known.i.is in
+    let inside = at_bound pivots i known.element-pivots.is in
+    record {
+      inside = omega only (inside, next);
+      done = λ k less. elim (new-or-old k i (omega only (less, next))) [
+        | inl under ↦ known.loop-i.invariant.done k under
+        | inr same ↦
+            let here = ap (tables.item pivots) same ∙ at in
+            ( ap is_finite here ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+            , ap (λ it. eq it tables.nought) here ∙ known.if-pivot-eq0.is )
+        ];
+    }
+
+pub eliminate-loop-k-preserved : goal.eliminate-loop-k-preserved-goal
+eliminate-loop-k-preserved known =
+    let args = known.args in
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let low = known.loop-k.lower in
+    let diag = known.loop-k.diagonal in
+    let upper = args.upper.now in
+    let inside = at_bound low k known.element-lower.is in
+    let after = at_bound diag (k + 1) known.element-diagonal-2.is in
+    let next = known.k.is in
+    let place : k + 1 ≡ suc k = omega in
+    let by = known.plain-lower.result in
+    let value = known.plain-diagonal.result in
+    let multiplier = specs.multiplier args.lower.old args.diagonal.old upper in
+    let pivot = specs.pivot args.lower.old args.diagonal.old upper in
+    let quotient : known.new.result ≡ tables.number (tables.item args.lower.old k) =
+      known.new.ensures.value ∙ ap tables.number (sym (read low k known.element-lower.value known.element-lower.is) ∙ old.lower k (omega)) in
+    let divisor = known.new-2.ensures.value
+      ∙ ap tables.number (sym (read diag k known.element-diagonal.value known.element-diagonal.is)) ∙ old.pivots k (omega) in
+    let reduced : known.by.result ≡ multiplier k = known.by.is ∙ ap₂ (div binary64) quotient divisor in
+    let factor : tables.number by ≡ multiplier k = known.plain-lower.ensures.value ∙ reduced in
+    let start = known.new-3.ensures.value ∙ ap tables.number
+      (sym (read diag (k + 1) known.element-diagonal-2.value known.element-diagonal-2.is)
+        ∙ old.diagonal (k + 1) (omega) ∙ ap (tables.item args.diagonal.old) place) in
+    let top = known.new-4.ensures.value ∙ ap tables.number (sym (read upper k known.element-upper.value known.element-upper.is)) in
+    let gives : tables.number value ≡ pivot (k + 1) =
+      known.plain-diagonal.ensures.value ∙ ap₂ (sub binary64) start
+        (ap₂ (mul binary64) reduced top) ∙ ap pivot (sym place) in
+    record {
+      inside = omega only (inside, old.narrow, next);
+      narrow = length-set low k by ∙ old.narrow;
+      long = length-set diag (k + 1) value ∙ old.long;
+      multipliers = λ j less. extended low k by multiplier inside old.multipliers factor j (omega only (less, next));
+      pivots = λ j less. extended diag (k + 1) value pivot after (λ m under. old.pivots m (omega only under)) gives j (omega only (less, next));
+      lower = λ j past. get_or-set-ne low k j by tables.nought (omega only (past, next)) ∙ old.lower j (omega only (past, next));
+      diagonal = λ j past. get_or-set-ne diag (k + 1) j value tables.nought (omega only (past, next)) ∙ old.diagonal j (omega only (past, next));
+    }
+
+pub sweep-loop-k-preserved : goal.sweep-loop-k-preserved-goal
+sweep-loop-k-preserved known =
+    let args = known.args in
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let line = known.loop-k.line in
+    let inside = at_bound args.by.now k known.element-by.is in
+    let after = at_bound line (k + 1) known.element-line.is in
+    let next = known.k.is in
+    let place : k + 1 ≡ suc k = omega in
+    let value = known.plain-line.result in
+    let want = specs.swept args.by.now args.line.old in
+    let start = known.new.ensures.value ∙ ap tables.number
+      (sym (read line (k + 1) known.element-line.value known.element-line.is)
+        ∙ old.rest (k + 1) (omega) ∙ ap (tables.item args.line.old) place) in
+    let by = known.new-2.ensures.value ∙ ap tables.number (sym (read args.by.now k known.element-by.value known.element-by.is)) in
+    let before = known.new-3.ensures.value ∙ ap tables.number
+      (sym (read line k known.element-line-2.value known.element-line-2.is)) ∙ old.done k (omega) in
+    let gives : tables.number value ≡ want (k + 1) = known.plain-line.ensures.value
+      ∙ ap₂ (sub binary64) start (ap₂ (mul binary64) by before) ∙ ap want (sym place) in
+    record {
+      inside = omega only (inside, next);
+      long = length-set line (k + 1) value ∙ old.long;
+      done = λ j less. extended line (k + 1) value want after (λ m under. old.done m (omega only under)) gives j (omega only (less, next));
+      rest = λ j past. get_or-set-ne line (k + 1) j value tables.nought (omega only (past, next)) ∙ old.rest j (omega only (past, next));
+    }
+
+-- Only the current unmodified entry and its solved neighbour affect a row.
+remaining : (upper start work target out : List Float) (i : ℕ)
+    → tables.item start i ≡ tables.item target i
+    → tables.item work (suc i) ≡ tables.item out (suc i)
+    → specs.remainder upper start work i ≡ specs.remainder upper target out i
+remaining upper start work target out i here next =
+    ap₂ (λ a b. cond (ltb i (length upper))
+      (sub binary64 (tables.number a) (mul binary64 (tables.number (tables.item upper i)) (tables.number b)))
+      (tables.number a)) here next
+
+pub back_sweep-loop-i-preserved : goal.back_sweep-loop-i-preserved-goal
+back_sweep-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.i.result in
+    let args = known.args in
+    let pivots = args.pivots.now in
+    let upper = args.upper.now in
+    let target = args.line.old in
+    let line = known.loop-i.line in
+    let value = known.plain-line.result in
+    let more = set line i value in
+    let some = known.loop-i-test.is in
+    let step = known.i.is in
+    let inside = old.inside in
+    let kept : (k : ℕ) → i < k → tables.item line k ≡ tables.item more k =
+      λ k past. sym (get_or-set-ne line i k value tables.nought (omega only past)) in
+    let fresh : tables.item more i ≡ value = get_or-set_same line i value tables.nought
+      (omega only (old.long, step, some, inside, known.requires.paired)) in
+    let gives : tables.number value ≡ specs.entry pivots upper target more i =
+      known.plain-line.ensures.value ∙ ap₂ (div binary64)
+        (known.remainder.ensures.value ∙ remaining upper line line target more i
+          (old.rest i (omega only (some, step))) (kept (suc i) (omega)))
+        (known.new.ensures.value ∙ ap tables.number (sym (read pivots i known.element-pivots.value known.element-pivots.is))) in
+    record {
+      inside = omega only (step, inside);
+      long = length-set line i value ∙ old.long;
+      rest = λ k less. get_or-set-ne line i k value tables.nought (omega only less) ∙ old.rest k (omega only (less, step));
+      done = λ k low less. elim (here-or-past k i low) [
+        | inl past ↦ ap tables.number (sym (kept k past)) ∙ old.done k (omega only (past, step)) less
+            ∙ ap (λ it. div binary64 it (tables.number (tables.item pivots k)))
+                (remaining upper target line target more k refl (kept (suc k) (omega only past)))
+        | inr same ↦ subst (λ it. tables.number (tables.item more it) ≡ specs.entry pivots upper target more it) (sym same)
+            (ap tables.number fresh ∙ gives)
+        ];
+    }
+
+pub substitute-returns : goal.substitute-returns-goal
+substitute-returns known =
+    let args = known.args in
+    let start = known.deref_mut.ensures.before ∙ all_equal same-number _ _ known.to_vec-out.ensures.value in
+    let middle = known.deref_mut.result.new in
+    let between = known.deref_mut-2.ensures.before ∙ sym known.deref_mut.ensures.after in
+    let back = specs.Reverse args.pivots.now args.upper.now in
+    ( middle
+    , subst (λ it. specs.Forward args.by.now it middle) start known.sweep.ensures.value
+    , subst (back middle) known.deref_mut-2.ensures.after
+        (subst (λ it. back it known.deref_mut-2.result.new) between known.back_sweep.ensures.value) )
+
+pub remainder-returns : goal.remainder-returns-goal
+remainder-returns known =
+    let args = known.args in
+    let upper = args.upper.now in
+    let line = args.line.now in
+    let k = args.k in
+    let start = known.new-value.ensures.value ∙ ap tables.number (sym (read line k known.element-line.value known.element-line.is)) in
+    let top = tables.number (tables.item upper k) in
+    let next = tables.number (tables.item line (suc k)) in
+    let here = tables.number (tables.item line k) in
+    let choose : Bool → Float = λ bit. cond bit (sub binary64 here (mul binary64 top next)) here in
+    elim known.if-k-len.branch [
+      | inl way ↦ way.value-is ∙ ap₂ (sub binary64) start
+          (ap₂ (mul binary64)
+            (way.new.ensures.value ∙ ap tables.number (sym (read upper k way.element-upper.value way.element-upper.is)))
+            (way.new-then-k-len.ensures.value ∙ ap tables.number (sym (read line (k + 1) way.element-line-2.value way.element-line-2.is)
+                ∙ ap (tables.item line) (omega))))
+          ∙ ap choose (sym (is-below k (length upper) (at_bound upper k way.element-upper.is)))
+      | inr way ↦ way.value-is ∙ start ∙ ap choose (sym (not-below k (length upper)
+          (omega only (way.if-k-len.is, known.len.ensures.value))))
+      ]

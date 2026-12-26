@@ -144,3 +144,74 @@ abbrev pub Unsolved : Matrix → ℕ → (List Float → Type 0) → Error → T
 Unsolved matrix count steps error =
     Blocked matrix count error
       ⊎ ((error ≡ NonFinite) × Ready matrix count × ((out : List Float) × steps out × Broken out))
+
+-- Thomas elimination. The diagonal in row zero is unchanged. Each later
+-- pivot uses the rounded multiplier of the preceding row.
+abbrev pub pivot : (lower diagonal upper : List Float) → ℕ → Float
+pivot lower diagonal upper zero = number (item diagonal 0)
+pivot lower diagonal upper (suc k) =
+    sub binary64 (number (item diagonal (suc k)))
+      (mul binary64 (div binary64 (number (item lower k)) (pivot lower diagonal upper k)) (number (item upper k)))
+
+abbrev pub multiplier : (lower diagonal upper : List Float) → ℕ → Float
+multiplier lower diagonal upper k = div binary64 (number (item lower k)) (pivot lower diagonal upper k)
+
+abbrev pub Packed : (lower diagonal upper : List Float) → Type 0
+Packed lower diagonal upper =
+    (length lower ≡ length diagonal - 1) × (length upper ≡ length diagonal - 1)
+
+abbrev pub Bands : (lower diagonal upper by pivots : List Float) → Type 0
+Bands lower diagonal upper by pivots =
+    (length by ≡ length lower) × (length pivots ≡ length diagonal)
+      × ((k : ℕ) → k < length lower → number (item by k) ≡ multiplier lower diagonal upper k)
+      × ((k : ℕ) → k < length diagonal → number (item pivots k) ≡ pivot lower diagonal upper k)
+
+abbrev pub Clear : List Float → ℕ → Type 0
+Clear pivots count =
+    (i : ℕ) → i < count → (is_finite (item pivots i) ≡ true) × (eq (item pivots i) nought ≡ false)
+
+abbrev pub FailedPivot : List Float → Error → Type 0
+FailedPivot pivots error =
+    (i : ℕ) × (i < length pivots) × Clear pivots i
+      × (((error ≡ NonFinite) × (is_finite (item pivots i) ≡ false))
+        ⊎ ((error ≡ Singular) × (is_finite (item pivots i) ≡ true) × (eq (item pivots i) nought ≡ true)))
+
+abbrev pub FailedBands : (lower diagonal upper : List Float) → Error → Type 0
+FailedBands lower diagonal upper error =
+    ((error ≡ Shape) × ((length lower ≢ length diagonal - 1) ⊎ (length upper ≢ length diagonal - 1)))
+      ⊎ (Packed lower diagonal upper × ((by pivots : List Float) × Bands lower diagonal upper by pivots × FailedPivot pivots error))
+
+-- Forward substitution in the unit lower bidiagonal factor.
+abbrev pub swept : (by target : List Float) → ℕ → Float
+swept by target zero = number (item target 0)
+swept by target (suc k) =
+    sub binary64 (number (item target (suc k))) (mul binary64 (number (item by k)) (swept by target k))
+
+abbrev pub Forward : (by target line : List Float) → Type 0
+Forward by target line =
+    (length line ≡ length target) × ((k : ℕ) → k < length target → number (item line k) ≡ swept by target k)
+
+-- The last row has no upper neighbour. In particular, do no subtraction there.
+abbrev pub remainder : (upper target out : List Float) → ℕ → Float
+remainder upper target out k =
+    cond (ltb k (length upper))
+      (sub binary64 (number (item target k)) (mul binary64 (number (item upper k)) (number (item out (suc k)))))
+      (number (item target k))
+
+abbrev pub entry : (pivots upper target out : List Float) → ℕ → Float
+entry pivots upper target out k =
+    div binary64 (remainder upper target out k) (number (item pivots k))
+
+abbrev pub Reverse : (pivots upper target out : List Float) → Type 0
+Reverse pivots upper target out =
+    (length out ≡ length target) × ((k : ℕ) → k < length target → number (item out k) ≡ entry pivots upper target out k)
+
+abbrev pub Substitutions : (by pivots upper target out : List Float) → Type 0
+Substitutions by pivots upper target out =
+    (middle : List Float) × Forward by target middle × Reverse pivots upper middle out
+
+abbrev pub FailedSolve : (by pivots upper target : List Float) → Error → Type 0
+FailedSolve by pivots upper target error =
+    WrongLength (length target) (length pivots) error
+      ⊎ ((error ≡ NonFinite) × (length target ≡ length pivots)
+        × ((out : List Float) × Substitutions by pivots upper target out × Broken out))

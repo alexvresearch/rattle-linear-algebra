@@ -125,3 +125,47 @@ all_finite = record {
     done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
   };
 }
+
+abbrev pub eliminate : goal.eliminate-given {0}
+eliminate = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.args.lower.old;
+    narrow : length now.lower.old ≡ length now.args.lower.old;
+    long : length now.diagonal.old ≡ length now.args.diagonal.old;
+    multipliers : (j : ℕ) → j < now.k → tables.number (tables.item now.lower.old j)
+      ≡ specs.multiplier now.args.lower.old now.args.diagonal.old now.upper.now j;
+    pivots : (j : ℕ) → j ≤ now.k → tables.number (tables.item now.diagonal.old j)
+      ≡ specs.pivot now.args.lower.old now.args.diagonal.old now.upper.now j;
+    lower : (j : ℕ) → now.k ≤ j → tables.item now.lower.old j ≡ tables.item now.args.lower.old j;
+    diagonal : (j : ℕ) → now.k < j → tables.item now.diagonal.old j ≡ tables.item now.args.diagonal.old j;
+  };
+}
+
+abbrev pub check_pivots : goal.check_pivots-given {0}
+check_pivots = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.pivots.now;
+    done : specs.Clear now.pivots.now now.i;
+  };
+}
+
+abbrev pub sweep : goal.sweep-given {0}
+sweep = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.by.now;
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → j ≤ now.k → tables.number (tables.item now.line.old j) ≡ specs.swept now.by.now now.args.line.old j;
+    rest : (j : ℕ) → now.k < j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+}
+
+abbrev pub back_sweep : goal.back_sweep-given {0}
+back_sweep = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.pivots.now;
+    long : length now.line.old ≡ length now.args.line.old;
+    rest : (j : ℕ) → j < now.i → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+    done : (j : ℕ) → now.i ≤ j → j < length now.pivots.now → tables.number (tables.item now.line.old j)
+      ≡ specs.entry now.pivots.now now.upper.now now.args.line.old now.line.old j;
+  };
+}
