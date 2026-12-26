@@ -44,6 +44,10 @@ cell of each column as the pivot. Keep it to solve several times.
 | `size()`, `order()` | The number of rows, and the row of the matrix that each row came from. |
 | `data()` | Both triangles in one table. The lower one's diagonal is all ones and is not stored. |
 
+`Lu::solve`, `Lu::solve_matrix` and `Lu::inverse` can return infinite or NaN
+entries without an error. The `NonFinite` check in `Lu::new` covers only
+the factorization.
+
 `determinant(&matrix)` is a shortcut that also gives `0.0` for a singular
 matrix. Rounding can hide that a matrix is singular, so a tiny pivot or a very
 large answer deserves a second look.
@@ -56,7 +60,7 @@ so it does not notice a matrix that is not symmetric.
 | Call | Result |
 | --- | --- |
 | `Cholesky::new(&matrix)` | The lower triangle whose product with its own transpose is the matrix. `Shape` if it is not square, `NotPositive` if a pivot is not a positive finite number. |
-| `solve(&target)` | The vector whose product with the matrix is `target`. |
+| `solve(&target)` | `Shape` if the length differs from `size()`. Otherwise the solution, which can contain infinity or NaN. |
 | `size()`, `data()` | The number of rows, and the triangle with zeros above it. |
 
 ## Least squares
@@ -71,9 +75,10 @@ so it does not notice a matrix that is not symmetric.
 `absorb` needs a row of `size + 1` cells. Like `Matrix::row`, it has that as a
 condition for proved code and not as an error.
 
-The others return `Shape` for sizes that do not fit, `InvalidPenalty` for a negative
-or non-finite penalty, `Singular` if some columns are combinations of others,
-and `NonFinite` if the numbers overflow.
+`Triangle::new` and `least_squares` return `Shape` for sizes that do not fit
+and `InvalidPenalty` for a negative or non-finite penalty. `Triangle::solve`
+and `least_squares` return `Singular` if a pivot is too close to zero, or
+`NonFinite` for a non-finite entry in the triangle or the solution.
 
 ## Singular values
 

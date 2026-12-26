@@ -6,13 +6,16 @@ library covers.
 
 ## Available on main
 
+The [timings](benches/README.md) compare 500 × 500 matrices on one core
+under Rosetta on an Apple M4 Pro.
+
 | Area | Supported today | Limits |
 | --- | --- | --- |
 | Matrices | Dense `f64` matrices, products, sums, trace, norms | One thread. No views of a part of a matrix |
-| Systems | LU with row swaps, Cholesky, inverse, determinant | Not split into blocks, so large sizes make poor use of the cache |
-| Least squares | With or without a penalty, whole or one equation at a time | A penalty needs columns that do not depend on each other |
-| Singular values | Any matrix, with rank, condition number and pseudo-inverse | At 500 rows it takes about 3.5 times as long as NumPy |
-| Eigenvalues | Symmetric matrices | Always finds every value and every vector. At 500 rows it takes about 3 times as long as NumPy |
+| Systems | LU with row swaps, Cholesky, inverse, determinant | LU processes up to four columns at a time. A solve took 2.0 times as long as NumPy. |
+| Least squares | With or without a penalty, all at once or one equation at a time | Without a penalty, dependent columns can give `Singular`. Use `Svd` for the shortest solution. |
+| Singular values | Any matrix, with rank, condition number and pseudo-inverse | Computing the values and vectors took 4.0 times as long as NumPy. |
+| Eigenvalues | Symmetric matrices | Always computes all values and vectors. This took 3.4 times as long as NumPy. |
 
 ## Next
 
@@ -21,6 +24,6 @@ library covers.
 
 ## Later
 
-- Products and factors in blocks, and on several threads.
+- Larger blocks and multiple threads for matrix products and factorizations.
 - Eigenvalues of matrices that are not symmetric.
 - 32-bit floats and complex numbers.

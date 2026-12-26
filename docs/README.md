@@ -7,11 +7,15 @@
 | You have | Use |
 | --- | --- |
 | As many equations as unknowns | `Lu` |
-| The same, and the matrix is a covariance, a kernel or another symmetric, positive definite one | `Cholesky` |
+| A symmetric, positive definite matrix | `Cholesky` |
 | More equations than unknowns, with noise | `least_squares` |
 | Equations that arrive one by one, or too many for memory | `Triangle` |
 | Columns that may depend on each other, or fewer equations than unknowns | `Svd` |
 | A symmetric matrix, and you want its main directions | `Eigen` |
+
+`Cholesky::new` and `Eigen::new` use the diagonal and the cells below it.
+If you fill both halves of the matrix, check that they agree. Neither
+method reports a mismatch.
 
 ## Solve more than once
 
@@ -28,9 +32,12 @@ You rarely need the inverse. `solve` does less work and rounds less often.
 
 ## Judge an answer
 
-Every step rounds to 64 bits. A matrix that is close to singular can turn
-those small errors into large ones. Put the answer back into the equations to
-see how well it fits.
+Each floating-point operation rounds to `f64`. A matrix that is close to singular
+can turn small errors into large ones. Check each entry with `is_finite()`
+first. The [square system solvers](../API.md#square-systems) can return
+infinity or NaN without an error.
+
+Put the answer back into the equations to see how well it fits.
 
 ```rust
 let mut miss = matrix.apply(&answer)?;
@@ -39,17 +46,24 @@ while i < miss.len() {
     miss[i] -= target[i];
     i += 1;
 }
-println!("{}", norm(&miss) / norm(&target));
+let scale = norm(&target);
+if scale == 0.0 {
+    println!("absolute residual: {}", norm(&miss));
+} else {
+    println!("relative residual: {}", norm(&miss) / scale);
+}
 ```
 
-A result near `1e-16` is as good as it gets. If it is much larger, look at the
-units of your columns or at columns that nearly repeat each other.
+A small residual means the answer fits the equations. If two columns
+nearly repeat each other, very different answers can fit equally well.
 
 ## Handle columns that depend on each other
 
-`least_squares` returns `Singular` when one column is a combination of others,
-since many answers fit equally well. `Svd` picks the shortest of them. The
-[example](../examples/overlap.rt) has the same temperature in two units.
+When one column is a combination of others, many answers fit equally well.
+With zero penalty, `least_squares` can return `Singular`. A positive penalty
+changes the fit. To keep the original problem and pick the shortest solution,
+use `Svd`. The [example](../examples/overlap.rt) has the same temperature in
+two units.
 
 ```rust
 let parts = Svd::new(&matrix)?;

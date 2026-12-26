@@ -15,6 +15,13 @@ The [runner](../run) streams the sources to a pinned container and compiles
 the program with `--unproved`. Put your own program under `examples/` and pass
 its path to `./run`.
 
+If you use `--unproved`, check the inputs to `Matrix::row` and
+`Triangle::absorb` yourself. Neither method returns an error for a bad input.
+
+- Before `matrix.row(i)`, check that `i < matrix.rows()`.
+- Before `fit.absorb(&mut row)`, check that `row.len() == fit.size() + 1`.
+  The last cell holds the response. The call may overwrite cells in the row.
+
 ## Use a compiler that you built
 
 By default `./run` uses a [container image](https://github.com/rattle-tools/rattle-toolchain)
@@ -118,6 +125,9 @@ Run `./run prove` in the library checkout to check it.
 
 ## Call the library from proved code
 
-The target works in a proved library too. To name the terms that the contracts
-use, such as `Rattle.matrices.specs`, also depend on
-`@rattle_linear_algebra//matrices`.
+The same target works in a proved library. Your proof must establish the
+conditions above. For example, a guard of `matrix.rows() > 0` supplies the
+bound for `matrix.row(0)`.
+
+To name terms from the contracts, such as `Rattle.matrices.specs`, also
+depend on `@rattle_linear_algebra//matrices`.
