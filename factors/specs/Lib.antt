@@ -215,3 +215,67 @@ FailedSolve by pivots upper target error =
     WrongLength (length target) (length pivots) error
       ⊎ ((error ≡ NonFinite) × (length target ≡ length pivots)
         × ((out : List Float) × Substitutions by pivots upper target out × Broken out))
+
+-- The first column holds the diagonal. Check it in physical row order.
+abbrev pub BandShape : Matrix → ℕ → Type 0
+BandShape bands rows = (rows ≡ bands.height) × (0 < bands.height → 0 < bands.width)
+
+abbrev pub BandPivots : Matrix → ℕ → Type 0
+BandPivots bands count =
+    (i : ℕ) → i < count → (is_finite (cell bands i 0) ≡ true) × (eq (cell bands i 0) nought ≡ false)
+
+abbrev pub BandReady : Matrix → ℕ → Type 0
+BandReady bands rows = BandShape bands rows × BandPivots bands bands.height
+
+abbrev pub BandBlocked : Matrix → ℕ → Error → Type 0
+BandBlocked bands rows error =
+    ((error ≡ Shape) × ((rows ≢ bands.height) ⊎ ((bands.width ≡ 0) × (0 < bands.height))))
+      ⊎ (BandShape bands rows × ((i : ℕ) × (i < bands.height) × BandPivots bands i
+        × (((error ≡ NonFinite) × (is_finite (cell bands i 0) ≡ false))
+          ⊎ ((error ≡ Singular) × (is_finite (cell bands i 0) ≡ true) × (eq (cell bands i 0) nought ≡ true)))))
+
+-- At step i there are i solved rows. Read at most width - 1 of them,
+-- in ascending column order, even when the rows are solved backwards.
+abbrev pub band_row : Bool → ℕ → ℕ → ℕ
+band_row upper size i = cond upper (size - 1 - i) i
+
+abbrev pub reach : ℕ → ℕ → ℕ
+reach width i = i - (i - (width - 1))
+
+abbrev pub distance : Bool → ℕ → ℕ → ℕ
+distance upper count k = cond upper (k + 1) (count - k)
+
+abbrev pub band_sum : Bool → Matrix → Matrix → List Float → (i j count : ℕ) → Float
+band_sum upper bands target out i j count =
+    let row = band_row upper target.height in
+    let offset = distance upper (reach bands.width i) in
+    taken (λ k. cell bands (row i) (offset k))
+      (λ k. cells target.width out (row (i - offset k)) j) count (cell target (row i) j)
+
+abbrev pub band_entry : Bool → Matrix → Matrix → List Float → (i j : ℕ) → Float
+band_entry upper bands target out i j =
+    div binary64 (band_sum upper bands target out i j (reach bands.width i))
+      (number (cell bands (band_row upper target.height i) 0))
+
+abbrev pub BandCell : Bool → Matrix → Matrix → List Float → (i j : ℕ) → Type 0
+BandCell upper bands target out i j =
+    number (cells target.width out (band_row upper target.height i) j) ≡ band_entry upper bands target out i j
+
+abbrev pub BandRows : Bool → Matrix → Matrix → List Float → ℕ → Type 0
+BandRows upper bands target out count =
+    (i j : ℕ) → i < count → j < target.width → BandCell upper bands target out i j
+
+abbrev pub BandSolution : Bool → Matrix → Matrix → List Float → Type 0
+BandSolution upper bands target out =
+    (length out ≡ length target.values) × BandRows upper bands target out target.height
+
+abbrev pub BandResult : Bool → Matrix → Matrix → Matrix → Type 0
+BandResult upper bands target answer =
+    BandReady bands target.height × (answer.height ≡ target.height) × (answer.width ≡ target.width)
+      × BandSolution upper bands target answer.values × Finite answer.values
+
+abbrev pub BandFailure : Bool → Matrix → Matrix → Error → Type 0
+BandFailure upper bands target error =
+    BandBlocked bands target.height error
+      ⊎ ((error ≡ NonFinite) × BandReady bands target.height
+        × ((out : List Float) × BandSolution upper bands target out × Broken out))

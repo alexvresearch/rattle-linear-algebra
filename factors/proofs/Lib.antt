@@ -1,6 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub mod Triangles
+pub mod Band
+use Rattle.factors.crate.proofs.Band as band
 use Rattle.factors.crate.needs {𝓁} as goal
 use Rattle.factors.specs as specs
 use Rattle.matrices.specs as tables
@@ -985,3 +987,152 @@ remainder-returns known =
       | inr way ↦ way.value-is ∙ start ∙ ap choose (sym (not-below k (length upper)
           (omega only (way.if-k-len.is, known.len.ensures.value))))
       ]
+
+-- Connect a table read to the physical row and diagonal offset of the solve.
+band-read : (matrix : Matrix) (values : List Float) (width row col i j : ℕ) (value : Float)
+    → values ≡ matrix.values → width ≡ matrix.width → row ≡ i → col ≡ j
+    → tables.cells width values row col ≡ value → value ≡ tables.cell matrix i j
+band-read matrix values width row col i j value stored wide here offset read-at =
+    sym read-at ∙ ap₂ (λ w list. tables.cells w list row col) wide stored ∙ ap₂ (tables.cell matrix) here offset
+
+pub band_entry-loop-k-init : goal.band_entry-loop-k-init-goal
+band_entry-loop-k-init known =
+    let args = known.args in
+    let target = args.target.now in
+    let row = known.band_row-row.result in
+    let cols = known.cols-cols.result in
+    let values = known.data-values.result.now in
+    let here = known.band_row-row.ensures.row ∙ ap (λ n. specs.band_row args.upper n args.i) known.rows-size.ensures.value in
+    let start = band-read target values cols row args.j _ args.j known.element-values.value
+      known.data-values.ensures.value known.cols-cols.ensures.value here refl
+      (read values (row * cols + args.j) known.element-values.value known.element-values.is) in
+    record {
+      inside = omega;
+      total = known.new-total.ensures.value ∙ ap tables.number start;
+    }
+
+pub band_entry-loop-k-preserved : goal.band_entry-loop-k-preserved-goal
+band_entry-loop-k-preserved known =
+    let args = known.args in
+    let target = args.target.now in
+    let bands = args.bands.now in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let row = known.band_row-row.result in
+    let peer = known.band_row-peer.result in
+    let cols = known.cols-cols.result in
+    let width = known.cols-width.result in
+    let cells = known.data-cells.result.now in
+    let offset = known.distance-offset.result in
+    let count = known.reach-count.ensures.count ∙ ap (λ w. specs.reach w args.i) known.cols-width.ensures.value in
+    let d = known.distance-offset.ensures.offset ∙ ap (λ n. specs.distance args.upper n k) count in
+    let here = known.band_row-row.ensures.row ∙ ap (λ n. specs.band_row args.upper n args.i) known.rows-size.ensures.value in
+    let from = known.band_row-peer.ensures.row ∙ ap₂ (λ n t. specs.band_row args.upper n (args.i - t)) known.rows-size.ensures.value d in
+    let left = band-read bands cells width row offset _ _ known.element-cells.value
+      known.data-cells.ensures.value known.cols-width.ensures.value here d
+      (read cells (row * width + offset) known.element-cells.value known.element-cells.is) in
+    let right = sym (read args.out.now (peer * cols + args.j) known.element-out.value known.element-out.is)
+      ∙ ap₂ (λ w r. tables.cells w args.out.now r args.j) known.cols-cols.ensures.value from in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      total = known.total.is
+        ∙ ap₂ (sub binary64) known.loop-k.invariant.total
+          (ap₂ (mul binary64) (known.new.ensures.value ∙ ap tables.number left) (known.new-2.ensures.value ∙ ap tables.number right))
+        ∙ ap (specs.band_sum args.upper bands target args.out.now args.i args.j) (sym next);
+    }
+
+pub band_entry-returns : goal.band_entry-returns-goal
+band_entry-returns known =
+    let args = known.args in
+    let bands = args.bands.now in
+    let row = known.band_row-row.result in
+    let width = known.cols-width.result in
+    let cells = known.data-cells.result.now in
+    let here = known.band_row-row.ensures.row ∙ ap (λ n. specs.band_row args.upper n args.i) known.rows-size.ensures.value in
+    let pivot = band-read bands cells width row 0 _ 0 known.element-cells.value
+      known.data-cells.ensures.value known.cols-width.ensures.value here refl
+      (read cells (row * width + 0) known.element-cells.value known.element-cells.is) in
+    let last : known.loop-k.k ≡ known.reach-count.result = omega only (known.loop-k.invariant.inside, known.loop-k-test.is) in
+    let count = last ∙ known.reach-count.ensures.count ∙ ap (λ w. specs.reach w args.i) known.cols-width.ensures.value in
+    known.plain.ensures.value ∙ ap₂ (div binary64)
+      (known.loop-k.invariant.total ∙ ap (specs.band_sum args.upper bands args.target.now args.out.now args.i args.j) count)
+      (known.new-3.ensures.value ∙ ap tables.number pivot)
+
+pub band_sweep-loop-j-preserved : goal.band_sweep-loop-j-preserved-goal
+band_sweep-loop-j-preserved known =
+    let args = known.args in
+    let target = args.target.now in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let out = known.loop-j.out in
+    let value = known.band_entry-out.result in
+    let p = known.band_row-row.result * known.cols-cols.result + j in
+    let here = known.band_row-row.ensures.row ∙ ap (λ n. specs.band_row args.upper n i) known.rows-size.ensures.value in
+    let at = ap₂ (λ row width. row * width + j) here known.cols-cols.ensures.value in
+    let written = band.write args.upper args.bands.now target out i j p value
+      (omega only (known.loop-i-test.is, known.rows-size.ensures.value))
+      (omega only (known.loop-j-test.is, known.cols-cols.ensures.value))
+      (at_bound out p known.element-out.is) at known.band_entry-out.ensures.value old.done old.line in
+    record {
+      inside = omega only (known.loop-j-test.is, known.j.is);
+      long = length-set out p value ∙ old.long;
+      done = written.0;
+      line = λ l less. written.1 l (omega only (less, known.j.is));
+    }
+
+pub check_band-returns-then-not-is_finite : goal.check_band-returns-then-not-is_finite-goal
+check_band-returns-then-not-is_finite known =
+    let bands = known.args.bands.now in
+    let i = known.loop-i.i in
+    let cells = known.data-cells.result.now in
+    let width = known.cols-width.result in
+    let value = known.element-cells.value in
+    let at = sym (band-read bands cells width i 0 i 0 value known.data-cells.ensures.value known.cols-width.ensures.value refl refl
+      (read cells (i * width + 0) value known.element-cells.is)) in
+    let wide : 0 < bands.width = elim known.not-then-width-eq0.branch [
+      | inl way ↦ omega only (way.if-width-eq0.is, known.cols-width.ensures.value)
+      | inr way ↦ absurd (omega only (way.if-size-gt0.is, known.loop-i-test.is))
+      ] in
+    inr ((known.if-count-size.is ∙ known.rows-size.ensures.value, λ _. wide),
+        (i, omega only (known.loop-i-test.is, known.rows-size.ensures.value), known.loop-i.invariant.done,
+         inl (refl, ap is_finite at ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is)))
+
+pub check_band-returns-then-pivot-eq0 : goal.check_band-returns-then-pivot-eq0-goal
+check_band-returns-then-pivot-eq0 known =
+    let bands = known.args.bands.now in
+    let i = known.loop-i.i in
+    let cells = known.data-cells.result.now in
+    let width = known.cols-width.result in
+    let value = known.element-cells.value in
+    let at = sym (band-read bands cells width i 0 i 0 value known.data-cells.ensures.value known.cols-width.ensures.value refl refl
+      (read cells (i * width + 0) value known.element-cells.is)) in
+    let wide : 0 < bands.width = elim known.not-then-width-eq0.branch [
+      | inl way ↦ omega only (way.if-width-eq0.is, known.cols-width.ensures.value)
+      | inr way ↦ absurd (omega only (way.if-size-gt0.is, known.loop-i-test.is))
+      ] in
+    inr ((known.if-count-size.is ∙ known.rows-size.ensures.value, λ _. wide),
+        (i, omega only (known.loop-i-test.is, known.rows-size.ensures.value), known.loop-i.invariant.done,
+         inr (refl, ap is_finite at ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is,
+           ap (λ it. eq it tables.nought) at ∙ known.if-pivot-eq0.is)))
+
+pub check_band-loop-i-preserved : goal.check_band-loop-i-preserved-goal
+check_band-loop-i-preserved known =
+    let bands = known.args.bands.now in
+    let i = known.loop-i.i in
+    let cells = known.data-cells.result.now in
+    let width = known.cols-width.result in
+    let value = known.element-cells.value in
+    let at = sym (band-read bands cells width i 0 i 0 value known.data-cells.ensures.value known.cols-width.ensures.value refl refl
+      (read cells (i * width + 0) value known.element-cells.is)) in
+    let next = known.i.is in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      done = λ k less. elim (new-or-old k i (omega only (less, next))) [
+        | inl under ↦ known.loop-i.invariant.done k under
+        | inr same ↦
+            let here = ap (λ j. tables.cell bands j 0) same ∙ at in
+            ( ap is_finite here ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+            , ap (λ it. eq it tables.nought) here ∙ known.if-pivot-eq0.is )
+        ];
+    }

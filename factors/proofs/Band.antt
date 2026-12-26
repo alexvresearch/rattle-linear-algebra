@@ -1,0 +1,71 @@
+-- Writing one answer leaves the earlier substitution equations intact.
+mod Band where
+use Rattle.factors.specs as specs
+from Rattle.factors.crate.proofs.Triangles use same-place, taken-same
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.matrices.specs use cell, cells, item, nought, number
+from Rattle.matrices.types use Matrix
+from RattleIeee.Arithmetic use div
+from RattleIeee.Float use Float, binary64
+from native.List use get_or-set-ne, get_or-set_same, length, set
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, refl, subst, sym
+
+different : (upper : Bool) (size i k : ℕ) → i < size → k < i
+    → specs.band_row upper size i ≢ specs.band_row upper size k
+different false size i k inside less = omega only less
+different true size i k inside less = omega only (inside, less)
+
+previous : (upper : Bool) (i count k : ℕ) → count ≤ i → k < count → i - specs.distance upper count k < i
+previous false i count k inside less = omega only (inside, less)
+previous true i count k inside less = omega only (inside, less)
+
+pub write : (upper : Bool) (bands target : Matrix) (out : List Float) (i j p : ℕ) (value : Float)
+    → i < target.height → j < target.width → p < length out
+    → p ≡ specs.band_row upper target.height i * target.width + j
+    → number value ≡ specs.band_entry upper bands target out i j
+    → specs.BandRows upper bands target out i
+    → ((l : ℕ) → l < j → specs.BandCell upper bands target out i l)
+    → specs.BandRows upper bands target (set out p value) i
+      × ((l : ℕ) → l < suc j → specs.BandCell upper bands target (set out p value) i l)
+write upper bands target out i j p value i-in j-in inside at gives done line = (kept, added)
+  where
+    row : ℕ → ℕ
+    row = specs.band_row upper target.height
+    more : List Float
+    more = set out p value
+    before : (k l : ℕ) → k < i → l < target.width → cells target.width more (row k) l ≡ cells target.width out (row k) l
+    before k l less l-in =
+        get_or-set-ne out p (row k * target.width + l) value nought
+          (λ same. different upper target.height i k i-in less (same-place target.width (row i) j (row k) l j-in l-in (sym at ∙ same)).0)
+    stable : (k l : ℕ) → k ≤ i → l < target.width
+        → specs.band_entry upper bands target out k l ≡ specs.band_entry upper bands target more k l
+    stable k l under l-in =
+        let count = specs.reach bands.width k in
+        let offset = specs.distance upper count in
+        let weight : ℕ → Float = λ m. cell bands (row k) (offset m) in
+        let peer : ℕ → ℕ = λ m. row (k - offset m) in
+        let start = cell target (row k) l in
+        ap (λ it. div binary64 it (number (cell bands (row k) 0)))
+          (taken-same weight weight (λ m. cells target.width out (peer m) l) (λ m. cells target.width more (peer m) l)
+            count start start refl (λ m less.
+              let prior = previous upper k count m (omega) less in
+              (refl, sym (before (k - offset m) l (omega only (prior, under)) l-in))))
+    kept : specs.BandRows upper bands target more i
+    kept k l less l-in =
+        ap number (before k l less l-in) ∙ done k l less l-in ∙ stable k l (omega only less) l-in
+    added : (l : ℕ) → l < suc j → specs.BandCell upper bands target more i l
+    added l less =
+        let order : (l < j) ⊎ (l ≡ j) = omega only less in
+        elim order [
+          | inl under ↦
+              let apart : p ≢ row i * target.width + l = omega only (at, under) in
+              ap number (get_or-set-ne out p (row i * target.width + l) value nought apart)
+                ∙ line l under ∙ stable i l (omega) (omega only (j-in, under))
+          | inr same ↦
+              subst (specs.BandCell upper bands target more i) (sym same)
+                (ap number (ap (item more) (sym at) ∙ get_or-set_same out p value nought inside)
+                   ∙ gives ∙ stable i j (omega) j-in)
+          ]

@@ -490,3 +490,134 @@ impl TridiagonalLu {
         Ok(out)
     }
 }
+
+/// Check shape before reading pivots, even for a target with zero columns.
+fn check_band(bands: &Matrix, count: usize) -> Result<(), Error>
+    ensures {
+        elim result [
+          | Err error ↦ specs.BandBlocked bands.now count error
+          | Ok _ ↦ specs.BandReady bands.now count
+          ]
+    }
+{
+    let size = bands.rows();
+    let width = bands.cols();
+    if count != size || (width == 0 && size > 0) {
+        return Err(Error::Shape);
+    }
+    let cells = bands.data();
+    let mut i = 0usize;
+    while i < size {
+        let pivot = cells[i * width + 0];
+        if !pivot.is_finite() {
+            return Err(Error::NonFinite);
+        }
+        if pivot == 0.0 {
+            return Err(Error::Singular);
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+#[inline(always)]
+fn band_row(upper: bool, size: usize, i: usize) -> usize
+    requires inside { i < size }
+    ensures row { result ≡ specs.band_row upper size i }
+    ensures inside { result < size }
+{
+    if upper { return size - 1 - i; }
+    i
+}
+
+#[inline(always)]
+fn reach(width: usize, i: usize) -> usize
+    requires positive { 0 < width }
+    ensures count { result ≡ specs.reach width i }
+    ensures inside { (result < width) × (result ≤ i) }
+{
+    if i < width { return i; }
+    width - 1
+}
+
+#[inline(always)]
+fn distance(upper: bool, count: usize, k: usize) -> usize
+    requires inside { k < count }
+    ensures offset { result ≡ specs.distance upper count k }
+    ensures bounds { (0 < result) × (result ≤ count) }
+{
+    if upper { return k + 1; }
+    count - k
+}
+
+fn band_entry(upper: bool, bands: &Matrix, target: &Matrix, out: &[f64], i: usize, j: usize) -> f64
+    requires shape { specs.BandShape bands.now target.now.height }
+    requires paired { length out.now ≡ length target.now.values }
+    requires inside { (i < target.now.height) × (j < target.now.width) }
+    ensures { tables.number result ≡ specs.band_entry upper bands.now target.now out.now i j }
+{
+    let size = target.rows();
+    let cols = target.cols();
+    let width = bands.cols();
+    let row = band_row(upper, size, i);
+    let count = reach(width, i);
+    let cells = bands.data();
+    let values = target.data();
+    let mut total = MaybeNan::new(values[row * cols + j]);
+    let mut k = 0usize;
+    while k < count {
+        let offset = distance(upper, count, k);
+        let peer = band_row(upper, size, i - offset);
+        total = total - MaybeNan::new(cells[row * width + offset]) * MaybeNan::new(out[peer * cols + j]);
+        k += 1;
+    }
+    plain(total / MaybeNan::new(cells[row * width + 0]))
+}
+
+fn band_sweep(upper: bool, bands: &Matrix, target: &Matrix, out: &mut [f64])
+    requires shape { specs.BandShape bands.now target.now.height }
+    requires paired { length out.old ≡ length target.now.values }
+    ensures { specs.BandSolution upper bands.now target.now out.new }
+{
+    let size = target.rows();
+    let cols = target.cols();
+    let mut i = 0usize;
+    while i < size {
+        let row = band_row(upper, size, i);
+        let mut j = 0usize;
+        while j < cols {
+            out[row * cols + j] = band_entry(upper, bands, target, out, i, j);
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+fn solve_band(upper: bool, bands: &Matrix, target: &Matrix) -> Result<Matrix, Error>
+    ensures solved { (it : _) → result ≡ Ok it → specs.BandResult upper bands.now target.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.BandFailure upper bands.now target.now error }
+{
+    check_band(bands, target.rows())?;
+    let mut out = vec![0.0; target.data().len()];
+    band_sweep(upper, bands, target, &mut out);
+    if !all_finite(&out) {
+        return Err(Error::NonFinite);
+    }
+    Matrix::new(target.rows(), target.cols(), out)
+}
+
+/// Solve each target column with a lower band. Row i, offset d holds A[i, i - d].
+pub fn solve_lower_band(bands: &Matrix, target: &Matrix) -> Result<Matrix, Error>
+    ensures solved { (it : _) → result ≡ Ok it → specs.BandResult false bands.now target.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.BandFailure false bands.now target.now error }
+{
+    solve_band(false, bands, target)
+}
+
+/// Solve each target column with an upper band. Row i, offset d holds A[i, i + d].
+pub fn solve_upper_band(bands: &Matrix, target: &Matrix) -> Result<Matrix, Error>
+    ensures solved { (it : _) → result ≡ Ok it → specs.BandResult true bands.now target.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.BandFailure true bands.now target.now error }
+{
+    solve_band(true, bands, target)
+}

@@ -169,3 +169,34 @@ back_sweep = record {
       ≡ specs.entry now.pivots.now now.upper.now now.args.line.old now.line.old j;
   };
 }
+
+abbrev pub check_band : goal.check_band-given {0}
+check_band = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : specs.BandPivots now.bands.now now.i;
+  };
+}
+
+abbrev pub band_entry : goal.band_entry-given {0}
+band_entry = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.count;
+    total : now.total ≡ specs.band_sum now.upper now.bands.now now.target.now now.out.now now.i now.j now.k;
+  };
+}
+
+abbrev pub band_sweep : goal.band_sweep-given {0}
+band_sweep = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.out.old ≡ length now.target.now.values;
+    done : specs.BandRows now.upper now.bands.now now.target.now now.out.old now.i;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.cols;
+    long : length now.out.old ≡ length now.target.now.values;
+    done : specs.BandRows now.upper now.bands.now now.target.now now.out.old now.i;
+    line : (j : ℕ) → j < now.j → specs.BandCell now.upper now.bands.now now.target.now now.out.old now.i j;
+  };
+}

@@ -3,7 +3,7 @@
 #![targets("x86_64-linux")]
 #![never_panics]
 
-pub use factors::{Cholesky, TridiagonalLu, solve_lower, solve_upper};
+pub use factors::{Cholesky, TridiagonalLu, solve_lower, solve_lower_band, solve_upper, solve_upper_band};
 pub use pivots::{Lu, determinant};
 pub use singular::Svd;
 pub use spectra::Eigen;
