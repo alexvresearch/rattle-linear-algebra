@@ -140,3 +140,27 @@ finish = record {
     done : (k : ℕ) → k < now.i → tables.item now.values k ≡ tables.item now.diagonal (specs.place now.order k);
   };
 }
+
+abbrev pub transposed : goal.transposed-given {0}
+transposed = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : Filled now.size (λ value. value) (specs.transposed (tables.cells now.size now.values.now)) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size (λ value. value) (specs.transposed (tables.cells now.size now.values.now)) now.i now.j now.out;
+  };
+}
+
+abbrev pub restored : goal.restored-given {0}
+restored = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : Filled now.size tables.number (specs.restored now.clear (tables.cells now.size now.work.now)) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size tables.number (specs.restored now.clear (tables.cells now.size now.work.now)) now.i now.j now.out;
+  };
+}

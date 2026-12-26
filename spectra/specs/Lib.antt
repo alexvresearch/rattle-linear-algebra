@@ -1,7 +1,7 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
-from Rattle.matrices.specs use Agrees, Grid, cell, cells, item, nought, number, one, unit
+from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, item, nought, number, one, unit
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NoConvergence, NonFinite, Shape
 pub from Rattle.rotations.specs use Arranged, columns, cosine, largest, less, more, place, rows, sine, tangent
@@ -214,3 +214,46 @@ Refused matrix error =
       ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
           × ((d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count
               × ((after matrix d e count).1 ≤ 1) × Broken (after matrix d e count).0.0)))))
+
+-- The existing sweep works across rows. On the transpose it clears the
+-- entries below the first subdiagonal of the original matrix.
+abbrev pub transposed : Grid → Grid
+transposed grid i j = number (grid j i)
+
+abbrev pub reduced : Matrix → Pair
+reduced matrix = straight matrix.height (transposed (cell matrix), unit)
+
+-- Discard rounding residue only when reading H. Keep every entry of Q.
+abbrev pub shown : Bool → ℕ → ℕ → Float → Float
+shown clear i past x = cond clear (cond (ltb past i) nought x) x
+
+abbrev pub restored : Bool → Grid → Grid
+restored clear grid i j = shown clear i (j + 1) (grid j i)
+
+abbrev pub Finite : List Float → Type 0
+Finite list = (k : ℕ) → k < length list → is_finite (item list k) ≡ true
+
+abbrev pub Sound : ℕ → Grid → Type 0
+Sound size grid = (i j : ℕ) → i < size → j < size → is_finite (grid i j) ≡ true
+
+-- The original and both tables must be finite, even before clearing residue.
+abbrev pub Factors : ℕ → Grid → Pair → (h q : Matrix) → Type 0
+Factors size input pair h q =
+    Sound size input × Sound size pair.0 × Sound size pair.1
+      × Holds size size number (restored true pair.0) h
+      × Holds size size number (restored false pair.1) q
+      × Sound size (cell h) × Sound size (cell q)
+      × ((i j : ℕ) → i < size → j + 1 < i → number (cell h i j) ≡ nought)
+
+abbrev pub Reduced : (matrix h q : Matrix) → Type 0
+Reduced matrix = Factors matrix.height (cell matrix) (reduced matrix)
+
+abbrev pub Bad : ℕ → Grid → Type 0
+Bad size grid = (list : List Float) × (length list ≡ size * size) × Agrees size size grid list × Broken list
+
+abbrev pub Rejected : Matrix → Error → Type 0
+Rejected matrix error =
+    ((error ≡ Shape) × (matrix.height ≢ matrix.width))
+      ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
+          × (Bad matrix.height (transposed (cell matrix))
+              ⊎ (Bad matrix.height (reduced matrix).0 ⊎ Bad matrix.height (reduced matrix).1)))

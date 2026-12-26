@@ -6,6 +6,6 @@
 pub use factors::{BandLu, Cholesky, TridiagonalLu, solve_lower, solve_lower_band, solve_upper, solve_upper_band};
 pub use pivots::{Lu, determinant};
 pub use singular::Svd;
-pub use spectra::Eigen;
+pub use spectra::{Eigen, Hessenberg};
 pub use squares::{Qr, Triangle, least_squares};
 pub use matrices::{dot, norm, Error, Matrix};

@@ -1,5 +1,5 @@
-//! Eigenvalues and eigenvectors of a symmetric matrix. Rotations first clear
-//! every cell off the three middle diagonals, then QR steps clear the rest.
+//! Orthogonal Hessenberg reduction for general square matrices and a QR
+//! eigensolver for symmetric matrices.
 //!
 //! A contract names the exact 64-bit operations and their order. None claims
 //! how near a rounded result is to the real one.
@@ -18,7 +18,7 @@ ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
 ghost { from RattleIeee.Compare use lt };
 ghost { from native.List use length };
 ghost { from std.Bool use false, true };
-ghost { from std.Logic use ◌≢◌ };
+ghost { from std.Logic use ◌⊎◌, ◌≢◌ };
 ghost { from std.Path use ◌≡◌ };
 
 type Float = MaybeNan<f64>;
@@ -386,4 +386,105 @@ fn gathered(turns: &[Float], order: &[usize], size: usize) -> Vec<f64>
         i += 1;
     }
     out
+}
+
+/// Read both triangles, with columns stored as rows for the rotation sweep.
+fn transposed(values: &[f64], size: usize) -> Vec<Float>
+    requires square { length values.now ≡ size * size }
+    ensures long { length result ≡ size * size }
+    ensures cells { tables.Agrees size size (specs.transposed (tables.cells size values.now)) result }
+{
+    let mut out = Vec::with_capacity(values.len());
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            out.push(float(values[j * size + i]));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+fn shown(clear: bool, i: usize, past: usize, x: Float) -> Float
+    ensures { result ≡ specs.shown clear i past x }
+{
+    if clear {
+        if past < i { float(0.0) } else { x }
+    } else {
+        x
+    }
+}
+
+/// Turn the table back, dropping the rounding residue below H's first
+/// subdiagonal. The accumulated rotations need only the transpose.
+fn restored(work: &[Float], size: usize, clear: bool) -> Vec<f64>
+    requires square { length work.now ≡ size * size }
+    ensures long { length result ≡ size * size }
+    ensures cells {
+        (i j : ℕ) → i < size → j < size
+        → tables.number (tables.cells size result i j) ≡ specs.restored clear (tables.cells size work.now) i j
+    }
+{
+    let mut out = Vec::with_capacity(work.len());
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            out.push(plain(shown(clear, i, j + 1, work[j * size + i])));
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+fn finite_pair(work: &[Float], turns: &[Float]) -> bool
+    ensures yes { result ≡ true → specs.Finite work.now × specs.Finite turns.now }
+    ensures no { result ≡ false → specs.Broken work.now ⊎ specs.Broken turns.now }
+{ all_finite(work) && all_finite(turns) }
+
+/// Orthogonal reduction of a real square matrix to upper Hessenberg form.
+#[derive(Clone, Debug, Drop)]
+pub struct Hessenberg {
+    h: Matrix,
+    q: Matrix,
+    ghost paired: { (h.width ≡ h.height) × (q.width ≡ h.height) × (q.height ≡ h.height) },
+}
+
+impl Hessenberg {
+    /// Use both triangles. Return `Shape` for a nonsquare matrix and
+    /// `NonFinite` for a nonfinite input or rotation result.
+    pub fn new(matrix: &Matrix) -> Result<Self, Error>
+        ensures reduced { (it : _) → result ≡ Ok it → specs.Reduced matrix.now it.h it.q }
+        ensures told { elim result [ Err error ↦ specs.Rejected matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
+    {
+        let size = matrix.rows();
+        if size != matrix.cols() {
+            return Err(Error::Shape);
+        }
+        let mut work = transposed(matrix.data(), size);
+        if !all_finite(&work) {
+            return Err(Error::NonFinite);
+        }
+        let mut turns = unturned(size, work.len());
+        straighten(&mut work, &mut turns, size);
+        if !finite_pair(&work, &turns) {
+            return Err(Error::NonFinite);
+        }
+        let h = Matrix::new(size, size, restored(&work, size, true))?;
+        let q = Matrix::new(size, size, restored(&turns, size, false))?;
+        Ok(Self { h, q })
+    }
+
+    /// The upper Hessenberg matrix, with exact zeros below the first subdiagonal.
+    pub fn h(&self) -> &Matrix
+        ensures { result.now ≡ self.now.h }
+    { &self.h }
+
+    /// The change of basis. Up to rounding, A = Q H Qᵀ.
+    pub fn q(&self) -> &Matrix
+        ensures { result.now ≡ self.now.q }
+    { &self.q }
 }

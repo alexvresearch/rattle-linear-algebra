@@ -845,3 +845,135 @@ impl-Eigen-new-returns-clause-told known =
     told matrix known.deref-6.result.now size known.finish.result (sym tall ∙ wide)
       (λ error it. inr (inr (inr (inr (it.0, sym tall ∙ wide, (d, e, gone.0, (start.0, gone.2), ended, subst specs.Broken same it.1))))))
       known.finish.ensures.told
+
+pub transposed-loop-j-preserved : goal.transposed-loop-j-preserved-goal
+transposed-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let args = known.args in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    let value = read args.values.now (j * args.size + i) known.element-values.value tables.nought known.element-values.is in
+    record {
+      inside = omega only (test, next);
+      done = grown args.size (λ value. value) (specs.transposed (tables.cells args.size args.values.now)) i j known.j.result
+        known.loop-j.out known.borrow-push.new known.float.result test next known.push.ensures.value
+        (known.float.ensures.value ∙ ap tables.number (sym value)) old.done;
+    }
+
+pub restored-loop-j-preserved : goal.restored-loop-j-preserved-goal
+restored-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let args = known.args in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    let value = read args.work.now (j * args.size + i) known.element-work.value tables.nought known.element-work.is in
+    record {
+      inside = omega only (test, next);
+      done = grown args.size tables.number (specs.restored args.clear (tables.cells args.size args.work.now)) i j known.j.result
+        known.loop-j.out known.borrow-push.new known.plain.result test next known.push.ensures.value
+        (known.plain.ensures.value ∙ known.shown.ensures.value ∙ ap (specs.shown args.clear i (j + 1)) (sym value)) old.done;
+    }
+
+-- A finite table represents a finite grid, including the transposed input.
+sound-grid : (size : ℕ) (grid : tables.Grid) (list : List Float)
+    → length list ≡ size * size → tables.Agrees size size grid list → specs.Finite list → specs.Sound size grid
+sound-grid size grid list long same fine i j row column =
+    let inside = in-table size size i j row column in
+    ap is_finite (sym (same i j row column)) ∙ fine (i * size + j) (omega only (inside, long))
+
+shown-finite : (clear : Bool) (i past : ℕ) (x : Float) → is_finite x ≡ true → is_finite (specs.shown clear i past x) ≡ true
+shown-finite false i past x fine = fine
+shown-finite true i past x fine = either (ltb past i)
+  where
+    either : (test : Bool) → is_finite (cond test tables.nought x) ≡ true
+    either true = refl
+    either false = fine
+
+-- Putting a table back in row order preserves its dimensions and finiteness.
+put-back : (size : ℕ) (clear : Bool) (grid : tables.Grid) (list out : List Float) (matrix : Matrix)
+    → length list ≡ size * size → tables.Agrees size size grid list → specs.Finite list
+    → ((i j : ℕ) → i < size → j < size
+        → tables.number (tables.cells size out i j) ≡ specs.restored clear (tables.cells size list) i j)
+    → (matrix.height ≡ size) × (matrix.width ≡ size) × (matrix.values ≡ out)
+    → tables.Holds size size tables.number (specs.restored clear grid) matrix
+      × specs.Sound size (tables.cell matrix) × specs.Sound size grid
+put-back size clear grid list out matrix long agree fine cells kept =
+    ( (kept.0, kept.1, same)
+    , λ i j row column. sym (finite-number (tables.cell matrix i j))
+        ∙ ap is_finite (same i j row column) ∙ shown-finite clear i (j + 1) (grid j i) (valid j i column row)
+    , valid )
+  where
+    same : (i j : ℕ) → i < size → j < size → tables.number (tables.cell matrix i j) ≡ specs.restored clear grid i j
+    same i j row column =
+        ap₂ (λ width values. tables.number (tables.cells width values i j)) kept.1 kept.2
+          ∙ cells i j row column ∙ ap (specs.shown clear i (j + 1)) (agree j i column row)
+    valid : specs.Sound size grid
+    valid = sound-grid size grid list long agree fine
+
+-- Both triangles are copied. No part of the original is mirrored here.
+copied : (matrix : Matrix) (size : ℕ) (values full : List Float) → size ≡ matrix.width → values ≡ matrix.values
+    → tables.Agrees size size (specs.transposed (tables.cells size values)) full
+    → tables.Agrees size size (specs.transposed (tables.cell matrix)) full
+copied matrix size values full wide same agree =
+    subst (λ w. tables.Agrees size size (specs.transposed (tables.cells w matrix.values)) full) wide
+      (subst (λ v. tables.Agrees size size (specs.transposed (tables.cells size v)) full) same agree)
+
+pub impl-Hessenberg-new-returns-then-not-finite_pair-clause-told : goal.impl-Hessenberg-new-returns-then-not-finite_pair-clause-told-goal
+impl-Hessenberg-new-returns-then-not-finite_pair-clause-told known =
+    let matrix = known.args.matrix.now in
+    let size = known.rows-size.result in
+    let tall = known.rows-size.ensures.value in
+    let wide = known.if-size-cols.is ∙ known.cols.ensures.value in
+    let full = copied matrix size known.data.result.now known.transposed-work.result wide known.data.ensures.value known.transposed-work.ensures.cells in
+    let start : specs.Pair = (specs.transposed (tables.cell matrix), tables.unit) in
+    let done = known.straighten.ensures.straight start
+      ( subst (tables.Agrees size size start.0) (sym known.deref_mut.ensures.before) full
+      , subst (tables.Agrees size size start.1) (sym known.deref_mut-2.ensures.before) known.unturned-turns.ensures.cells ) in
+    let work = known.deref-2.result.now in
+    let turns = known.deref-3.result.now in
+    let bad : specs.Bad size (specs.straight size start).0 ⊎ specs.Bad size (specs.straight size start).1 =
+      elim (known.finite_pair.ensures.no known.if-not-finite_pair.is) [
+        | inl broken ↦ inl (work, grind auto, subst (tables.Agrees size size (specs.straight size start).0)
+              (known.deref_mut.ensures.after ∙ sym known.deref-2.ensures.value) done.0, broken)
+        | inr broken ↦ inr (turns, grind auto, subst (tables.Agrees size size (specs.straight size start).1)
+              (known.deref_mut-2.ensures.after ∙ sym known.deref-3.ensures.value) done.1, broken)
+        ] in
+    inr (refl, sym tall ∙ wide, inr (subst (λ s. specs.Bad s (specs.straight s start).0 ⊎ specs.Bad s (specs.straight s start).1) tall bad))
+
+pub impl-Hessenberg-new-returns-clause-reduced : goal.impl-Hessenberg-new-returns-clause-reduced-goal
+impl-Hessenberg-new-returns-clause-reduced known it same =
+    let matrix = known.args.matrix.now in
+    let size = known.rows-size.result in
+    let tall = known.rows-size.ensures.value in
+    let wide = known.if-size-cols.is ∙ known.cols.ensures.value in
+    let full = copied matrix size known.data.result.now known.transposed-work.result wide known.data.ensures.value known.transposed-work.ensures.cells in
+    let start : specs.Pair = (specs.transposed (tables.cell matrix), tables.unit) in
+    let before = sound-grid size start.0 known.transposed-work.result known.transposed-work.ensures.long full
+      (subst specs.Finite known.deref.ensures.value (known.all_finite.ensures.yes known.if-not-all_finite.is)) in
+    let done = known.straighten.ensures.straight start
+      ( subst (tables.Agrees size size start.0) (sym known.deref_mut.ensures.before) full
+      , subst (tables.Agrees size size start.1) (sym known.deref_mut-2.ensures.before) known.unturned-turns.ensures.cells ) in
+    let fine = known.finite_pair.ensures.yes known.if-not-finite_pair.is in
+    let h-is : known.in_ok-h.field-0 ≡ it.h = grind only same in
+    let q-is : known.in_ok-q.field-0 ≡ it.q = grind only same in
+    let h = put-back size true (specs.straight size start).0 known.deref-4.result.now known.restored.result it.h
+      (grind auto) (subst (tables.Agrees size size (specs.straight size start).0)
+        (known.deref_mut.ensures.after ∙ sym known.deref-4.ensures.value) done.0)
+      (subst specs.Finite (known.deref-2.ensures.value ∙ sym known.deref-4.ensures.value) fine.0)
+      known.restored.ensures.cells (known.new-h.ensures.kept it.h (known.in_ok-h.is ∙ ap Ok h-is)) in
+    let q = put-back size false (specs.straight size start).1 known.deref-5.result.now known.restored-2.result it.q
+      (grind auto) (subst (tables.Agrees size size (specs.straight size start).1)
+        (known.deref_mut-2.ensures.after ∙ sym known.deref-5.ensures.value) done.1)
+      (subst specs.Finite (known.deref-3.ensures.value ∙ sym known.deref-5.ensures.value) fine.1)
+      known.restored-2.ensures.cells (known.new-q.ensures.kept it.q (known.in_ok-q.is ∙ ap Ok q-is)) in
+    let input : specs.Sound size (tables.cell matrix) = λ i j row column.
+      sym (finite-number (tables.cell matrix i j)) ∙ before j i column row in
+    let zeros : (i j : ℕ) → i < size → j + 1 < i → tables.number (tables.cell it.h i j) ≡ tables.nought =
+      λ i j row below. h.0.2 i j row (omega only (row, below))
+        ∙ ap (λ test. cond test tables.nought ((specs.straight size start).0 j i)) ((ltb-eq-true_iff (j + 1) i).1 below) in
+    subst (λ s. specs.Factors s (tables.cell matrix) (specs.straight s start) it.h it.q)
+      tall (input, h.2, q.2, h.0, q.0, h.1, q.1, zeros)
