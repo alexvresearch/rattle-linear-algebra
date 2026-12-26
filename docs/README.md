@@ -90,6 +90,7 @@ no meaning. The [example](../examples/axes.rt) picks one to print.
 
 ## Call the library from proved code
 
-Set `logic = "@rattle//compiler:front_logic"` on your own target, since the
-library is checked in that logic. The contracts are in the source next to each
-function, and the terms they use are in each crate's `specs` folder.
+Depend on `@rattle_linear_algebra//:linear_algebra` as usual. The contracts are
+in the source next to each function, and the terms they use are in each crate's
+`specs` folder. To name those terms, also depend on that crate, such as
+`@rattle_linear_algebra//matrices`.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- Large matrices are faster, with the same results down to the last bit. At 500
+  rows a Cholesky factor takes about a third of the time, solving a square
+  system about 60%, and an inverse or a product about 70%.
+- Proved code no longer needs a `logic` line in its build file to call the
+  library.
+
 ## 0.2.0
 
 - `Svd` for the singular values and vectors of any matrix. It also gives the

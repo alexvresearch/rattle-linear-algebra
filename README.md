@@ -36,7 +36,7 @@ You need Docker with Linux x86-64 and AVX2. On Apple silicon it runs under
 translation. You can also [use a compiler that you built](docs/install.md#use-a-compiler-that-you-built).
 
 ```sh
-git clone --branch v0.2.0 https://github.com/alexvresearch/rattle-linear-algebra.git
+git clone --branch v0.2.1 https://github.com/alexvresearch/rattle-linear-algebra.git
 cd rattle-linear-algebra
 ./run
 ```
@@ -91,16 +91,17 @@ which is tuned by hand for each processor.
 
 | Operation | Size | Rattle | NumPy |
 | --- | --- | ---: | ---: |
-| Multiply | 200 × 200 | 1.58 | 0.62 |
-| Solve a square system | 200 × 200 | 0.95 | 0.29 |
-| Inverse | 200 × 200 | 2.38 | 0.97 |
-| Cholesky factor | 200 × 200 | 0.59 | 0.16 |
-| Least squares | 800 × 40 | 1.20 | 2.36 |
-| Least squares by singular values | 800 × 40 | 1.45 | 2.40 |
-| Singular values and vectors | 200 × 200 | 26.8 | 14.3 |
-| Eigenvalues and eigenvectors | 200 × 200 | 12.7 | 7.4 |
+| Multiply | 200 × 200 | 1.17 | 0.59 |
+| Solve a square system | 200 × 200 | 0.61 | 0.28 |
+| Inverse | 200 × 200 | 1.70 | 0.93 |
+| Cholesky factor | 200 × 200 | 0.27 | 0.15 |
+| Least squares | 800 × 40 | 1.20 | 2.35 |
+| Least squares by singular values | 800 × 40 | 1.25 | 2.26 |
+| Singular values and vectors | 200 × 200 | 29.1 | 14.1 |
+| Eigenvalues and eigenvectors | 200 × 200 | 12.8 | 7.1 |
 
-NumPy is about 2 to 4 times faster on square matrices. Least squares on a tall
+NumPy is about twice as fast on square matrices, and up to 4 times as fast for
+eigenvalues and singular values of large ones. Least squares on a tall
 table is faster here. NumPy always finds singular values for it, so the second
 of the two rows is the like-for-like one.
 

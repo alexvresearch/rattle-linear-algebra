@@ -36,6 +36,21 @@ fn main() {
         let found = factor.solve(target.data()).unwrap();
         i = 0;
         while i < size { assert!(near(found[i], truth[i]), "size {} entry {}", size, i); i += 1; }
+        // The textbook loops give the same bits.
+        let mut plain = vec![0.0; size * size];
+        i = 0;
+        while i < size {
+            let mut j = 0usize;
+            while j <= i {
+                let mut rest = a.data()[i * size + j];
+                let mut k = 0usize;
+                while k < j { rest = rest - plain[i * size + k] * plain[j * size + k]; k += 1; }
+                plain[i * size + j] = if j < i { rest / plain[j * size + j] } else { rest.sqrt() };
+                j += 1;
+            }
+            i += 1;
+        }
+        assert_eq!(factor.data(), &plain[..]);
         let lower = Matrix::new(size, size, factor.data().to_vec()).unwrap();
         let again = lower.multiply(&lower.transpose()).unwrap();
         i = 0;

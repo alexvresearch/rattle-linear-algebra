@@ -2,6 +2,46 @@ use linear_algebra::{determinant, Error, Lu, Matrix};
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-8 * (1.0 + b.abs()) }
 
+// The textbook loops, one column after the other. None is a matrix it refuses.
+fn plainly(size: usize, start: &[f64]) -> Option<(Vec<f64>, Vec<usize>)> {
+    let mut work = start.to_vec();
+    let mut order = Vec::new();
+    let mut i = 0usize;
+    while i < size { order.push(i); i += 1; }
+    let mut k = 0usize;
+    while k < size {
+        let mut p = k;
+        i = k;
+        while i < size {
+            if !work[i * size + k].is_finite() { return None; }
+            if work[i * size + k].abs() > work[p * size + k].abs() { p = i; }
+            i += 1;
+        }
+        if work[p * size + k] == 0.0 { return None; }
+        let mut j = 0usize;
+        while j < size {
+            let held = work[k * size + j];
+            work[k * size + j] = work[p * size + j];
+            work[p * size + j] = held;
+            j += 1;
+        }
+        let held = order[k];
+        order[k] = order[p];
+        order[p] = held;
+        i = k + 1;
+        while i < size {
+            let by = work[i * size + k] / work[k * size + k];
+            work[i * size + k] = by;
+            j = k + 1;
+            while j < size { work[i * size + j] = work[i * size + j] - by * work[k * size + j]; j += 1; }
+            i += 1;
+        }
+        k += 1;
+    }
+    for cell in work.iter() { if !cell.is_finite() { return None; } }
+    Some((work, order))
+}
+
 fn main() {
     // Needs a swap at once: the first pivot is zero.
     let a = Matrix::new(3, 3, vec![0.0, 2.0, 1.0, 1.0, -2.0, -3.0, -1.0, 1.0, 2.0]).unwrap();
@@ -88,5 +128,43 @@ fn main() {
         while n < size { assert_eq!(single[n], found.data()[n * 3 + 1]); n += 1; }
         size += 1;
     }
+    // Awkward matrices around the edges of a block, bit for bit against the
+    // textbook loops: ones, repeated columns, wide ranges, near zero and random.
+    let mut solved = 0usize;
+    let mut refused = 0usize;
+    for size in [1usize, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 31, 32, 33, 50] {
+        let mut kind = 0usize;
+        while kind < 7 {
+            let mut cells = Vec::new();
+            let mut n = 0usize;
+            while n < size * size {
+                let (i, j) = (n / size, n % size);
+                seed = (seed * 1103515245 + 12345) % 2147483648;
+                let any = seed as f64 / 1073741824.0 - 1.0;
+                cells.push(match kind {
+                    0 => any,
+                    1 => 1.0,
+                    2 => ((i * 7 + (j % 5) * 3) % 11) as f64,
+                    3 => any * 2.0f64.powi((j as i32 - i as i32) * 20),
+                    4 => any * 1e300,
+                    5 => any * 1e-310,
+                    _ => if i > j { -1.0 } else if i == j || j + 1 == size { 1.0 } else { 0.0 },
+                });
+                n += 1;
+            }
+            match (Lu::new(&Matrix::new(size, size, cells.clone()).unwrap()), plainly(size, &cells)) {
+                (Ok(factor), Some((work, order))) => {
+                    n = 0;
+                    while n < size * size { assert_eq!(factor.data()[n], work[n], "size {} kind {}", size, kind); n += 1; }
+                    assert_eq!(factor.order(), &order[..]);
+                    solved += 1;
+                }
+                (Err(_), None) => refused += 1,
+                _ => panic!("size {} kind {}", size, kind),
+            }
+            kind += 1;
+        }
+    }
+    assert!(solved > 50 && refused > 10);
     println!("pivots: ok");
 }
