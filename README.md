@@ -21,7 +21,8 @@
 - **Square systems** with `Lu`, plus inverses and determinants
 - **Symmetric, positive definite systems** with `Cholesky`
 - **Triangular systems** with [`solve_lower` and `solve_upper`](API.md#triangular-systems) on `main`
-- **Least squares**, all at once or one equation at a time
+- **Least squares**, all at once, one equation at a time, or reused across
+  responses with [`Qr`](API.md#repeated-responses-with-the-same-design) on `main`
 - **Singular values**, rank and pseudo-inverse of any matrix, and least squares
   when columns depend on each other
 - **Eigenvalues and eigenvectors** of symmetric matrices
@@ -80,6 +81,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | Find the currents in a circuit | [Quick start](examples/quickstart.rt) |
 | Recover weekly counts from running totals (main) | [Triangular systems](examples/triangular.rt) |
 | Fit a line to the length of a spring | [Trend](examples/trend.rt) |
+| Fit two sensor trends to the same times (main) | [Two probes](examples/qr.rt) |
 | Fit data when two columns say the same thing | [Overlap](examples/overlap.rt) |
 | Find how weights on springs swing | [Axes](examples/axes.rt) |
 

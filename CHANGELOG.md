@@ -5,6 +5,11 @@
 - Solve a lower or upper triangular system directly with [`solve_lower` or
   `solve_upper`](API.md#triangular-systems). The unused half of the matrix
   can contain any values. See the [weekly counts example](examples/triangular.rt).
+- Reuse a QR factor across repeated responses to the same design with
+  [`Qr`](API.md#repeated-responses-with-the-same-design). It stores the upper
+  triangle and Givens rotations, exempts the first `free` columns from
+  `penalty`, and leaves the factor unchanged across solves. See the
+  [two-probe example](examples/qr.rt).
 
 ## 0.2.1
 

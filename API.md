@@ -106,6 +106,28 @@ and `InvalidPenalty` for a negative or non-finite penalty. `Triangle::solve`
 and `least_squares` return `Singular` if a pivot is too close to zero, or
 `NonFinite` for a non-finite entry in the triangle or the solution.
 
+### Repeated responses with the same design
+
+Available on `main` after `0.2.1`. The [two-probe example](examples/qr.rt)
+fits two trends against the same time points.
+
+| Call | Result |
+| --- | --- |
+| `Qr::new(&matrix, free, penalty)` | Store the upper triangle and Givens rotations. The first `free` columns have no penalty. The size and penalty checks match `Triangle::new`. |
+| `qr.solve(&target)` | Replay the rotations and solve for one coefficient per column. Returns `Shape` if the response count differs from the row count. |
+
+A factor for an m × n design uses O(mn + n²) storage. Each solve uses a
+private copy of the triangle and takes O(mn + n²) work. Reuse it only when
+the design, row weights and penalty are unchanged.
+
+Rank and arithmetic checks run during the solve. In reverse column order,
+a non-finite entry in the upper triangle gives `NonFinite`. A pivot with
+magnitude at most `f64::EPSILON * max(m, n)` times the largest magnitude
+in its column gives `Singular`. A non-finite coefficient gives `NonFinite`.
+As with `Triangle`, a rotation skipped for a zero entry does no arithmetic.
+An all-zero row can therefore discard a non-finite response. Returned
+coefficients are finite. The pivot test gives no bound on the fitting error.
+
 ## Singular values
 
 `Svd` splits any matrix into `left` times the values times `right` transposed.

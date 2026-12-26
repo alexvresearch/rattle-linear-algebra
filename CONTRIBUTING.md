@@ -39,7 +39,7 @@ indices, integer overflow and panics in the library's own code.
 | [matrices](matrices/src/lib.rt) | Every cell of a sum, product or transpose, as the exact 64-bit operations in their order |
 | [pivots](pivots/src/lib.rt) | Which row each round picks and what it leaves in each cell, every entry of a solution or an inverse, and the determinant |
 | [factors](factors/src/lib.rt) | Every cell of the Cholesky factor and every entry of a `Cholesky::solve`, `solve_lower` or `solve_upper` result |
-| [squares](squares/src/lib.rt) | Every rotation that takes in an equation, and every entry of the fit |
+| [squares](squares/src/lib.rt) | Every rotation that takes in an equation, recorded rotations and replay for `Qr`, and every entry of the fit |
 | [spectra](spectra/src/lib.rt) | Every rotation and every QR step, that the values are in order, and that the method stopped because each link between two values was negligible |
 | [singular](singular/src/lib.rt) | Every rotation, that the values are in order, and that the method stopped because a whole round found nothing to rotate. Also the rank, every entry of a solution and every cell of the pseudo-inverse |
 | [rotations](rotations/src/lib.rt) | Every cell after two rows or columns are turned into each other, and an order that has each place once. Only the crates inside use it |
@@ -54,6 +54,15 @@ The contracts for `solve_lower` and `solve_upper` cover the rounded
 operations on the active triangle, finite output and the [order of error
 checks](API.md#triangular-systems). They give no bound on the distance
 from the real-valued solution.
+
+The contracts for `Qr::new`, `replay` and `Qr::solve` cover `start_fault`
+checks for penalty validity and `usize` overflow in `size + 1` and
+`size * (size + 1)`, exact recorded Givens rotations, replay into a private
+copy of the triangle where skipped rotations perform no arithmetic, exact
+rounded back substitution, finite output on `Ok`, and the error condition at
+the first failing column. They do not check matrix finiteness or rank during
+`Qr::new`, and they give no bound on real-valued accuracy, speed or allocator
+memory limits.
 
 ### What is not proved
 

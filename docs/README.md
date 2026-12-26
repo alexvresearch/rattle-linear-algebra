@@ -10,6 +10,7 @@
 | A stored square triangular matrix and a target vector (`main` after `0.2.1`) | `solve_lower` or `solve_upper` |
 | A symmetric, positive definite matrix | `Cholesky` |
 | More equations than unknowns, with noise | `least_squares` |
+| Several responses against the same design (`main` after `0.2.1`) | `Qr` |
 | Equations that arrive one by one, or too many for memory | `Triangle` |
 | Columns that may depend on each other, or fewer equations than unknowns | `Svd` |
 | A symmetric matrix, and you want its main directions | `Eigen` |
@@ -122,6 +123,43 @@ for (weight, length) in readings {
 }
 let line = fit.solve(rows)?;
 ```
+
+## Fit several responses to one design
+
+Available on `main` after `0.2.1`. When several response vectors share the
+same design matrix, build a `Qr` factor once and call `solve` for each vector.
+The [two-probe example](../examples/qr.rt) fits an intercept and a rate of
+change for indoor and outdoor readings taken at the same four times.
+
+```rust
+let design = Matrix::new(4, 2, vec![
+    1.0, 0.0,
+    1.0, 1.0,
+    1.0, 2.0,
+    1.0, 3.0,
+]).unwrap();
+let factor = Qr::new(&design, 1, 0.0).unwrap();
+let indoor = factor.solve(&[19.0, 20.0, 21.0, 22.0]).unwrap();
+let outdoor = factor.solve(&[12.0, 11.5, 11.0, 10.5]).unwrap();
+```
+
+Run `./run examples/qr.rt`. The indoor temperature rises by 1 degree per
+hour and the outdoor temperature falls by 0.5. You can reuse the factor
+even after a call to `solve` fails.
+
+Use `least_squares` for a single response or `Triangle` to take in
+equations one by one. Choose `Qr` when you can keep the rotations for
+every row and column and expect more responses for those same rows.
+
+The first `free` columns are exempt from the penalty. Here the penalty
+is zero, so `free` has no effect. With `Qr::new(&design, 1, 2.0)` only
+the slope is penalized. A `free` count at least as large as the column
+count leaves all columns unpenalized.
+
+Check the result of each solve. A factor can be built successfully and
+still give `Singular` during back substitution. See the
+[API reference](../API.md#repeated-responses-with-the-same-design) for
+the pivot test and error order.
 
 ## Read eigenvectors
 

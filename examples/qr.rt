@@ -1,0 +1,17 @@
+//! Two temperature probes were sampled at the same times.
+//! Fit an intercept and a rate of change for each with one factor.
+use linear_algebra::{Matrix, Qr};
+
+fn main() {
+    let design = Matrix::new(4, 2, vec![
+        1.0, 0.0,
+        1.0, 1.0,
+        1.0, 2.0,
+        1.0, 3.0,
+    ]).unwrap();
+    let factor = Qr::new(&design, 1, 0.0).unwrap();
+    let indoor = factor.solve(&[19.0, 20.0, 21.0, 22.0]).unwrap();
+    let outdoor = factor.solve(&[12.0, 11.5, 11.0, 10.5]).unwrap();
+    println!("indoor: {:.2} degrees per hour", indoor[1]);
+    println!("outdoor: {:.2} degrees per hour", outdoor[1]);
+}
