@@ -7,6 +7,7 @@
 | You have | Use |
 | --- | --- |
 | As many equations as unknowns | `Lu` |
+| Several diagonals on either side or a need for row swaps in a band (`main` after `0.2.1`) | [`BandLu`](../API.md#general-bands) |
 | Three adjacent diagonals and no need for row swaps (`main` after `0.2.1`) | `TridiagonalLu` |
 | A stored square triangular matrix and a target vector (`main` after `0.2.1`) | `solve_lower` or `solve_upper` |
 | A triangular band with one or more target columns (`main` after `0.2.1`) | `solve_lower_band` or `solve_upper_band` |
@@ -40,6 +41,23 @@ The interior temperatures are 20, 40 and 60 degrees in the morning,
 then 50, 40 and 30 in the evening. Run the [example](../examples/tridiagonal.rt)
 with `./run examples/tridiagonal.rt` on `main`. The [pivot checks](../API.md#tridiagonal-systems)
 allow negative pivots but stop on zero because the method never swaps rows.
+
+## Solve a banded system
+
+On a plate, each interior point has four neighbours. Number six points
+in three rows of two. A horizontal step changes the index by one and a
+vertical step by two. Store each equation in five slots with the diagonal
+in slot two. On each edge, add the prescribed temperatures to the target.
+
+```rust
+let plate = BandLu::new(&grid, 2).unwrap();
+let degrees = plate.solve(&edges).unwrap();
+```
+
+Each column of `edges` gives a different set of boundary conditions.
+Run the [plate example](../examples/plate.rt) with `./run examples/plate.rt`
+on `main`. The [storage layout](../API.md#general-bands) also covers
+different numbers of diagonals above and below the main diagonal.
 
 ## Solve a triangular system
 

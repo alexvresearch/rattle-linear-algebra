@@ -15,11 +15,11 @@
   <a href="#contributing">Get help</a>
 </p>
 
-**rattle-linear-algebra** works on dense matrices, tridiagonal systems and
-triangular bands of 64-bit floats in
-[Rattle](https://github.com/anthropics/rattle).
+**rattle-linear-algebra** works on dense and banded matrices of 64-bit
+floats in [Rattle](https://github.com/anthropics/rattle).
 
 - **Square systems** with `Lu`, plus inverses and determinants
+- **Banded systems** with row swaps and multiple targets using [`BandLu`](API.md#general-bands) on `main`
 - **Tridiagonal systems** stored as three slices with [`TridiagonalLu`](API.md#tridiagonal-systems) on `main`
 - **Symmetric, positive definite systems** with `Cholesky`
 - **Triangular systems** with [`solve_lower` and `solve_upper`](API.md#triangular-systems)
@@ -82,6 +82,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | Task | Example |
 | --- | --- |
 | Find the currents in a circuit | [Quick start](examples/quickstart.rt) |
+| Find steady temperatures on a plate (main) | [General bands](examples/plate.rt) |
 | Find temperatures along a rod (main) | [Tridiagonal systems](examples/tridiagonal.rt) |
 | Recover weekly counts from running totals (main) | [Triangular systems](examples/triangular.rt) |
 | Recover daily orders for two shops from rolling totals (main) | [Triangular bands](examples/rolling.rt) |

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Factor compact bands on both sides of the diagonal with
+  [`BandLu`](API.md#general-bands). Reuse the row swaps and multipliers
+  for several target columns. See the [plate example](examples/plate.rt).
 - Solve triangular bands with [`solve_lower_band` and
   `solve_upper_band`](API.md#triangular-bands). Store the diagonal and
   nearby entries in each row and solve for several columns at once.

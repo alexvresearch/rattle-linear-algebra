@@ -1,0 +1,37 @@
+//! Find steady temperatures at six points on a plate for two sets of edge temperatures.
+use linear_algebra::{BandLu, Matrix};
+
+fn main() {
+    // Number the interior points left to right across three rows of two.
+    // Each is the mean of its four neighbours. Vertical neighbours are
+    // two places away, horizontal ones one place away.
+    let grid = Matrix::new(6, 5, vec![
+         0.,  0., 4., -1., -1.,
+         0., -1., 4.,  0., -1.,
+        -1.,  0., 4., -1., -1.,
+        -1., -1., 4.,  0., -1.,
+        -1.,  0., 4., -1.,  0.,
+        -1., -1., 4.,  0.,  0.,
+    ]).unwrap();
+    let plate = BandLu::new(&grid, 2).unwrap();
+
+    // Each target is the sum of the edge temperatures next to the point.
+    let edges = Matrix::new(6, 2, vec![
+        15., 75.,
+        55., 67.,
+        10., 34.,
+        40., 28.,
+        45., 57.,
+        85., 49.,
+    ]).unwrap();
+    let degrees = plate.solve(&edges).unwrap();
+    let expected = [15., 35., 25., 33., 20., 32., 30., 30., 25., 29., 35., 27.];
+    let mut i = 0usize;
+    while i < plate.size() {
+        let point = degrees.row(i);
+        assert!((point[0] - expected[2 * i]).abs() < 1e-10);
+        assert!((point[1] - expected[2 * i + 1]).abs() < 1e-10);
+        println!("point {}  {:.0}  {:.0}", i + 1, point[0], point[1]);
+        i += 1;
+    }
+}

@@ -77,8 +77,9 @@ the multiplier `m[k] = lower[k] / p[k]` and the next pivot
 `p[k + 1] = diagonal[k + 1] - m[k] * upper[k]`. The first invalid pivot
 in row order determines the error. Infinity or NaN gives `NonFinite`,
 either signed zero gives `Singular`. A nonsingular matrix can still require
-a row exchange. Use [`Lu`](#square-systems) for pivoting. A tiny finite
-pivot passes this check and can amplify rounding error.
+a row exchange. Use [`BandLu`](#general-bands) for pivoting
+in compact storage. A tiny finite pivot passes this check and can amplify
+rounding error.
 
 `solve` checks the target length first (`Shape`). Forward substitution starts
 with `y[0] = target[0]` and computes `y[k + 1] = target[k + 1] - m[k] * y[k]`.
@@ -86,6 +87,51 @@ Back substitution divides the last `y` by its pivot, then computes
 `x[k] = (y[k] - upper[k] * x[k + 1]) / p[k]` in reverse row order.
 Each arithmetic operation rounds to `f64`. Any infinite or NaN entry of
 the solution gives `NonFinite`.
+
+## General bands
+
+Available on `main` after `0.2.1`. The [plate example](examples/plate.rt)
+solves a five-diagonal system for two columns of edge temperatures.
+
+| Call | Result |
+| --- | --- |
+| `BandLu::new(&bands, lower)` | Reusable factors with partial pivoting inside the band. |
+| `size()` | The number of equations. |
+| `solve(&target)` | One solution per column, with the same shape as the target. The factors and target stay unchanged. |
+
+For an `n` by `n` system with `lower` diagonals below the main diagonal and
+`upper` above it, use `n` rows of width `w = lower + 1 + upper`. In row `i`,
+store `A[i, j]` in slot `lower + j - i`. Slots increase from left to right.
+With two lower bands and one upper band the table looks like this.
+
+```text
+  -    -   a00  a01
+  -   a10  a11  a12
+ a20  a21  a22  a23
+ a31  a32  a33   -
+```
+
+A dash marks an unused slot. Padding can hold anything, including NaN.
+The diagonal must be inside the row (`lower < w`) or `new` returns `Shape`.
+An empty `0` by `0` table with `lower = 0` also works.
+
+At column `k`, search rows `k` through `min(n - 1, k + lower)` in order.
+A non-finite candidate gives `NonFinite`. If all are zero, return `Singular`.
+Otherwise swap in the first candidate of largest absolute value. Divide
+each entry below it in that range by the pivot and subtract that multiplier
+times the pivot row from the remaining columns. The upper factor has room
+for up to `w - 1` diagonals above its diagonal, including any fill from row
+swaps. After the last pivot, a non-finite upper entry gives `NonFinite`.
+
+`solve` first checks for `n` target rows (`Shape`). Zero columns are allowed.
+It repeats each swap and subtraction on the target columns in pivot order,
+then solves the [upper band](#triangular-bands) from the last row up.
+A non-finite solution entry gives `NonFinite`. Each arithmetic operation
+rounds to `f64`.
+
+Factorization takes `O(n * w * (lower + 1))` work and `O(n * w)` space.
+For `r > 0` target columns, a solve takes `O(n * w * r)` work and
+`O(n * r)` extra space.
 
 ## Symmetric, positive definite systems
 
