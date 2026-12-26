@@ -9,6 +9,7 @@
 | As many equations as unknowns | `Lu` |
 | Three adjacent diagonals and no need for row swaps (`main` after `0.2.1`) | `TridiagonalLu` |
 | A stored square triangular matrix and a target vector (`main` after `0.2.1`) | `solve_lower` or `solve_upper` |
+| A triangular band with one or more target columns (`main` after `0.2.1`) | `solve_lower_band` or `solve_upper_band` |
 | A symmetric, positive definite matrix | `Cholesky` |
 | More equations than unknowns, with noise | `least_squares` |
 | Several responses against the same design (`main` after `0.2.1`) | `Qr` |
@@ -65,6 +66,25 @@ Each call reads the diagonal and its own side of the matrix. The other
 side can even contain NaN. For a Cholesky factor use `Cholesky::solve`.
 For least squares one equation at a time use `Triangle`. The [API
 reference](../API.md#triangular-systems) lists the checks in order.
+
+## Recover daily orders from rolling totals
+
+Two shops report orders over the last three days. Each row of the target
+holds both shops' totals for a day. For the first two days they count only
+days since opening. Each equation adds today's count and up to two earlier
+counts, so store just three coefficients per row.
+
+```rust
+let window = Matrix::new(5, 3, vec![1.; 15]).unwrap();
+let ending = Matrix::new(5, 2, vec![4., 1., 11., 4., 16., 6., 20., 9., 19., 7.]).unwrap();
+let orders = solve_lower_band(&window, &ending).unwrap();
+```
+
+The first shop took 4, 7, 5, 8 and 6 orders. The second took 1, 3, 2, 4
+and 1. If the report starts its window on each day, use `solve_upper_band`.
+Run [both directions](../examples/rolling.rt) with `./run examples/rolling.rt`
+on `main`. See the [storage layout](../API.md#triangular-bands) for bands
+with unequal coefficients.
 
 ## Solve more than once
 

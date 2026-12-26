@@ -124,6 +124,39 @@ The unused triangle can contain NaN or infinite values. Both calls return
 only finite entries on `Ok`. `Cholesky::solve` checks the target length
 and can return nonfinite entries.
 
+## Triangular bands
+
+Available on `main` after `0.2.1`. The [rolling totals example](examples/rolling.rt)
+solves for two columns at once.
+
+Pass an `n × w` matrix of coefficients and an `n × p` target matrix. Each
+column of the target is one right-hand side. The result is a new `n × p`
+matrix with the corresponding solutions. Use one column for a vector.
+
+| Call | What row `i` of `bands` stores at offset `d` |
+| --- | --- |
+| `solve_lower_band(&bands, &target)` | `A[i, i - d]` when `d <= i` |
+| `solve_upper_band(&bands, &target)` | `A[i, i + d]` when `d < n - i` |
+
+Offset zero always holds the diagonal. The next cell holds its nearest
+neighbour, and so on. Offsets that run past the edge are padding and may
+contain any value, including NaN. Entries beyond the stored band are zero.
+For example, the lower row `[4, 3, 2]` at index 3 represents `[0, 2, 3, 4]`
+in a four-row system.
+
+1. Return `Shape` for different row counts, or for zero band columns when
+   there are rows. With zero rows any widths are valid.
+2. Check the diagonal from the top, even for an upper band or a target
+   with no columns. The first invalid pivot gives `NonFinite` for infinity
+   or NaN and `Singular` for either signed zero.
+3. Solve in forward or reverse row order. Within a row, subtract each
+   active product from the target in increasing column order in `A`, then
+   divide by the diagonal. Each operation rounds to `f64`. Return
+   `NonFinite` if any solution entry is infinite or NaN.
+
+The coefficient table uses `n * w` cells. The solver allocates just the
+`n * p` result cells. Work is linear in `n` for fixed `w` and `p`.
+
 ## Least squares
 
 | Call | Result |

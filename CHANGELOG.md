@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Solve triangular bands with [`solve_lower_band` and
+  `solve_upper_band`](API.md#triangular-bands). Store the diagonal and
+  nearby entries in each row and solve for several columns at once.
+  See the [rolling totals example](examples/rolling.rt).
 - Factor three diagonals with [`TridiagonalLu`](API.md#tridiagonal-systems)
   and reuse the factor for several targets without building a dense matrix.
   See the [rod example](examples/tridiagonal.rt).
