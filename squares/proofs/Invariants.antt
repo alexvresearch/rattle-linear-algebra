@@ -29,6 +29,9 @@ absorb = record {
     long : length now.row.old ≡ now.size + 1;
     tall : length now.triangle.old ≡ now.size * (now.size + 1);
     inside : now.i ≤ now.size;
+    saved : now.save ≡ true → (length now.turns.old ≡ length now.args.turns.old + now.i)
+      × ((grid : specs.Grid) (line : specs.Line) → specs.Agrees now.size grid now.args.triangle.old
+          → specs.AgreesLine now.size line now.args.row.old → now.turns.old ≡ specs.recorded now.i grid line now.args.turns.old);
     same : (grid : specs.Grid) (line : specs.Line) → specs.Agrees now.size grid now.args.triangle.old
       → specs.AgreesLine now.size line now.args.row.old
       → specs.Agrees now.size (specs.rotations now.i grid line).0 now.triangle.old
@@ -93,5 +96,31 @@ solve = record {
     same : specs.remaining (specs.cells now.size now.triangle.now) now.params now.i now.j (now.size - now.j) now.rest
       ≡ specs.remaining (specs.cells now.size now.triangle.now) now.params now.i (suc now.i) (now.size - suc now.i)
           (specs.cells now.size now.triangle.now now.i now.size);
+  };
+}
+
+abbrev pub replay : goal.replay-given {0}
+replay = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.target.now;
+    long : length now.cells.old ≡ length now.args.cells.old;
+    done : now.cells.old ≡ specs.replayed now.size now.turns.now now.target.now now.args.cells.old now.i;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    long : length now.cells.old ≡ length now.args.cells.old;
+    done : (now.cells.old, now.v) ≡ specs.project now.size now.turns.now now.i
+      (specs.replayed now.size now.turns.now now.target.now now.args.cells.old now.i) (tables.number (tables.item now.target.now now.i)) now.j;
+  };
+}
+
+abbrev pub impl-Qr-new : goal.impl-Qr-new-given {0}
+impl-Qr-new = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.rows;
+    line : length now.line ≡ now.size + 1;
+    square : length now.cells ≡ now.size * (now.size + 1);
+    full : length now.turns ≡ now.i * now.size;
+    done : specs.Factored now.matrix.now now.free now.penalty now.i now.cells now.turns;
   };
 }

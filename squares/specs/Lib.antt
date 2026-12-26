@@ -16,9 +16,9 @@ from RattleIeee.Float use Float, binary64
 from RattleIntegers.Integer use pos
 from RattleGenerated.Prelude use None, Option, Some
 from native.Bool use eqb, ltb
-from native.List use drop, length, take
+from native.List use drop, get_or, length, set, take
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List
+from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
 
@@ -172,3 +172,54 @@ abbrev pub Accepted : Matrix → List Float → Float → Type 0
 Accepted matrix target penalty =
     (length target ≡ matrix.height) × (start_fault matrix.width penalty ≡ None)
       × Clear matrix.width matrix.height (gathered penalty matrix target matrix.height)
+
+-- An omitted rotation leaves a response untouched, even when it is not finite.
+abbrev pub Turn : Type 0
+Turn = Option (Float × Float)
+
+abbrev pub turn : Float → Float → Turn
+turn a b = cond (eq b nought) None (Some (div binary64 a (reach a b), div binary64 b (reach a b)))
+
+abbrev pub recorded : ℕ → Grid → Line → List Turn → List Turn
+recorded zero grid line old = old
+recorded (suc i) grid line old =
+    recorded i grid line old ++ (turn ((rotations i grid line).0 i i) ((rotations i grid line).1 i) ∷ [])
+
+-- For each design row, record the rotations used in folding it into R.
+abbrev pub factor : Matrix → ℕ → Float → ℕ → Grid × List Turn
+factor matrix free penalty zero = (start free penalty, [])
+factor matrix free penalty (suc i) =
+    let before = factor matrix free penalty i in
+    let line = entry (row_of matrix i) nought in
+    (absorbed matrix.width before.0 line, recorded matrix.width before.0 line before.1)
+
+abbrev pub Factored : Matrix → ℕ → Float → ℕ → List Float → List Turn → Type 0
+Factored matrix free penalty count cells turns =
+    Agrees matrix.width (factor matrix free penalty count).0 cells × (turns ≡ (factor matrix free penalty count).1)
+
+-- Replay changes only the last column. A skipped rotation does no arithmetic.
+abbrev pub rotate : ℕ → Turn → List Float → Float → List Float × Float
+rotate at None table v = (table, v)
+rotate at (Some pair) table v =
+    let u = item table at in
+    ( set table at (add binary64 (mul binary64 pair.0 u) (mul binary64 pair.1 v))
+    , sub binary64 (mul binary64 pair.0 v) (mul binary64 pair.1 u) )
+
+abbrev pub project : ℕ → List Turn → ℕ → List Float → Float → ℕ → List Float × Float
+project size turns i table v zero = (table, v)
+project size turns i table v (suc j) =
+    let before = project size turns i table v j in
+    rotate (j * (size + 1) + size) (get_or turns (i * size + j) None) before.0 before.1
+
+abbrev pub replayed : ℕ → List Turn → List Float → List Float → ℕ → List Float
+replayed size turns target table zero = table
+replayed size turns target table (suc i) =
+    (project size turns i (replayed size turns target table i) (number (item target i)) size).0
+
+abbrev pub system : ℕ → List Turn → List Float → List Float → Grid
+system size turns target table = cells size (replayed size turns target table (length target))
+
+abbrev pub Rejected : ℕ → ℕ → List Turn → List Float → List Float → Error → Type 0
+Rejected size rows turns target table error =
+    ((error ≡ Shape) × (length target ≢ rows))
+      ⊎ ((length target ≡ rows) × Stuck size rows (system size turns target table) error)

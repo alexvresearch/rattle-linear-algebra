@@ -14,9 +14,11 @@ ghost { use Rattle.matrices.specs as tables };
 ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌ };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
 ghost { from native.List use length };
+ghost { from std.Bool use true };
 ghost { from std.Path use ◌≡◌ };
 
 type Float = MaybeNan<f64>;
+type Turn = Option<(Float, Float)>;
 
 fn float(value: f64) -> Float
     ensures { result ≡ tables.number value }
@@ -60,11 +62,17 @@ fn triangle(size: usize, free: usize, penalty: f64) -> Result<Vec<Float>, Error>
     Ok(out)
 }
 
-/// Rotate a row into the triangle. The row is used up.
-fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float])
+/// Rotate a row into the triangle. The row is used up. A streaming fit
+/// skips recording, so its memory use stays independent of the row count.
+fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float], save: bool, turns: &mut Vec<Turn>)
     requires wide { length row.old ≡ size + 1 }
     requires tall { length triangle.old ≡ size * (size + 1) }
     ensures long { (length triangle.new ≡ length triangle.old) × (length row.new ≡ length row.old) }
+    ensures saved {
+        save ≡ true → (length turns.new ≡ length turns.old + size)
+          × ((grid : specs.Grid) (line : specs.Line) → specs.Agrees size grid triangle.old → specs.AgreesLine size line row.old
+              → turns.new ≡ specs.recorded size grid line turns.old)
+    }
     ensures absorbed {
         (grid : specs.Grid) (line : specs.Line) → specs.Agrees size grid triangle.old → specs.AgreesLine size line row.old
         → specs.Agrees size (specs.absorbed size grid line) triangle.new
@@ -74,7 +82,7 @@ fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float])
     let mut i = 0usize;
     while i < size {
         let b = row[i];
-        if !(b == float(0.0)) {
+        let turn = if !(b == float(0.0)) {
             let start = i * span;
             let a = triangle[start + i];
             let r = reach(a, b);
@@ -89,6 +97,12 @@ fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float])
                 row[j] = c * v - s * u;
                 j += 1;
             }
+            Some((c, s))
+        } else {
+            None
+        };
+        if save {
+            turns.push(turn);
         }
         i += 1;
     }
@@ -179,7 +193,7 @@ impl Triangle {
             → specs.Agrees self.old.size (specs.absorbed self.old.size grid line) self.new.cells
         }
     {
-        absorb(&mut self.cells, self.size, row);
+        absorb(&mut self.cells, self.size, row, false, &mut Vec::new());
     }
 
     /// The unknowns that fit best. `rows` is the number of equations, which
@@ -233,4 +247,87 @@ pub fn least_squares(matrix: &Matrix, target: &[f64], penalty: f64) -> Result<Ve
         i += 1;
     }
     upper.solve(target.len())
+}
+
+/// Apply the stored rotations to the response column in a private copy of R.
+fn replay(cells: &mut [Float], size: usize, turns: &[Turn], target: &[f64])
+    requires square { length cells.old ≡ size * (size + 1) }
+    requires full { length turns.now ≡ length target.now * size }
+    ensures long { length cells.new ≡ length cells.old }
+    ensures applied { cells.new ≡ specs.replayed size turns.now target.now cells.old (length target.now) }
+{
+    let mut i = 0usize;
+    while i < target.len() {
+        let mut v = float(target[i]);
+        let mut j = 0usize;
+        while j < size {
+            if let Some((c, s)) = turns[i * size + j] {
+                let at = j * (size + 1) + size;
+                let u = cells[at];
+                cells[at] = c * u + s * v;
+                v = c * v - s * u;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+/// A QR factor for fitting several responses to the same design.
+#[derive(Clone, Drop)]
+pub struct Qr {
+    rows: usize,
+    size: usize,
+    cells: Vec<MaybeNan<f64>>,
+    turns: Vec<Option<(MaybeNan<f64>, MaybeNan<f64>)>>,
+    ghost square: { length cells ≡ size * (size + 1) },
+    ghost full: { length turns ≡ rows * size },
+}
+
+impl Qr {
+    /// Factor the design once. The first `free` columns are exempt from the
+    /// penalty. As for Triangle, the pivot test runs when solving.
+    pub fn new(matrix: &Matrix, free: usize, penalty: f64) -> Result<Self, Error>
+        ensures factored {
+            (it : _) → result ≡ Ok it →
+              (it.rows ≡ matrix.now.height) × (it.size ≡ matrix.now.width)
+              × specs.Factored matrix.now free penalty it.rows it.cells it.turns
+        }
+        ensures told { elim result [ Err error ↦ specs.start_fault matrix.now.width penalty ≡ Some error | Ok _ ↦ specs.start_fault matrix.now.width penalty ≡ None ] }
+    {
+        let rows = matrix.rows();
+        let size = matrix.cols();
+        let mut cells = triangle(size, free, penalty)?;
+        let mut turns = Vec::with_capacity(matrix.data().len());
+        let mut line = vec![float(0.0); size + 1];
+        let mut i = 0usize;
+        while i < rows {
+            load(&mut line, matrix.row(i), 0.0);
+            absorb(&mut cells, size, &mut line, true, &mut turns);
+            i += 1;
+        }
+        Ok(Self { rows, size, cells, turns })
+    }
+
+    /// Fit one response per design row without consuming the factor.
+    pub fn solve(&self, target: &[f64]) -> Result<Vec<f64>, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it →
+              specs.Solves self.now.size (specs.system self.now.size self.now.turns target.now self.now.cells) it
+        }
+        ensures told {
+            elim result [
+            | Err error ↦ specs.Rejected self.now.size self.now.rows self.now.turns target.now self.now.cells error
+            | Ok it ↦ (length target.now ≡ self.now.rows) × specs.Finite it
+                × specs.Clear self.now.size self.now.rows (specs.system self.now.size self.now.turns target.now self.now.cells)
+            ]
+        }
+    {
+        if target.len() != self.rows {
+            return Err(Error::Shape);
+        }
+        let mut cells = self.cells.clone();
+        replay(&mut cells, self.size, &self.turns, target);
+        solve(&cells, self.size, self.rows)
+    }
 }

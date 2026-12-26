@@ -7,6 +7,7 @@ use Rattle.squares.specs as specs
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next
 from Rattle.core.specs.Numbers.Elementary.Models.Power use hypot
 from Rattle.core.specs.Numbers.F64 use abs
@@ -281,7 +282,8 @@ absorb-loop-i-preserved known =
     let after = known.if-not-b-float in
     let result : (grid : specs.Grid) (line : specs.Line) → specs.Agrees size grid known.args.triangle.old → specs.AgreesLine size line known.args.row.old
         → specs.Agrees size (specs.rotations (suc i) grid line).0 after.triangle
-          × specs.AgreesLine size (specs.rotations (suc i) grid line).1 after.row = λ grid line given lined.
+          × specs.AgreesLine size (specs.rotations (suc i) grid line).1 after.row
+          × (after.turn ≡ specs.turn ((specs.rotations i grid line).0 i i) ((specs.rotations i grid line).1 i)) = λ grid line given lined.
       let now = before.same grid line given lined in
       let old = specs.rotations i grid line in
       elim after.branch [
@@ -290,7 +292,9 @@ absorb-loop-i-preserved known =
               ap₂ eq (sym (now.1 i (wider i size test)) ∙ b-is) (sym known.float.ensures.value) ∙ way.if-not-b-float.is in
             let kept = turn-none size i old.0 old.1 table row none now.0 now.1 in
             ( subst (λ it. specs.Agrees size (specs.rotations (suc i) grid line).0 it) (sym way.triangle-is) kept.0
-            , subst (λ it. specs.AgreesLine size (specs.rotations (suc i) grid line).1 it) (sym way.row-is) kept.1 )
+            , subst (λ it. specs.AgreesLine size (specs.rotations (suc i) grid line).1 it) (sym way.row-is) kept.1
+            , way.turn-is ∙ sym (ap (λ it. cond it None (Some
+                (div binary64 (old.0 i i) (specs.reach (old.0 i i) (old.1 i)), div binary64 (old.1 i) (specs.reach (old.0 i i) (old.1 i))))) none) )
         | inl way ↦
             let inner = way.loop-j in
             let facts = inner.invariant in
@@ -340,15 +344,33 @@ absorb-loop-i-preserved known =
                   | inr high ↦ inr (ends k (size + 1) inner.j high facts.inside span)
                   ])) in
             ( subst (λ it. specs.Agrees size (specs.rotations (suc i) grid line).0 it) (sym way.triangle-is) moved.0
-            , subst (λ it. specs.AgreesLine size (specs.rotations (suc i) grid line).1 it) (sym way.row-is) moved.1 )
+            , subst (λ it. specs.AgreesLine size (specs.rotations (suc i) grid line).1 it) (sym way.row-is) moved.1
+            , way.turn-is ∙ ap₂ (λ c s. Some (c, s)) c-is s-is
+                ∙ sym (ap (λ it. cond it None (Some
+                  (div binary64 (specs.cells size table i i) (specs.reach (specs.cells size table i i) (tables.item row i)),
+                   div binary64 (tables.item row i) (specs.reach (specs.cells size table i i) (tables.item row i))))) some)
+                ∙ ap₂ specs.turn (now.0 i i test (wider i size test)) (now.1 i (wider i size test)) )
         ] in
     record {
       long = after.row-keeps_length ∙ before.long;
       tall = after.triangle-keeps_length ∙ before.tall;
       inside = subst (λ it. it ≤ size) (sym next) test;
+      saved = λ save.
+        let new : known.if-save.turns ≡ known.loop-i.turns ++ (after.turn ∷ []) =
+          elim known.if-save.branch [
+            | inl way ↦ way.turns-is ∙ way.push.ensures.value
+            | inr way ↦ absurd (grind only (save, way.if-save.is))
+            ] in
+        let count = (before.saved save).0 in
+        ( ap length new ∙ length-append known.loop-i.turns (after.turn ∷ []) ∙ ap (λ it. it + 1) count
+            ∙ (omega only next)
+        , λ grid line given lined.
+            new ∙ ap₂ (λ xs t. xs ++ (t ∷ [])) ((before.saved save).1 grid line given lined) (result grid line given lined).2
+              ∙ ap (λ n. specs.recorded n grid line known.args.turns.old) (sym next)
+        );
       same = λ grid line given lined. subst
         (λ it. specs.Agrees size (specs.rotations it grid line).0 after.triangle × specs.AgreesLine size (specs.rotations it grid line).1 after.row)
-        (sym next) (result grid line given lined);
+        (sym next) ((result grid line given lined).0, (result grid line given lined).1);
     }
 
 pub absorb-returns-clause-absorbed : goal.absorb-returns-clause-absorbed-goal
@@ -800,3 +822,76 @@ least_squares-returns-clause-told known =
     let told = subst (λ size. Told size matrix.height cells known.solve.result) up-is
       (subst (λ it. Told known.loop-i.upper.size it cells known.solve.result) rows known.solve.ensures.told) in
     settle matrix target known.args.penalty cells known.solve.result tall fine upper told
+
+pub replay-loop-j-init : goal.replay-loop-j-init-goal
+replay-loop-j-init known =
+    let target = known.args.target.now in
+    let i = known.loop-i.i in
+    record {
+      inside = omega;
+      long = known.loop-i.invariant.long;
+      done = ap₂ (λ xs v. (xs, v)) known.loop-i.invariant.done
+        (known.float-v.ensures.value ∙ ap tables.number (sym (read target i known.element-target.value tables.nought known.element-target.is)));
+    }
+
+
+pub replay-loop-j-preserved : goal.replay-loop-j-preserved-goal
+replay-loop-j-preserved known =
+    let args = known.args in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let cells = known.loop-j.cells in
+    let v = known.loop-j.v in
+    let before = known.loop-j.invariant in
+    let after = known.after-match-turns in
+    let at = j * (args.size + 1) + args.size in
+    let step = known.j.is in
+    let test = known.loop-j-test.is in
+    let turn = get_or args.turns.now (i * args.size + j) None in
+    let read-turn = read args.turns.now (i * args.size + j) known.element-turns.value None known.element-turns.is in
+    let moved : (after.cells, after.v) ≡ specs.rotate at turn cells v =
+      elim after.branch [
+        | inl way ↦
+            let pair = way.in-Some.field-0 in
+            let u = way.element-cells.value in
+            let c = pair.0 in
+            let s = pair.1 in
+            let read-cell = read cells way.at.result u tables.nought way.element-cells.is in
+            ap₂ (λ xs y. (xs, y)) way.cells-is (way.v-is ∙ way.v.is)
+              ∙ ap (λ x. (set cells way.at.result (add binary64 (mul binary64 c x) (mul binary64 s v)),
+                    sub binary64 (mul binary64 c v) (mul binary64 s x))) (sym read-cell)
+              ∙ ap₂ (λ k t. specs.rotate k t cells v) way.at.is (sym (read-turn ∙ way.in-Some.is))
+        | inr way ↦
+            ap₂ (λ xs y. (xs, y)) way.cells-is way.v-is
+              ∙ ap (λ t. specs.rotate at t cells v) (sym (read-turn ∙ way.in-None.is))
+        ] in
+    let projected = specs.project args.size args.turns.now i
+      (specs.replayed args.size args.turns.now args.target.now args.cells.old i) (tables.number (tables.item args.target.now i)) in
+    record {
+      inside = omega only (step, test);
+      long = after.cells-keeps_length ∙ before.long;
+      done = moved ∙ ap (λ pair. specs.rotate at turn pair.0 pair.1) before.done
+        ∙ ap projected (sym (step ∙ plus-one j));
+    }
+
+replay-told : (size rows : ℕ) (turns : List specs.Turn) (target cells : List Float) (result : Result (List Float) Error)
+    → length target ≡ rows
+    → Told size rows (specs.replayed size turns target cells (length target)) result
+    → elim result [
+        | Err error ↦ specs.Rejected size rows turns target cells error
+        | Ok it ↦ (length target ≡ rows) × specs.Finite it × specs.Clear size rows (specs.system size turns target cells)
+        ]
+replay-told size rows turns target cells (Err error) tall told = inr (tall, told)
+replay-told size rows turns target cells (Ok it) tall told = (tall, told.1, told.0)
+
+pub impl-Qr-solve-returns-clause-told : goal.impl-Qr-solve-returns-clause-told-goal
+impl-Qr-solve-returns-clause-told known =
+    let self = known.args.self.now in
+    let target = known.args.target.now in
+    let tall = sym known.len.ensures.value ∙ known.if-len-rows.is in
+    let same : known.deref-2.result.now ≡ specs.replayed self.size self.turns target self.cells (length target) =
+      known.deref-2.ensures.value ∙ sym known.deref_mut.ensures.after ∙ known.replay.ensures.applied
+        ∙ ap₂ (λ turns cells. specs.replayed self.size turns target cells (length target))
+            known.deref.ensures.value (known.deref_mut.ensures.before ∙ all_equal same-number _ _ known.clone-cells.ensures.value) in
+    replay-told self.size self.rows self.turns target self.cells known.solve.result tall
+      (subst (λ cells. Told self.size self.rows cells known.solve.result) same known.solve.ensures.told)
