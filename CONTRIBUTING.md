@@ -44,6 +44,10 @@ indices, integer overflow and panics in the library's own code.
 | [singular](singular/src/lib.rt) | Every rotation, that the values are in order, and that the method stopped because a whole round found nothing to rotate. Also the rank, every entry of a solution and every cell of the pseudo-inverse |
 | [rotations](rotations/src/lib.rt) | Every cell after two rows or columns are turned into each other, and an order that has each place once. Only the crates inside use it |
 
+The code works on four rows or columns at a time where that is faster. The
+contracts describe the plain one-at-a-time method, so the proofs also show that
+both give the same bits. The tests compare the two on awkward matrices.
+
 For each error, the contract also says what was wrong with the input.
 
 ### What is not proved
