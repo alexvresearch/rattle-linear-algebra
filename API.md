@@ -261,6 +261,29 @@ coefficients are finite. The pivot test gives no bound on the fitting error.
 overflows, and `NoConvergence` if the rounds of rotations do not settle. The
 other calls return `NonFinite` if the answer has an infinite or NaN entry.
 
+## Hessenberg reduction
+
+Available on `main` after `0.2.1`. The [tank example](examples/hessenberg.rt)
+applies the same flow matrix twice in a new basis.
+
+| Call | Result |
+| --- | --- |
+| `Hessenberg::new(&matrix)` | Reduce a real square matrix using both triangles. |
+| `h()` | The upper Hessenberg matrix. Entry `(i, j)` is exactly zero when `j + 1 < i`. |
+| `q()` | The orthogonal change of basis in `A ≈ Q H Qᵀ`. |
+
+Both matrices have the size of the input. Starting at the first column,
+Givens rotations combine the first entry below the diagonal with each
+lower entry in turn. Each rotation acts on the rows, then the columns.
+A zero entry needs no rotation. After the sweep, the entries below the
+first subdiagonal are set to zero. If the input already has this form,
+including sizes zero through two, `Q` is the identity.
+
+A nonsquare matrix gives `Shape` first. An infinite or NaN entry in the
+input or either table after the sweep gives `NonFinite`. For an n × n
+matrix, the reduction uses O(n³) work and O(n²) storage. It stops at
+Hessenberg form. The diagonal need not contain the eigenvalues.
+
 ## Eigenvalues
 
 | Call | Result |

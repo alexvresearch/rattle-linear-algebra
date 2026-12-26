@@ -16,6 +16,7 @@
 | Several responses against the same design (`main` after `0.2.1`) | `Qr` |
 | Equations that arrive one by one, or too many for memory | `Triangle` |
 | Columns that may depend on each other, or fewer equations than unknowns | `Svd` |
+| A real square matrix to reduce to upper Hessenberg form (`main` after `0.2.1`) | [`Hessenberg`](../API.md#hessenberg-reduction) |
 | A symmetric matrix, and you want its main directions | `Eigen` |
 
 `Cholesky::new` and `Eigen::new` use the diagonal and the cells below it.

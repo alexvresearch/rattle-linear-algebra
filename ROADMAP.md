@@ -18,6 +18,7 @@ under Rosetta on an Apple M4 Pro.
 | [Triangular systems](docs/README.md#solve-a-triangular-system) | Solve lower or upper triangles with a dense matrix and a vector, or [compact bands](API.md#triangular-bands) and one or more target columns | Every row of a compact table has the same width, with padding at the edges. |
 | Least squares | With or without a penalty, all at once, one equation at a time, or reused across responses with [`Qr`](docs/README.md#fit-several-responses-to-one-design) | Without a penalty, dependent columns can give `Singular`. Use `Svd` for the shortest solution. `Qr` stores `m * n` rotation slots alongside the triangle. |
 | Singular values | Any matrix, with rank, condition number and pseudo-inverse | Computing the values and vectors took 4.0 times as long as NumPy. |
+| [Hessenberg reduction](API.md#hessenberg-reduction) | Upper Hessenberg form and the orthogonal change of basis for any real square matrix | Stores both factors as dense matrices. |
 | Eigenvalues | Symmetric matrices | Always computes all values and vectors. This took 3.4 times as long as NumPy. |
 
 ## Later

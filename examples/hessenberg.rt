@@ -1,0 +1,18 @@
+//! Track how 100 litres of water move between three tanks over two steps.
+//! Column j gives the fractions that flow from tank j to each tank.
+use linear_algebra::{Error, Hessenberg, Matrix};
+
+fn main() -> Result<(), Error> {
+    let flow = Matrix::new(3, 3, vec![
+        0.80, 0.10, 0.20,
+        0.15, 0.70, 0.20,
+        0.05, 0.20, 0.60,
+    ])?;
+    let factor = Hessenberg::new(&flow)?;
+    let start = factor.q().transpose().apply(&[100.0, 0.0, 0.0])?;
+    let once = factor.h().apply(&start)?;
+    let twice = factor.h().apply(&once)?;
+    let tanks = factor.q().apply(&twice)?;
+    println!("{:.1} {:.1} {:.1} litres", tanks[0], tanks[1], tanks[2]);
+    Ok(())
+}

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reduce a real square matrix to upper [Hessenberg form](API.md#hessenberg-reduction)
+  and keep the orthogonal change of basis. See the [tank example](examples/hessenberg.rt).
+
 - Factor compact bands on both sides of the diagonal with
   [`BandLu`](API.md#general-bands). Reuse the row swaps and multipliers
   for several target columns. See the [plate example](examples/plate.rt).

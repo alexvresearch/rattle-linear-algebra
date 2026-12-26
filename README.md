@@ -28,6 +28,7 @@ floats in [Rattle](https://github.com/anthropics/rattle).
   responses with [`Qr`](API.md#repeated-responses-with-the-same-design) on `main`
 - **Singular values**, rank and pseudo-inverse of any matrix, and least squares
   when columns depend on each other
+- **Hessenberg reduction** of real square matrices with [`Hessenberg`](API.md#hessenberg-reduction) on `main`
 - **Eigenvalues and eigenvectors** of symmetric matrices
 
 Every public function has a [proved contract](CONTRIBUTING.md#proof-coverage).
@@ -89,6 +90,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | Fit a line to the length of a spring | [Trend](examples/trend.rt) |
 | Fit two sensor trends to the same times (main) | [Two probes](examples/qr.rt) |
 | Fit data when two columns say the same thing | [Overlap](examples/overlap.rt) |
+| Track water between three tanks in a new basis (main) | [Hessenberg reduction](examples/hessenberg.rt) |
 | Find how weights on springs swing | [Axes](examples/axes.rt) |
 
 Run one with `./run examples/trend.rt`. The [guide](docs/README.md#choose-a-method)
