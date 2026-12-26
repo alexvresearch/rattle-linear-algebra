@@ -63,6 +63,36 @@ pub fn add_scaled(line: &mut [f64], by: f64, row: &[f64])
     }
 }
 
+/// Add `by.0` times the first row to `line`, then `by.1` times the second, and
+/// so on for four rows that follow each other in `rows`. It gives the same bits
+/// as four calls of `add_scaled`, in one pass over `line`.
+pub fn add_four(line: &mut [f64], by: (f64, f64, f64, f64), rows: &[f64])
+    requires paired { length rows.now ≡ 4 * length line.old }
+    ensures long { length line.new ≡ length line.old }
+    ensures cells {
+        (j : ℕ) → j < length line.old
+        → specs.number (specs.item line.new j)
+          ≡ specs.added_four (specs.item line.old j) by (λ m. specs.item rows.now (m * length line.old + j))
+    }
+{
+    let width = line.len();
+    let (first, rest) = rows.split_at(width);
+    let (second, rest) = rest.split_at(width);
+    let (third, fourth) = rest.split_at(width);
+    let by = (MaybeNan::new(by.0), MaybeNan::new(by.1), MaybeNan::new(by.2), MaybeNan::new(by.3));
+    let mut j = 0usize;
+    while j < width {
+        line[j] = plain(
+            MaybeNan::new(line[j])
+                + by.0 * MaybeNan::new(first[j])
+                + by.1 * MaybeNan::new(second[j])
+                + by.2 * MaybeNan::new(third[j])
+                + by.3 * MaybeNan::new(fourth[j]),
+        );
+        j += 1;
+    }
+}
+
 /// The sum of the products of two lists, from left to right.
 pub fn dot(a: &[f64], b: &[f64]) -> Result<f64, Error>
     ensures value { (it : _) → result ≡ Ok it → specs.number it ≡ specs.dotted (specs.item a.now) (specs.item b.now) (length a.now) }
@@ -182,10 +212,18 @@ impl Matrix {
         let mut i = 0usize;
         while i < self.height {
             let mut line = vec![0.0; other.width];
+            let row = i * self.width;
             let mut k = 0usize;
+            while self.width - k >= 4 {
+                let at = row + k;
+                let by = (self.values[at], self.values[at + 1], self.values[at + 2], self.values[at + 3]);
+                let start = k * other.width;
+                add_four(&mut line, by, &other.values[start..start + 4 * other.width]);
+                k += 4;
+            }
             while k < self.width {
                 let start = k * other.width;
-                add_scaled(&mut line, self.values[i * self.width + k], &other.values[start..start + other.width]);
+                add_scaled(&mut line, self.values[row + k], &other.values[start..start + other.width]);
                 k += 1;
             }
             out.extend_from_slice(&line);

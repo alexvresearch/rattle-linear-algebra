@@ -68,6 +68,72 @@ add_scaled-loop-j-preserved known =
         ∙ old.rest k (omega only (past, next));
     }
 
+pub add_four-loop-j-preserved : goal.add_four-loop-j-preserved-goal
+add_four-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let args = known.args in
+    let line = known.loop-j.line in
+    let start = args.line.old in
+    let j = known.loop-j.j in
+    let next = known.j.is in
+    let test = known.loop-j-test.is in
+    let w = known.len-width.result in
+    let wide : w ≡ length start = known.len-width.ensures.value in
+    let rows = args.rows.now in
+    let one = known.split_at-first in
+    let two = known.split_at-second in
+    let three = known.split_at-third in
+    let rest-1 : (n : ℕ) → specs.item one.result.1.now n ≡ specs.item rows (w + n) =
+      λ n. ap (λ it. specs.item it n) one.ensures.rest ∙ get_or-drop w rows n specs.nought in
+    let rest-2 : (n : ℕ) → specs.item two.result.1.now n ≡ specs.item rows (w + (w + n)) =
+      λ n. ap (λ it. specs.item it n) two.ensures.rest ∙ get_or-drop w one.result.1.now n specs.nought ∙ rest-1 (w + n) in
+    let x-is : known.element-line.value ≡ specs.item start j =
+      sym (read line j known.element-line.value known.element-line.is) ∙ old.rest j (omega) in
+    let row : ℕ → Float = λ m. specs.item rows (m * w + j) in
+    let at-0 : known.element-first.value ≡ row 0 =
+      sym (read one.result.0.now j known.element-first.value known.element-first.is)
+        ∙ ap (λ it. specs.item it j) one.ensures.front ∙ get_or-take w rows j specs.nought test ∙ ap (specs.item rows) (omega) in
+    let at-1 : known.element-second.value ≡ row 1 =
+      sym (read two.result.0.now j known.element-second.value known.element-second.is)
+        ∙ ap (λ it. specs.item it j) two.ensures.front ∙ get_or-take w one.result.1.now j specs.nought test ∙ rest-1 j
+        ∙ ap (specs.item rows) (omega) in
+    let at-2 : known.element-third.value ≡ row 2 =
+      sym (read three.result.0.now j known.element-third.value known.element-third.is)
+        ∙ ap (λ it. specs.item it j) three.ensures.front ∙ get_or-take w two.result.1.now j specs.nought test ∙ rest-2 j
+        ∙ ap (specs.item rows) (omega) in
+    let at-3 : known.element-fourth.value ≡ row 3 =
+      sym (read three.result.1.now j known.element-fourth.value known.element-fourth.is)
+        ∙ ap (λ it. specs.item it j) three.ensures.rest ∙ get_or-drop w two.result.1.now j specs.nought ∙ rest-2 (w + j)
+        ∙ ap (specs.item rows) (omega) in
+    let plus : Float → Float → Float → Float = λ total b x. add binary64 total (mul binary64 b x) in
+    let term : (total total' b b' x x' : Float) → total ≡ total' → b ≡ b' → x ≡ x' → plus total b x ≡ plus total' b' x' =
+      λ total total' b b' x x' p q r. ap₂ (add binary64) p (ap₂ (mul binary64) q r) in
+    let value = known.plain-line.result in
+    let gives : specs.number value ≡ specs.added_four (specs.item start j) args.by row =
+      known.plain-line.ensures.value
+        ∙ term _ _ _ _ _ _
+            (term _ _ _ _ _ _
+              (term _ _ _ _ _ _
+                (term _ _ _ _ _ _ (known.new-5.ensures.value ∙ ap specs.number x-is) known.new.ensures.value
+                  (known.new-6.ensures.value ∙ ap specs.number at-0))
+                known.new-2.ensures.value (known.new-7.ensures.value ∙ ap specs.number at-1))
+              known.new-3.ensures.value (known.new-8.ensures.value ∙ ap specs.number at-2))
+            known.new-4.ensures.value (known.new-9.ensures.value ∙ ap specs.number at-3) in
+    let gives' : specs.number value ≡ specs.added_four (specs.item start j) args.by (λ m. specs.item rows (m * length start + j)) =
+      gives ∙ ap (λ it. specs.added_four (specs.item start j) args.by (λ m. specs.item rows (m * it + j))) wide in
+    record {
+      long = length-set line j value ∙ old.long;
+      inside = omega only (test, next, wide);
+      done = λ k less. elim (before-or-at k j (omega only (less, next))) [
+        | inl under ↦ ap specs.number (get_or-set-ne line j k value specs.nought (omega only under)) ∙ old.done k under
+        | inr same ↦
+            subst (λ it. specs.number (specs.item (set line j value) it)
+                ≡ specs.added_four (specs.item start it) args.by (λ m. specs.item rows (m * length start + it))) (sym same)
+              (ap specs.number (get_or-set_same line j value specs.nought (omega only (test, wide, old.long))) ∙ gives')
+        ];
+      rest = λ k past. get_or-set-ne line j k value specs.nought (omega only (past, next)) ∙ old.rest k (omega only (past, next));
+    }
+
 pub impl-Matrix-identity-loop-j-preserved : goal.impl-Matrix-identity-loop-j-preserved-goal
 impl-Matrix-identity-loop-j-preserved known =
     let old = known.loop-j.invariant in
@@ -105,8 +171,8 @@ impl-Matrix-transpose-loop-j-preserved known =
           (filled-cell self.height (λ value. value) grid i j known.loop-j.out known.element-value.value test old.done gives));
     }
 
-pub impl-Matrix-multiply-loop-k-init : goal.impl-Matrix-multiply-loop-k-init-goal
-impl-Matrix-multiply-loop-k-init known =
+pub impl-Matrix-multiply-loop-self-init : goal.impl-Matrix-multiply-loop-self-init-goal
+impl-Matrix-multiply-loop-self-init known =
     record {
       inside = omega;
       long = known.vec!from_zero-line.ensures.len;
@@ -121,6 +187,78 @@ cut : (table : List Float) (start width j : ℕ) → j < width
 cut table start width j less =
     get_or-drop start (take (start + width) table) j specs.nought
       ∙ get_or-take (start + width) table (start + j) specs.nought (omega only less)
+
+pub impl-Matrix-multiply-add_four-requires-clause-paired : goal.impl-Matrix-multiply-add_four-requires-clause-paired-goal
+impl-Matrix-multiply-add_four-requires-clause-paired known =
+    let other = known.args.other.now in
+    let width = other.width in
+    let k = known.loop-self.k in
+    let test = known.loop-self-test.is in
+    let paired = known.if-width-height.is in
+    let values = known.deref-5.result.now in
+    let start = known.start.result in
+    let rows : (k + 4) * width ≤ other.height * width = mul-le-mul_right width (omega only (test, paired)) in
+    let sum : (k + 4) * width ≡ k * width + 4 * width = grind in
+    let start-is = known.start.is in
+    let shape : length values ≡ other.height * width = ap length known.deref-5.ensures.value ∙ known.ranges.other-invariant.shape in
+    let inside : start + 4 * width ≤ length values = omega only (rows, sum, start-is, shape) in
+    let cut-long = length-drop start (take (start + 4 * width) values) in
+    let took = length-take_of_le (start + 4 * width) values inside in
+    ap length known.index.ensures.value ∙ omega only (cut-long, took)
+      ∙ ap (λ it. 4 * it) (sym (ap length known.deref_mut.ensures.before ∙ known.loop-self.invariant.long))
+
+pub impl-Matrix-multiply-loop-self-preserved : goal.impl-Matrix-multiply-loop-self-preserved-goal
+impl-Matrix-multiply-loop-self-preserved known =
+    let self = known.args.self.now in
+    let other = known.args.other.now in
+    let width = other.width in
+    let old = known.loop-self.invariant in
+    let k = known.loop-self.k in
+    let i = known.loop-i.i in
+    let test = known.loop-self-test.is in
+    let next = known.k.is in
+    let at = known.at.result in
+    let at-is : at ≡ i * self.width + k = known.at.is ∙ ap (λ it. it + k) known.row.is in
+    let left : (m place : ℕ) (value : Float) (now : List Float) → now ≡ self.values → place ≡ at + m → get_elem? now place ≡ Some value
+        → value ≡ specs.cell self i (k + m) =
+      λ m place value now same where-is is.
+        sym (read now place value is) ∙ ap (λ it. specs.item it place) same ∙ ap (specs.item self.values) (omega only (where-is, at-is)) in
+    let begin = known.deref_mut.result.old in
+    let begin-is = known.deref_mut.ensures.before in
+    let long : length begin ≡ width = ap length begin-is ∙ old.long in
+    let right : (m j : ℕ) → m < 4 → j < width → specs.item known.index.result.now (m * length begin + j) ≡ specs.cell other (k + m) j =
+      λ m j m-in less.
+        let up : (m + 1) * width ≤ 4 * width = mul-le-mul_right width (omega only m-in) in
+        let sum : (m + 1) * width ≡ m * width + width = grind in
+        let place : k * width + (m * width + j) ≡ (k + m) * width + j = grind in
+        ap₂ (λ a b. specs.item a (m * b + j)) known.index.ensures.value long
+          ∙ cut known.deref-5.result.now known.start.result (4 * width) (m * width + j) (omega only (up, sum, less))
+          ∙ ap₂ (λ a b. specs.item a (b + (m * width + j))) known.deref-5.ensures.value known.start.is
+          ∙ ap (specs.item other.values) place in
+    let step : (m j : ℕ) (total b x : Float) → total ≡ specs.product (specs.cell self) (specs.cell other) (k + m) i j
+        → b ≡ specs.cell self i (k + m) → x ≡ specs.cell other (k + m) j
+        → add binary64 total (mul binary64 (specs.number b) (specs.number x)) ≡ specs.product (specs.cell self) (specs.cell other) (k + suc m) i j =
+      λ m j total b x p q r.
+        ap₂ (add binary64) p (ap₂ (λ a b. mul binary64 (specs.number a) (specs.number b)) q r)
+          ∙ ap (λ it. specs.product (specs.cell self) (specs.cell other) it i j) (let same : suc (k + m) ≡ k + suc m = omega in same) in
+    record {
+      inside = omega only (test, next);
+      long = ap length (sym known.deref_mut.ensures.after) ∙ known.add_four.ensures.long ∙ long;
+      done = λ j less.
+        ap (λ it. specs.number (specs.item it j)) (sym known.deref_mut.ensures.after)
+          ∙ known.add_four.ensures.cells j (subst (λ it. j < it) (sym long) less)
+          ∙ step 3 j _ _ _
+              (step 2 j _ _ _
+                (step 1 j _ _ _
+                  (step 0 j _ _ _
+                    (ap (λ it. specs.number (specs.item it j)) begin-is ∙ old.done j less
+                      ∙ ap (λ it. specs.product (specs.cell self) (specs.cell other) it i j) (let same : k ≡ k + 0 = omega in same))
+                    (left 0 at known.element-value.value known.deref.result.now known.deref.ensures.value (omega) known.element-value.is) (right 0 j (omega) less))
+                  (left 1 (at + 1) known.element-value-2.value known.deref-2.result.now known.deref-2.ensures.value refl known.element-value-2.is) (right 1 j (omega) less))
+                (left 2 (at + 2) known.element-value-3.value known.deref-3.result.now known.deref-3.ensures.value refl known.element-value-3.is) (right 2 j (omega) less))
+              (left 3 (at + 3) known.element-value-4.value known.deref-4.result.now known.deref-4.ensures.value refl known.element-value-4.is) (right 3 j (omega) less)
+          ∙ ap (λ it. specs.product (specs.cell self) (specs.cell other) it i j) (sym next);
+    }
 
 pub impl-Matrix-multiply-loop-k-preserved : goal.impl-Matrix-multiply-loop-k-preserved-goal
 impl-Matrix-multiply-loop-k-preserved known =
@@ -137,21 +275,21 @@ impl-Matrix-multiply-loop-k-preserved known =
     let next : known.k.result ≡ suc k =
       omega only known.k.is in
     let left : known.element-value.value ≡ specs.cell self known.loop-i.i k =
-      sym (read known.deref.result.now (known.loop-i.i * self.width + k) known.element-value.value known.element-value.is)
-      ∙ ap (λ it. specs.item it (known.loop-i.i * self.width + k)) known.deref.ensures.value in
-    let right : (j : ℕ) → j < other.width → specs.item known.index.result.now j ≡ specs.cell other k j =
-      λ j less. ap (λ it. specs.item it j) known.index.ensures.value
-      ∙ cut known.deref-2.result.now known.start.result other.width j less
-      ∙ ap₂ (λ a b. specs.item a (b + j)) known.deref-2.ensures.value known.start.is in
+      sym (read known.deref-6.result.now (known.row.result + k) known.element-value.value known.element-value.is)
+      ∙ ap (λ it. specs.item it (known.row.result + k)) known.deref-6.ensures.value ∙ ap (λ it. specs.item self.values (it + k)) known.row.is in
+    let right : (j : ℕ) → j < other.width → specs.item known.index-2.result.now j ≡ specs.cell other k j =
+      λ j less. ap (λ it. specs.item it j) known.index-2.ensures.value
+      ∙ cut known.deref-7.result.now known.start.result other.width j less
+      ∙ ap₂ (λ a b. specs.item a (b + j)) known.deref-7.ensures.value known.start.is in
     record {
       inside = omega only (known.loop-k-test.is, known.k.is);
-      long = ap length (sym known.deref_mut.ensures.after) ∙ known.add_scaled.ensures.long
-        ∙ ap length known.deref_mut.ensures.before ∙ old.long;
+      long = ap length (sym known.deref_mut-2.ensures.after) ∙ known.add_scaled.ensures.long
+        ∙ ap length known.deref_mut-2.ensures.before ∙ old.long;
       done = λ j less.
-        ap (λ it. specs.number (specs.item it j)) (sym known.deref_mut.ensures.after)
-          ∙ known.add_scaled.ensures.cells j (subst (λ it. j < it) (sym (ap length known.deref_mut.ensures.before ∙ old.long)) less)
+        ap (λ it. specs.number (specs.item it j)) (sym known.deref_mut-2.ensures.after)
+          ∙ known.add_scaled.ensures.cells j (subst (λ it. j < it) (sym (ap length known.deref_mut-2.ensures.before ∙ old.long)) less)
           ∙ ap₂ (λ a b. add binary64 a (mul binary64 (specs.number known.element-value.value) (specs.number b)))
-              (ap (λ it. specs.number (specs.item it j)) known.deref_mut.ensures.before ∙ old.done j less) (right j less)
+              (ap (λ it. specs.number (specs.item it j)) known.deref_mut-2.ensures.before ∙ old.done j less) (right j less)
           ∙ ap (λ it. add binary64 (grid k known.loop-i.i j) (mul binary64 (specs.number it) (specs.number (specs.cell other k j)))) left
           ∙ ap (λ it. grid it known.loop-i.i j) (sym next);
     }
@@ -170,7 +308,7 @@ impl-Matrix-multiply-loop-i-preserved known =
     let last : known.loop-k.k ≡ self.width = omega only (past, row.inside) in
     let joined : known.borrow-extend_from_slice.new ≡ known.loop-i.out ++ known.loop-k.line =
       known.extend_from_slice.ensures.value.2 ∙ ap (λ it. known.loop-i.out ++ it)
-        (all_equal same-number _ _ known.extend_from_slice.ensures.value.1 ∙ known.deref-3.ensures.value) in
+        (all_equal same-number _ _ known.extend_from_slice.ensures.value.1 ∙ known.deref-8.ensures.value) in
     record {
       inside = omega only (test, next);
       done = subst (λ it. Filled other.width specs.number grid it 0 known.borrow-extend_from_slice.new) (sym next)

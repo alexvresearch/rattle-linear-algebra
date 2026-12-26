@@ -57,6 +57,15 @@ unit i j = cond (eqb i j) one nought
 abbrev pub added : Float → Float → Float → Float
 added total a b = add binary64 (number total) (mul binary64 (number a) (number b))
 
+-- Four steps of it, one after the other.
+abbrev pub added_four : Float → (Float × Float × Float × Float) → (ℕ → Float) → Float
+added_four total by row =
+    add binary64
+      (add binary64
+        (add binary64 (added total by.0 (row 0)) (mul binary64 (number by.1) (number (row 1))))
+        (mul binary64 (number by.2) (number (row 2))))
+      (mul binary64 (number by.3) (number (row 3)))
+
 -- Row `i` of the left times column `j` of the right, over the first `count` terms.
 abbrev pub product : Grid → Grid → ℕ → Grid
 product left right zero i j = nought
