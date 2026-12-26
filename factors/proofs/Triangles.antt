@@ -3,18 +3,18 @@ mod Triangles where
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from Rattle.factors.specs use Factors, after, before, left_over, positive, reduced, step
+from Rattle.factors.specs use Factors, Partly, after, before, left_over, positive, reduced, step, taken, taken_four
 from Rattle.matrices.specs use Grid, cells, item, nought, number
 from RattleGenerated.Prelude use Some
 from RattleIeee.Arithmetic use div, mul, sqrt, sub
 from RattleIeee.Compare use lt
 from RattleIeee.Float use Float, binary64, canonicalize, fin, inf, nan
 from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
-from native.List use get_elem?, get_elem?-eq-get_or, get_or-append, get_or-append_right, length, length-append
+from native.List use get_elem?, get_elem?-eq-get_or, get_or-append, get_or-append_right, get_or-set-ne, get_or-set_same, length, length-append, set
 from native.Nat use mul-le-mul_right
 from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
 
 pub read : (list : List Float) (i : ℕ) (x : Float) → get_elem? list i ≡ Some x → item list i ≡ x
@@ -27,19 +27,19 @@ is-below a b less = (ltb-eq-true_iff a b).1 less
 pub not-below : (a b : ℕ) → b ≤ a → ltb a b ≡ false
 not-below a b less = (ltb-eq-false_iff a b).1 less
 
-order-of : (a b : ℕ) → (a < b) ⊎ ((a ≡ b) ⊎ (b < a))
+pub order-of : (a b : ℕ) → (a < b) ⊎ ((a ≡ b) ⊎ (b < a))
 order-of a b = omega
 
-next-row : (k w : ℕ) → suc k * w ≡ k * w + w
+pub next-row : (k w : ℕ) → suc k * w ≡ k * w + w
 next-row k w = grind
 
-earlier-row : (w k l i : ℕ) → l < w → k < i → k * w + l < i * w
+pub earlier-row : (w k l i : ℕ) → l < w → k < i → k * w + l < i * w
 earlier-row w k l i less under =
     let rows : suc k * w ≤ i * w = mul-le-mul_right w under in
     let next = next-row k w in
     omega only (rows, next, less)
 
-same-place : (w k l i j : ℕ) → l < w → j < w → k * w + l ≡ i * w + j → (k ≡ i) × (l ≡ j)
+pub same-place : (w k l i j : ℕ) → l < w → j < w → k * w + l ≡ i * w + j → (k ≡ i) × (l ≡ j)
 same-place w k l i j less-l less-j same = elim (order-of k i) [
   | inl under ↦ let up = earlier-row w k l i less-l under in absurd (omega only (up, same))
   | inr rest ↦ elim rest [
@@ -62,16 +62,6 @@ same-finite (fin _ _ _) = refl
 pub same-positive : (x : Float) → positive (number x) ≡ positive x
 same-positive x = ap₂ (λ a b. a && b) (same-lt x) (same-finite x)
 
-pub reduced-same : (one two : Grid) (i j count : ℕ) (start : Float)
-    → ((k : ℕ) → k < count → one i k ≡ two i k) → ((k : ℕ) → k < count → one j k ≡ two j k)
-    → reduced one i j count start ≡ reduced two i j count start
-reduced-same one two i j zero start left right = refl
-reduced-same one two i j (suc count) start left right =
-    ap (λ it. sub binary64 it (mul binary64 (number (one i count)) (number (one j count))))
-        (reduced-same one two i j count start (λ k less. left k (omega only less)) (λ k less. right k (omega only less)))
-      ∙ ap₂ (λ a b. sub binary64 (reduced two i j count start) (mul binary64 (number a) (number b)))
-          (left count (omega)) (right count (omega))
-
 pub before-same : (lower : Grid) (one two : List Float) (i count : ℕ) (start : Float)
     → ((k : ℕ) → k < count → item one k ≡ item two k)
     → before lower one i count start ≡ before lower two i count start
@@ -87,6 +77,104 @@ after-same lower one two i zero start same = refl
 after-same lower one two i (suc count) start same =
     ap₂ (λ total b. sub binary64 total (mul binary64 (number (lower (i + 1 + count) i)) (number b)))
       (after-same lower one two i count start same) (same (i + 1 + count) (omega))
+
+pub reduced-same : (one two : Grid) (i j count : ℕ) (start : Float)
+    → ((k : ℕ) → k < count → one i k ≡ two i k) → ((k : ℕ) → k < count → one j k ≡ two j k)
+    → reduced one i j count start ≡ reduced two i j count start
+reduced-same one two i j zero start left right = refl
+reduced-same one two i j (suc count) start left right =
+    ap₂ (sub binary64) (reduced-same one two i j count start (λ k less. left k (omega only less)) (λ k less. right k (omega only less)))
+      (ap₂ (λ a b. mul binary64 (number a) (number b)) (left count (omega)) (right count (omega)))
+
+pub taken-same : (f f' g g' : ℕ → Float) (count : ℕ) (start start' : Float) → start ≡ start'
+    → ((m : ℕ) → m < count → (f m ≡ f' m) × (g m ≡ g' m)) → taken f g count start ≡ taken f' g' count start'
+taken-same f f' g g' zero start start' first same = ap number first
+taken-same f f' g g' (suc count) start start' first same =
+    let last = same count omega in
+    ap₂ (sub binary64) (taken-same f f' g g' count start start' first (λ m less. same m (omega only less)))
+      (ap₂ (λ a b. mul binary64 (number a) (number b)) last.0 last.1)
+
+pub reduced-taken : (lower : Grid) (i j count : ℕ) (f g : ℕ → Float) (start : Float)
+    → ((m : ℕ) → m < count → (lower i m ≡ f m) × (lower j m ≡ g m)) → reduced lower i j count start ≡ taken f g count start
+reduced-taken lower i j zero f g start same = refl
+reduced-taken lower i j (suc count) f g start same =
+    let last = same count omega in
+    ap₂ (sub binary64) (reduced-taken lower i j count f g start (λ m less. same m (omega only less)))
+      (ap₂ (λ a b. mul binary64 (number a) (number b)) last.0 last.1)
+
+pub four-on : (f g : ℕ → Float) (k : ℕ) (by : Float × Float × Float × Float) (row : ℕ → Float) (total start : Float)
+    → number total ≡ taken f g k start → by.0 ≡ f k → by.1 ≡ f (k + 1) → by.2 ≡ f (k + 2) → by.3 ≡ f (k + 3)
+    → ((m : ℕ) → m < 4 → row m ≡ g (k + m)) → taken_four by row total ≡ taken f g (k + 4) start
+four-on f g k by row total start first a b c d rows =
+    let minus : (n m : ℕ) (x : Float) (b : Float) → x ≡ taken f g n start → n ≡ k + m → m < 4 → b ≡ f n
+        → sub binary64 x (mul binary64 (number b) (number (row m))) ≡ taken f g (suc n) start =
+      λ n m x b x-is place less b-is.
+        ap₂ (sub binary64) x-is (ap₂ (λ p q. mul binary64 (number p) (number q)) b-is (rows m less ∙ ap g (sym place))) in
+    let one = minus k 0 (number total) by.0 first (omega) (omega) a ∙ ap (λ it. taken f g it start) (let same : suc k ≡ k + 1 = omega in same) in
+    let two = minus (k + 1) 1 _ by.1 one refl (omega) b ∙ ap (λ it. taken f g it start) (let same : suc (k + 1) ≡ k + 2 = omega in same) in
+    let three = minus (k + 2) 2 _ by.2 two refl (omega) c ∙ ap (λ it. taken f g it start) (let same : suc (k + 2) ≡ k + 3 = omega in same) in
+    minus (k + 3) 3 _ by.3 three refl (omega) d ∙ ap (λ it. taken f g it start) (let same : suc (k + 3) ≡ k + 4 = omega in same)
+
+-- With as many products taken away everywhere, `last` can be anywhere.
+pub partly-wider : (size i : ℕ) (start begin : List Float) (k last last' : ℕ) (line turned : List Float)
+    → Partly size i start begin k k last line turned → Partly size i start begin k k last' line turned
+partly-wider size i start begin k last last' line turned old =
+    (old.0, old.1, old.2, (λ l low _ under. any l low under), (λ l low _ under. any l low under))
+  where
+    any : (l : ℕ) → k ≤ l → l ≤ i → number (item line l) ≡ taken (item line) (λ m. cells size turned m l) k (item start l)
+    any l low under = elim (order-of l last) [
+      | inl less ↦ old.3 l low less under
+      | inr rest ↦ old.4 l low (elim rest [ inl same ↦ omega only same | inr over ↦ omega only over ]) under
+      ]
+
+-- A row put after the rows before it.
+pub joined-old : (size i : ℕ) (list part : List Float) (p : ℕ) → length list ≡ i * size → p < i * size → item (list ++ part) p ≡ item list p
+joined-old size i list part p long less = get_or-append list part nought p (omega only (long, less))
+
+pub joined-new : (size i : ℕ) (list part : List Float) (l : ℕ) → length list ≡ i * size → item (list ++ part) (i * size + l) ≡ item part l
+joined-new size i list part l long =
+    let offset : i * size + l - length list ≡ l = omega only long in
+    get_or-append_right list part nought (i * size + l) (omega only long) ∙ ap (item part) offset
+
+-- What `fill` leaves in a line is what the contract of the factor asks for.
+pub filled-row : (grid : Grid) (size i : ℕ) (list start begin line turned part : List Float) → i < size
+    → length list ≡ i * size
+    → ((l : ℕ) → l < size → item start l ≡ grid i l)
+    → ((k l : ℕ) → k ≤ l → l < i → cells size begin k l ≡ cells size list l k)
+    → Partly size i start begin i i (i + 1) line turned
+    → ((l : ℕ) → l < i → item part l ≡ item line l)
+    → ((l : ℕ) → l < i → number (item (list ++ part) (i * size + l)) ≡ step grid (cells size (list ++ part)) i l)
+      × (number (item line i) ≡ left_over grid (cells size (list ++ part)) i i)
+filled-row grid size i list start begin line turned part i-in long start-is begin-is done part-is = (cell, last)
+  where
+    lower : Grid
+    lower = cells size (list ++ part)
+    here : (m : ℕ) → m < i → lower i m ≡ item line m
+    here m less = joined-new size i list part m long ∙ part-is m less
+    above : (m l : ℕ) → m ≤ l → l < i → lower l m ≡ cells size turned m l
+    above m l least less =
+        let rows = earlier-row size l m i (omega only (least, less, i-in)) less in
+        joined-old size i list part (l * size + m) long rows ∙ sym (begin-is m l least less)
+          ∙ sym (done.0 m l (omega only (least, less, i-in)) (omega only (less, i-in)) (omega only less))
+    cell : (l : ℕ) → l < i → number (item (list ++ part) (i * size + l)) ≡ step grid lower i l
+    cell l less =
+        ap number (here l less) ∙ done.2 l less
+          ∙ ap₂ (div binary64)
+              (taken-same (item line) (item line) (λ m. cells size turned m l) (λ m. cells size turned m l) l (item start l) (grid i l)
+                  (start-is l (omega only (less, i-in))) (λ _ _. (refl, refl))
+                ∙ sym (reduced-taken lower i l l (item line) (λ m. cells size turned m l) (grid i l)
+                    (λ m under. (here m (omega only (under, less)), above m l (omega only under) less))))
+              (ap number (sym (above l l (omega) less)))
+          ∙ sym (ap (λ it. cond it (div binary64 (left_over grid lower i l) (number (lower l l))) (sqrt binary64 (left_over grid lower i l))) (is-below l i less))
+          ∙ sym (ap (λ it. cond it nought
+              (cond (ltb l i) (div binary64 (left_over grid lower i l) (number (lower l l))) (sqrt binary64 (left_over grid lower i l))))
+              (not-below i l (omega only less)))
+    last : number (item line i) ≡ left_over grid lower i i
+    last =
+        done.3 i (omega) (omega) (omega)
+          ∙ taken-same (item line) (item line) (λ m. cells size turned m i) (item line) i (item start i) (grid i i) (start-is i i-in)
+              (λ m less. (refl, done.1 m less))
+          ∙ sym (reduced-taken lower i i i (item line) (item line) (grid i i) (λ m less. (here m less, here m less)))
 
 -- What is left of a cell reads only cells that come before it.
 pub left-same : (grid : Grid) (size count : ℕ) (one two : List Float) (k l : ℕ) → l < size → l ≤ k → k * size + l ≤ count
@@ -127,50 +215,48 @@ step-same grid size count one two k l column inside same = elim (order-of k l) [
 pub factors-none : (grid : Grid) (size : ℕ) → Factors grid size 0 []
 factors-none grid size = (refl, λ i j _ less. absurd (omega only less), λ i _ less. absurd (omega only less))
 
-pub factors-next : (grid : Grid) (size i j : ℕ) (list : List Float) (value : Float) → j < size
-    → Factors grid size (i * size + j) list → number value ≡ step grid (cells size list) i j
-    → (i ≡ j → positive (left_over grid (cells size list) i i) ≡ true)
-    → Factors grid size (i * size + suc j) (list ++ value ∷ [])
-factors-next grid size i j list value column done gives pivot =
-    (omega only (long, joined), place, clear)
+pub factors-row : (grid : Grid) (size i n : ℕ) (list part : List Float) → n ≤ size → length part ≡ n
+    → Factors grid size (i * size) list
+    → ((l : ℕ) → l < n → number (item (list ++ part) (i * size + l)) ≡ step grid (cells size (list ++ part)) i l)
+    → (i < n → positive (left_over grid (cells size (list ++ part)) i i) ≡ true)
+    → Factors grid size (i * size + n) (list ++ part)
+factors-row grid size i n list part narrow wide done gives pivot =
+    (omega only (long, joined, wide), place, clear)
   where
-    count : ℕ
-    count = i * size + j
-    more : List Float
-    more = list ++ value ∷ []
-    long : length list ≡ i * size + j
+    long : length list ≡ i * size
     long = done.0
-    joined : length (list ++ value ∷ []) ≡ length list + 1
-    joined = length-append list (value ∷ [])
-    kept : (p : ℕ) → p < i * size + j → item list p ≡ item (list ++ value ∷ []) p
-    kept p less = sym (get_or-append list (value ∷ []) nought p (omega only (less, long)))
-    either : (p : ℕ) → p < i * size + suc j → (p < i * size + j) ⊎ (p ≡ i * size + j)
-    either p less = omega only less
-    last : item (list ++ value ∷ []) (i * size + j) ≡ value
-    last =
-        let zeroth : i * size + j - length list ≡ 0 = omega only long in
-        get_or-append_right list (value ∷ []) nought (i * size + j) (omega only long) ∙ ap (item (value ∷ [])) zeroth
-    place : (k l : ℕ) → l < size → k * size + l < i * size + suc j
-      → number (item (list ++ value ∷ []) (k * size + l)) ≡ step grid (cells size (list ++ value ∷ [])) k l
-    place k l inside less = elim (either (k * size + l) less) [
+    joined : length (list ++ part) ≡ length list + length part
+    joined = length-append list part
+    kept : (p : ℕ) → p < i * size → item list p ≡ item (list ++ part) p
+    kept p less = sym (joined-old size i list part p long less)
+    row : (k l : ℕ) → l < size → k * size + l < i * size + n → (k * size + l < i * size) ⊎ (k ≡ i)
+    row k l inside less = elim (order-of k i) [
+      | inl under ↦ inl (earlier-row size k l i inside under)
+      | inr rest ↦ elim rest [
+          | inl same ↦ inr same
+          | inr past ↦
+              let rows : suc i * size ≤ k * size = mul-le-mul_right size past in
+              let next = next-row i size in
+              absurd (omega only (rows, next, less, narrow))
+          ]
+      ]
+    place : (k l : ℕ) → l < size → k * size + l < i * size + n
+      → number (item (list ++ part) (k * size + l)) ≡ step grid (cells size (list ++ part)) k l
+    place k l inside less = elim (row k l inside less) [
       | inl under ↦
           ap number (sym (kept (k * size + l) under)) ∙ done.1 k l inside under
-            ∙ step-same grid size (i * size + j) list (list ++ value ∷ []) k l inside (omega only under) kept
+            ∙ step-same grid size (i * size) list (list ++ part) k l inside (omega only under) kept
       | inr same ↦
-          let both = same-place size k l i j inside column same in
-          ap (λ it. number (item (list ++ value ∷ []) it)) same ∙ ap number last ∙ gives
-            ∙ step-same grid size (i * size + j) list (list ++ value ∷ []) i j column (omega) kept
-            ∙ ap₂ (step grid (cells size (list ++ value ∷ []))) (sym both.0) (sym both.1)
+          let rows = ap (λ it. it * size) same in
+          subst (λ it. number (item (list ++ part) (it * size + l)) ≡ step grid (cells size (list ++ part)) it l) (sym same)
+            (gives l (omega only (rows, less)))
       ]
-    clear : (k : ℕ) → k < size → k * size + k < i * size + suc j
-      → positive (left_over grid (cells size (list ++ value ∷ [])) k k) ≡ true
-    clear k inside less = elim (either (k * size + k) less) [
+    clear : (k : ℕ) → k < size → k * size + k < i * size + n → positive (left_over grid (cells size (list ++ part)) k k) ≡ true
+    clear k inside less = elim (row k k inside less) [
       | inl under ↦
-          ap positive (sym (left-same grid size (i * size + j) list (list ++ value ∷ []) k k inside (omega) (omega only under) kept))
+          ap positive (sym (left-same grid size (i * size) list (list ++ part) k k inside (omega) (omega only under) kept))
             ∙ done.2 k inside under
       | inr same ↦
-          let both = same-place size k k i j inside column same in
-          ap positive (sym (left-same grid size (i * size + j) list (list ++ value ∷ []) k k inside (omega) (omega only same) kept))
-            ∙ ap (λ it. positive (left_over grid (cells size list) it it)) both.0
-            ∙ pivot (sym both.0 ∙ both.1)
+          let rows = ap (λ it. it * size) same in
+          subst (λ it. positive (left_over grid (cells size (list ++ part)) it it) ≡ true) (sym same) (pivot (omega only (same, rows, less)))
       ]

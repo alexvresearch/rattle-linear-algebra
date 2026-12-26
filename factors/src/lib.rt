@@ -15,23 +15,114 @@ ghost { from RattleGenerated.Prelude use Err, Ok };
 ghost { from RattleIeee.Float use Float };
 ghost { from native.List use length };
 ghost { from std.List use List };
+ghost { from std.Logic use ◌⊎◌ };
 ghost { from std.Path use ◌≡◌ };
 
-/// `start` minus the products of the first `count` cells of two rows.
-fn reduced(cells: &[f64], width: usize, i: usize, j: usize, count: usize, start: f64) -> f64
-    requires left { i * width + count ≤ length cells.now }
-    requires right { j * width + count ≤ length cells.now }
-    ensures { tables.number result ≡ specs.reduced (tables.cells width cells.now) i j count start }
-{
-    let left = &cells[i * width..i * width + count];
-    let right = &cells[j * width..j * width + count];
-    let mut total = MaybeNan::new(start);
-    let mut k = 0usize;
-    while k < count {
-        total = total - MaybeNan::new(left[k]) * MaybeNan::new(right[k]);
-        k += 1;
+/// Take `by` times each cell of `row` away from the same cell of `line`, from
+/// column `from` up to `to`.
+fn lessen(line: &mut [f64], by: f64, row: &[f64], from: usize, to: usize)
+    requires part { (from ≤ to) × (to ≤ length line.old) }
+    requires paired { length row.now ≡ length line.old }
+    ensures long { length line.new ≡ length line.old }
+    ensures cells {
+        (j : ℕ) → from ≤ j → j < to
+        → tables.number (tables.item line.new j) ≡ specs.taken (λ _. by) (λ _. tables.item row.now j) 1 (tables.item line.old j)
     }
-    plain(total)
+    ensures rest { (j : ℕ) → (j < from) ⊎ (to ≤ j) → tables.item line.new j ≡ tables.item line.old j }
+{
+    let by = MaybeNan::new(by);
+    let mut j = from;
+    while j < to {
+        line[j] = plain(MaybeNan::new(line[j]) - by * MaybeNan::new(row[j]));
+        j += 1;
+    }
+}
+
+/// The same for four rows that follow each other in `rows`, one after the other.
+fn lessen_four(line: &mut [f64], by: (f64, f64, f64, f64), rows: &[f64], from: usize, to: usize)
+    requires part { (from ≤ to) × (to ≤ length line.old) }
+    requires paired { length rows.now ≡ 4 * length line.old }
+    ensures long { length line.new ≡ length line.old }
+    ensures cells {
+        (j : ℕ) → from ≤ j → j < to
+        → tables.number (tables.item line.new j)
+          ≡ specs.taken_four by (λ m. tables.cells (length line.old) rows.now m j) (tables.item line.old j)
+    }
+    ensures rest { (j : ℕ) → (j < from) ⊎ (to ≤ j) → tables.item line.new j ≡ tables.item line.old j }
+{
+    let width = line.len();
+    let (first, rest) = rows.split_at(width);
+    let (second, rest) = rest.split_at(width);
+    let (third, fourth) = rest.split_at(width);
+    let by = (MaybeNan::new(by.0), MaybeNan::new(by.1), MaybeNan::new(by.2), MaybeNan::new(by.3));
+    let mut j = from;
+    while j < to {
+        line[j] = plain(
+            MaybeNan::new(line[j])
+                - by.0 * MaybeNan::new(first[j])
+                - by.1 * MaybeNan::new(second[j])
+                - by.2 * MaybeNan::new(third[j])
+                - by.3 * MaybeNan::new(fourth[j]),
+        );
+        j += 1;
+    }
+}
+
+/// Finish the cells `from` up to `to` of row `i`, and take them away from the
+/// ones before `last`. Row `k` of `turned` is column `k` of the triangle.
+fn settle(line: &mut [f64], turned: &mut [f64], size: usize, i: usize, from: usize, to: usize, last: usize)
+    requires long { (length line.old ≡ size) × (length turned.old ≡ size * size) }
+    requires inside { (from ≤ to) × (to ≤ i) × (to ≤ last) × (last ≤ i + 1) × (i < size) }
+    ensures long { (length line.new ≡ size) × (length turned.new ≡ size * size) }
+    ensures settled {
+        (start : List Float) → (begin : List Float) → specs.Partly size i start begin from from last line.old turned.old
+        → specs.Partly size i start begin from to last line.new turned.new
+    }
+{
+    let mut n = from;
+    while n < to {
+        let row = n * size;
+        let by = plain(MaybeNan::new(line[n]) / MaybeNan::new(turned[row + n]));
+        line[n] = by;
+        turned[row + i] = by;
+        lessen(line, by, &turned[row..row + size], n + 1, last);
+        n += 1;
+    }
+}
+
+/// Row `i` of the triangle from the rows above it, all but the last root.
+fn fill(line: &mut [f64], turned: &mut [f64], size: usize, i: usize)
+    requires long { (length line.old ≡ size) × (length turned.old ≡ size * size) }
+    requires inside { i < size }
+    ensures long { (length line.new ≡ size) × (length turned.new ≡ size * size) }
+    ensures filled { specs.Partly size i line.old turned.old i i (i + 1) line.new turned.new }
+{
+    let mut k = 0usize;
+    while i - k >= 4 {
+        let end = k + 4;
+        settle(line, turned, size, i, k, end, end);
+        let by = (line[k], line[k + 1], line[k + 2], line[k + 3]);
+        let start = k * size;
+        lessen_four(line, by, &turned[start..start + 4 * size], end, i + 1);
+        k = end;
+    }
+    settle(line, turned, size, i, k, i, i + 1);
+}
+
+/// Put the root on the diagonal and zeros after it.
+fn finish(line: &mut [f64], i: usize, root: f64)
+    requires inside { i < length line.old }
+    ensures long { length line.new ≡ length line.old }
+    ensures before { (j : ℕ) → j < i → tables.item line.new j ≡ tables.item line.old j }
+    ensures here { tables.item line.new i ≡ root }
+    ensures after { (j : ℕ) → i < j → j < length line.old → tables.item line.new j ≡ tables.nought }
+{
+    line[i] = root;
+    let mut j = i + 1;
+    while j < line.len() {
+        line[j] = 0.0;
+        j += 1;
+    }
 }
 
 /// The lower triangle whose product with its own transpose is the matrix.
@@ -55,28 +146,22 @@ impl Cholesky {
         if size != matrix.cols() {
             return Err(Error::Shape);
         }
-        let values = matrix.data();
-        let mut cells = Vec::with_capacity(values.len());
+        let area = matrix.data().len();
+        let mut cells = Vec::with_capacity(area);
+        // Row `k` holds column `k` of the triangle, so a whole row is one walk.
+        let mut turned = vec![0.0; area];
         let mut i = 0usize;
         while i < size {
-            let mut j = 0usize;
-            while j < size {
-                let value = if j > i {
-                    0.0
-                } else {
-                    let rest = reduced(&cells, size, i, j, j, values[i * size + j]);
-                    if j < i {
-                        plain(MaybeNan::new(rest) / MaybeNan::new(cells[j * size + j]))
-                    } else {
-                        if !(rest > 0.0 && rest.is_finite()) {
-                            return Err(Error::NotPositive);
-                        }
-                        plain(MaybeNan::new(rest).sqrt())
-                    }
-                };
-                cells.push(value);
-                j += 1;
+            let mut line = matrix.row(i).to_vec();
+            fill(&mut line, &mut turned, size, i);
+            let rest = line[i];
+            if !(rest > 0.0 && rest.is_finite()) {
+                return Err(Error::NotPositive);
             }
+            let root = plain(MaybeNan::new(rest).sqrt());
+            finish(&mut line, i, root);
+            turned[i * size + i] = root;
+            cells.extend_from_slice(&line);
             i += 1;
         }
         Ok(Self { size, cells })

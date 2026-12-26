@@ -5,15 +5,67 @@ use Rattle.factors.specs as specs
 use Rattle.matrices.specs as tables
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from RattleIeee.Arithmetic use div
-from RattleIeee.Float use binary64
+from RattleIeee.Float use Float, binary64
 from native.List use length
+from std.List use List
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-abbrev pub reduced : goal.reduced-given {0}
-reduced = record {
-  loop-k = λ now. record {
-    inside : now.k ≤ now.count;
-    total : now.total ≡ specs.reduced (tables.cells now.width now.args.cells.now) now.args.i now.args.j now.k now.start;
+abbrev pub lessen : goal.lessen-given {0}
+lessen = record {
+  loop-j = λ now. record {
+    from : now.args.from ≤ now.j;
+    inside : now.j ≤ now.to;
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → now.args.from ≤ j → j < now.j → tables.number (tables.item now.line.old j)
+      ≡ specs.taken (λ _. now.args.by) (λ _. tables.item now.row.now j) 1 (tables.item now.args.line.old j);
+    rest : (j : ℕ) → (j < now.args.from) ⊎ (now.j ≤ j) → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+}
+
+abbrev pub lessen_four : goal.lessen_four-given {0}
+lessen_four = record {
+  loop-j = λ now. record {
+    from : now.args.from ≤ now.j;
+    inside : now.j ≤ now.to;
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → now.args.from ≤ j → j < now.j → tables.number (tables.item now.line.old j)
+      ≡ specs.taken_four now.args.by (λ m. tables.cells (length now.args.line.old) now.rows.now m j) (tables.item now.args.line.old j);
+    rest : (j : ℕ) → (j < now.args.from) ⊎ (now.j ≤ j) → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+}
+
+abbrev pub settle : goal.settle-given {0}
+settle = record {
+  loop-n = λ now. record {
+    from : now.args.from ≤ now.n;
+    inside : now.n ≤ now.to;
+    line : length now.line.old ≡ now.size;
+    turned : length now.turned.old ≡ now.size * now.size;
+    done : (start : List Float) → (begin : List Float)
+      → specs.Partly now.size now.i start begin now.args.from now.args.from now.last now.args.line.old now.args.turned.old
+      → specs.Partly now.size now.i start begin now.args.from now.n now.last now.line.old now.turned.old;
+  };
+}
+
+abbrev pub fill : goal.fill-given {0}
+fill = record {
+  loop-i = λ now. record {
+    inside : now.k ≤ now.i;
+    line : length now.line.old ≡ now.size;
+    turned : length now.turned.old ≡ now.size * now.size;
+    done : specs.Partly now.size now.i now.args.line.old now.args.turned.old now.k now.k now.k now.line.old now.turned.old;
+  };
+}
+
+abbrev pub finish : goal.finish-given {0}
+finish = record {
+  loop-j = λ now. record {
+    from : now.i < now.j;
+    long : length now.line.old ≡ length now.args.line.old;
+    before : (j : ℕ) → j < now.i → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+    here : tables.item now.line.old now.i ≡ now.root;
+    after : (j : ℕ) → now.i < j → j < now.j → j < length now.args.line.old → tables.item now.line.old j ≡ tables.nought;
   };
 }
 
@@ -22,10 +74,8 @@ impl-Cholesky-new = record {
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : specs.Factors (tables.cell now.matrix.now) now.size (now.i * now.size) now.cells;
-  };
-  loop-j = λ now. record {
-    inside : now.j ≤ now.size;
-    done : specs.Factors (tables.cell now.matrix.now) now.size (now.i * now.size + now.j) now.cells;
+    square : length now.turned ≡ now.size * now.size;
+    turned : (k l : ℕ) → k ≤ l → l < now.i → tables.cells now.size now.turned k l ≡ tables.cells now.size now.cells l k;
   };
 }
 

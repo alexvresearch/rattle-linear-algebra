@@ -1,4 +1,4 @@
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs use Grid, cell, cells, item, nought, number
 from Rattle.matrices.types use Error, Matrix
@@ -18,6 +18,37 @@ abbrev pub reduced : Grid → (i j count : ℕ) → Float → Float
 reduced lower i j zero start = number start
 reduced lower i j (suc count) start =
     sub binary64 (reduced lower i j count start) (mul binary64 (number (lower i count)) (number (lower j count)))
+
+-- The same for two rows of any kind.
+abbrev pub taken : (left right : ℕ → Float) (count : ℕ) → Float → Float
+taken left right zero start = number start
+taken left right (suc count) start =
+    sub binary64 (taken left right count start) (mul binary64 (number (left count)) (number (right count)))
+
+-- Four steps of it, one after the other.
+abbrev pub taken_four : (Float × Float × Float × Float) → (ℕ → Float) → Float → Float
+taken_four by row start =
+    sub binary64
+      (sub binary64
+        (sub binary64
+          (sub binary64 (number start) (mul binary64 (number by.0) (number (row 0))))
+          (mul binary64 (number by.1) (number (row 1))))
+        (mul binary64 (number by.2) (number (row 2))))
+      (mul binary64 (number by.3) (number (row 3)))
+
+-- `line` is row `i` of the triangle on its way from `start`. The cells before `n`
+-- are done. Those before `last` have `n` products taken away, and the others up to
+-- the diagonal have `k`. Column `i` of `turned` has the cells that are done.
+abbrev pub Partly : (size i : ℕ) (start begin : List Float) (k n last : ℕ) (line turned : List Float) → Type 0
+Partly size i start begin k n last line turned =
+    ((m l : ℕ) → m < size → l < size → l ≢ i → cells size turned m l ≡ cells size begin m l)
+      × ((m : ℕ) → m < n → cells size turned m i ≡ item line m)
+      × ((l : ℕ) → l < n → number (item line l)
+          ≡ div binary64 (taken (item line) (λ m. cells size turned m l) l (item start l)) (number (cells size turned l l)))
+      × ((l : ℕ) → n ≤ l → l < last → l ≤ i
+          → number (item line l) ≡ taken (item line) (λ m. cells size turned m l) n (item start l))
+      × ((l : ℕ) → n ≤ l → last ≤ l → l ≤ i
+          → number (item line l) ≡ taken (item line) (λ m. cells size turned m l) k (item start l))
 
 -- What is left of a cell after the columns before it.
 abbrev pub left_over : Grid → Grid → ℕ → ℕ → Float
