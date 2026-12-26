@@ -1,0 +1,329 @@
+-- Columns that wait for the rounds of a block, and then catch up with them.
+mod Late where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs use Grid, nought
+from Rattle.matrices.specs.Cells use order-of
+from Rattle.matrices.types use Error
+from Rattle.pivots.crate.proofs.Steps use
+    is-same, last-or, no, not-same, same-or, swap-at-a, swap-at-b, swap-away, yes
+from Rattle.pivots.specs use
+    Late, Stuck, Usable, below, best, chain, chosen, cleared, drawn, exchanged, factor, lessened, owing, part, stepped, swapped, swept, under, written
+from RattleIeee.Arithmetic use div, mul, sub
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from std.Bool use cond, false, true
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub below-yes : (a b : ℕ) → a < b → ltb a b ≡ true
+below-yes a b less = (ltb-eq-true_iff a b).1 less
+
+pub below-no : (a b : ℕ) → b ≤ a → ltb a b ≡ false
+below-no a b least = (ltb-eq-false_iff a b).1 least
+
+pub part-in : (to : ℕ) (new old : Float) (j : ℕ) → j < to → part to new old j ≡ new
+part-in to new old j less = yes (ltb j to) new old (below-yes j to less)
+
+pub part-out : (to : ℕ) (new old : Float) (j : ℕ) → to ≤ j → part to new old j ≡ old
+part-out to new old j least = no (ltb j to) new old (below-no j to least)
+
+pub lessened-early : (from : ℕ) (by x y : Float) (j : ℕ) → j < from → lessened from by x y j ≡ x
+lessened-early from by x y j less = yes (ltb j from) x (sub binary64 x (mul binary64 by y)) (below-yes j from less)
+
+pub lessened-late : (from : ℕ) (by x y : Float) (j : ℕ) → from ≤ j → lessened from by x y j ≡ sub binary64 x (mul binary64 by y)
+lessened-late from by x y j least = no (ltb j from) x (sub binary64 x (mul binary64 by y)) (below-no j from least)
+
+pub drawn-same : (from : ℕ) (by : Float × Float × Float × Float) (x x' : Float) (row row' : ℕ → Float) (j : ℕ)
+    → x ≡ x' → ((m : ℕ) → m < 4 → row m ≡ row' m) → drawn from by x row j ≡ drawn from by x' row' j
+drawn-same from by x x' row row' j x-is row-is =
+    ap₂ (cond (ltb j from)) x-is
+      (ap₂ (λ a b. sub binary64 a (mul binary64 by.3 b))
+        (ap₂ (λ a b. sub binary64 a (mul binary64 by.2 b))
+          (ap₂ (λ a b. sub binary64 a (mul binary64 by.1 b))
+            (ap₂ (λ a b. sub binary64 a (mul binary64 by.0 b)) x-is (row-is 0 omega))
+            (row-is 1 omega))
+          (row-is 2 omega))
+        (row-is 3 omega))
+
+pub drawn-late : (from : ℕ) (by : Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → from ≤ j
+    → drawn from by x row j
+      ≡ sub binary64 (sub binary64 (sub binary64 (sub binary64 x (mul binary64 by.0 (row 0))) (mul binary64 by.1 (row 1)))
+          (mul binary64 by.2 (row 2))) (mul binary64 by.3 (row 3))
+drawn-late from by x row j least = no (ltb j from) x _ (below-no j from least)
+
+pub drawn-early : (from : ℕ) (by : Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → j < from
+    → drawn from by x row j ≡ x
+drawn-early from by x row j less = yes (ltb j from) x _ (below-yes j from less)
+
+-- Four steps of a sum that takes one term away at a time.
+pub four-steps : (sum term : ℕ → Float) (k : ℕ) (x a b c d : Float) → ((n : ℕ) → sum (suc n) ≡ sub binary64 (sum n) (term n))
+    → x ≡ sum k → a ≡ term k → b ≡ term (k + 1) → c ≡ term (k + 2) → d ≡ term (k + 3)
+    → sub binary64 (sub binary64 (sub binary64 (sub binary64 x a) b) c) d ≡ sum (k + 4)
+four-steps sum term k x a b c d step x-is a-is b-is c-is d-is =
+    let one : sub binary64 x a ≡ sum (k + 1) = ap₂ (sub binary64) x-is a-is ∙ sym (step k) ∙ ap sum omega in
+    let two : sub binary64 (sub binary64 x a) b ≡ sum (k + 2) = ap₂ (sub binary64) one b-is ∙ sym (step (k + 1)) ∙ ap sum omega in
+    let three : sub binary64 (sub binary64 (sub binary64 x a) b) c ≡ sum (k + 3) =
+      ap₂ (sub binary64) two c-is ∙ sym (step (k + 2)) ∙ ap sum omega in
+    ap₂ (sub binary64) three d-is ∙ sym (step (k + 3)) ∙ ap sum omega
+
+-- ---- One round, written out
+
+-- The factor is written first and the row lessened after that.
+pub one-row : (k : ℕ) (f x y : Float) (j : ℕ)
+    → lessened (k + 1) f (cond (eqb j k) f x) y j ≡ cond (eqb j k) f (lessened (k + 1) f x y j)
+one-row k f x y j = elim (same-or j k) [
+  | inl same ↦
+      let test = is-same j k same in
+      lessened-early (k + 1) f (cond (eqb j k) f x) y j (omega only same) ∙ yes (eqb j k) f x test
+        ∙ sym (yes (eqb j k) f (lessened (k + 1) f x y j) test)
+  | inr differ ↦
+      let test = not-same j k differ in
+      ap (λ it. lessened (k + 1) f it y j) (no (eqb j k) f x test) ∙ sym (no (eqb j k) f (lessened (k + 1) f x y j) test)
+  ]
+
+pub stepped-same : (k : ℕ) (a b : Grid) (i j : ℕ) → a i j ≡ b i j → a i k ≡ b i k → a k k ≡ b k k → a k j ≡ b k j
+    → stepped k a i j ≡ stepped k b i j
+stepped-same k a b i j cell left top above =
+    let f = ap₂ (div binary64) left top in
+    ap₂ (cond (eqb j k)) f
+      (ap₂ (cond (ltb j (k + 1))) cell (ap₂ (sub binary64) cell (ap₂ (mul binary64) f above)))
+
+pub under-cells : (k count : ℕ) (grid : Grid) (i j : ℕ)
+    → ((i ≤ k) ⊎ (k + count < i) → under k count grid i j ≡ grid i j)
+      × (k < i → i ≤ k + count → under k count grid i j ≡ stepped k grid i j)
+under-cells k zero grid i j = ((λ _. refl), (λ over least. absurd (omega only (over, least))))
+under-cells k (suc count) grid i j =
+    let row = k + 1 + count in
+    let so-far = under k count grid in
+    let f = factor k row so-far in
+    let table = written row k f so-far in
+    let old = under-cells k count grid i j in
+    let away : i ≢ row → cleared k row so-far i j ≡ so-far i j = λ differ.
+      let test = not-same i row differ in
+      no (eqb i row) (lessened (k + 1) f (table row j) (table k j) j) (table i j) test
+        ∙ no (eqb i row) (cond (eqb j k) f (so-far i j)) (so-far i j) test in
+    ( (λ out. elim out [
+        | inl least ↦ away (omega only least) ∙ old.0 (inl least)
+        | inr over ↦ away (omega only over) ∙ old.0 (inr (omega only over))
+        ])
+    , (λ over least. elim (same-or i row) [
+        | inr differ ↦ away differ ∙ old.1 over (omega only (least, differ))
+        | inl same ↦
+            let top : (l : ℕ) → so-far k l ≡ grid k l = λ l. (under-cells k count grid k l).0 (inl omega) in
+            let here : (l : ℕ) → so-far row l ≡ grid row l = λ l. (under-cells k count grid row l).0 (inr omega) in
+            let f-is : f ≡ factor k row grid = ap₂ (div binary64) (here k) (top k) in
+            let mine : table row j ≡ cond (eqb j k) f (so-far row j) =
+              yes (eqb row row) (cond (eqb j k) f (so-far row j)) (so-far row j) (is-same row row refl) in
+            let other : table k j ≡ so-far k j =
+              no (eqb k row) (cond (eqb j k) f (so-far k j)) (so-far k j) (not-same k row omega) in
+            let whole : cleared k row so-far row j ≡ stepped k grid row j =
+              yes (eqb row row) (lessened (k + 1) f (table row j) (table k j) j) (table row j) (is-same row row refl)
+                ∙ ap₂ (λ a b. lessened (k + 1) f a b j) mine other
+                ∙ one-row k f (so-far row j) (so-far k j) j
+                ∙ ap (λ it. cond (eqb j k) it (lessened (k + 1) it (so-far row j) (so-far k j) j)) f-is
+                ∙ ap₂ (λ a b. cond (eqb j k) (factor k row grid) (lessened (k + 1) (factor k row grid) a b j)) (here j) (top j) in
+            subst (λ it. cleared k row so-far it j ≡ stepped k grid it j) (sym same) whole
+        ]) )
+
+pub below-cells : (size k : ℕ) (grid : Grid) (i j : ℕ) → i < size
+    → (i ≤ k → below size k grid i j ≡ grid i j) × (k < i → below size k grid i j ≡ stepped k grid i j)
+below-cells size k grid i j inside =
+    let all = under-cells k (size - suc k) grid i j in
+    ((λ least. all.0 (inl least)), (λ over. all.1 over (omega only (over, inside))))
+
+pub swept-above : (k to : ℕ) (grid : Grid) (i j : ℕ) → i ≤ k → swept k to grid i j ≡ grid i j
+swept-above k to grid i j least = no (ltb k i) (part to (stepped k grid i j) (grid i j) j) (grid i j) (below-no k i least)
+
+pub swept-in : (k to : ℕ) (grid : Grid) (i j : ℕ) → k < i → j < to → swept k to grid i j ≡ stepped k grid i j
+swept-in k to grid i j over less =
+    yes (ltb k i) (part to (stepped k grid i j) (grid i j) j) (grid i j) (below-yes k i over) ∙ part-in to (stepped k grid i j) (grid i j) j less
+
+pub swept-out : (k to : ℕ) (grid : Grid) (i j : ℕ) → to ≤ j → swept k to grid i j ≡ grid i j
+swept-out k to grid i j least = elim (order-of k i) [
+  | inl over ↦ yes (ltb k i) (part to (stepped k grid i j) (grid i j) j) (grid i j) (below-yes k i over) ∙ part-out to (stepped k grid i j) (grid i j) j least
+  | inr rest ↦ swept-above k to grid i j (elim rest [ inl same ↦ omega only same | inr under ↦ omega only under ])
+  ]
+
+pub swept-same : (k to : ℕ) (a b : Grid) (i j : ℕ) → a i j ≡ b i j → a i k ≡ b i k → a k k ≡ b k k → a k j ≡ b k j
+    → swept k to a i j ≡ swept k to b i j
+swept-same k to a b i j cell left top above =
+    ap₂ (cond (ltb k i)) (ap₂ (cond (ltb j to)) (stepped-same k a b i j cell left top above) cell) cell
+
+-- ---- The columns that wait
+
+pub chain-same : (a b : Grid) (i i' j from count : ℕ) (x y : Float) → x ≡ y
+    → ((m : ℕ) → m < count → (a i (from + m) ≡ b i' (from + m)) × (a (from + m) j ≡ b (from + m) j))
+    → chain a i j from count x ≡ chain b i' j from count y
+chain-same a b i i' j from zero x y start same = start
+chain-same a b i i' j from (suc count) x y start same =
+    let last = same count omega in
+    ap₂ (sub binary64) (chain-same a b i i' j from count x y start (λ m less. same m (omega only less)))
+      (ap₂ (mul binary64) last.0 last.1)
+
+pub owing-low : (start k i : ℕ) → i ≤ k → owing start k i ≡ i - start
+owing-low start k i least = elim (order-of i k) [
+  | inl under ↦ ap (λ it. it - start) (yes (ltb i k) i k (below-yes i k under))
+  | inr rest ↦ elim rest [
+      | inl same ↦ ap (λ it. it - start) (no (ltb i k) i k (below-no i k (omega only same)) ∙ sym same)
+      | inr over ↦ absurd (omega only (least, over))
+      ]
+  ]
+
+pub owing-high : (start k i : ℕ) → k ≤ i → owing start k i ≡ k - start
+owing-high start k i least = ap (λ it. it - start) (no (ltb i k) i k (below-no i k least))
+
+-- Nothing waits when a block starts.
+pub late-start : (size start end : ℕ) (grid work : Grid)
+    → ((i j : ℕ) → i < size → j < size → work i j ≡ grid i j) → Late size start end start grid work
+late-start size start end grid work agree i j i-in j-in =
+    let none : owing start start i ≡ 0 = elim (order-of i start) [
+      | inl under ↦ owing-low start start i (omega only under) ∙ omega only under
+      | inr rest ↦ owing-high start start i (elim rest [ inl same ↦ omega only same | inr over ↦ omega only over ]) ∙ omega
+      ] in
+    ( (λ _. sym (agree i j i-in j-in))
+    , (λ _. sym (agree i j i-in j-in) ∙ sym (ap (λ it. chain grid i j start it (work i j)) none)) )
+
+-- Swapping two rows that no round has finished swaps them in both tables.
+pub late-swap : (size start end k p : ℕ) (grid work : Grid) → start ≤ k → k ≤ p → p < size
+    → Late size start end k grid work → Late size start end k (exchanged k p grid) (exchanged k p work)
+late-swap size start end k p grid work from least p-in late i j i-in j-in =
+    ( (λ early. (late row j row-in j-in).0 early)
+    , (λ wait. (late row j row-in j-in).1 wait ∙ ap (λ it. chain grid row j start it (work row j)) same-owing
+        ∙ sym (chain-same (exchanged k p grid) grid i row j start (owing start k i) (work row j) (work row j) refl
+            (λ m less. (refl, ap (λ it. grid it j) (finished (start + m) (bound m less)))))) )
+  where
+    row : ℕ
+    row = swapped k p i
+    finished : (m : ℕ) → m < k → swapped k p m ≡ m
+    finished m under = swap-away k p m (omega only under) (omega only (under, least))
+    bound : (m : ℕ) → m < owing start k i → start + m < k
+    bound m less = elim (order-of i k) [
+      | inl under ↦ let is = owing-low start k i (omega only under) in omega only (less, is, under)
+      | inr rest ↦ let is = owing-high start k i (elim rest [ inl same ↦ omega only same | inr over ↦ omega only over ]) in omega only (less, is)
+      ]
+    cases : (i < k) ⊎ (k ≤ i)
+    cases = omega
+    unfinished : k ≤ i → k ≤ row
+    unfinished low = elim (same-or i k) [
+      | inl at-k ↦ subst (λ it. k ≤ it) (sym (ap (swapped k p) at-k ∙ swap-at-a k p)) least
+      | inr not-k ↦ elim (same-or i p) [
+          | inl at-p ↦ subst (λ it. k ≤ it) (sym (ap (swapped k p) at-p ∙ swap-at-b k p (λ same. not-k (at-p ∙ sym same)))) omega
+          | inr not-p ↦ subst (λ it. k ≤ it) (sym (swap-away k p i not-k not-p)) low
+          ]
+      ]
+    row-in : row < size
+    row-in = elim (same-or i k) [
+      | inl at-k ↦ subst (λ it. it < size) (sym (ap (swapped k p) at-k ∙ swap-at-a k p)) p-in
+      | inr not-k ↦ elim (same-or i p) [
+          | inl at-p ↦ subst (λ it. it < size) (sym (ap (swapped k p) at-p ∙ swap-at-b k p (λ same. not-k (at-p ∙ sym same)))) (omega only (least, p-in))
+          | inr not-p ↦ subst (λ it. it < size) (sym (swap-away k p i not-k not-p)) i-in
+          ]
+      ]
+    same-owing : owing start k row ≡ owing start k i
+    same-owing = elim cases [
+      | inl under ↦ ap (owing start k) (finished i under)
+      | inr low ↦ owing-high start k row (unfinished low) ∙ sym (owing-high start k i low)
+      ]
+
+-- One more round. It is done in the columns before `end`, and waits in the others.
+pub late-next : (size start end k : ℕ) (grid work : Grid) → start ≤ k → k < end → k < size
+    → Late size start end k grid work → Late size start end (suc k) (below size k grid) (swept k end work)
+late-next size start end k grid work from k-end k-in late i j i-in j-in = elim cases [
+  | inl low ↦
+      let row = (now i j i-in).0 low in
+      ( (λ early. row ∙ (late i j i-in j-in).0 early ∙ sym (swept-above k end work i j low))
+      , (λ wait.
+          let owes = owing-low start k i low in
+          row ∙ (late i j i-in j-in).1 wait
+            ∙ chain-same grid next i i j start (owing start k i) (work i j) (swept k end work i j) (sym (swept-above k end work i j low))
+                (λ m less.
+                  let under : start + m < i = omega only (less, owes) in
+                  (sym ((now i (start + m) i-in).0 low), sym ((now (start + m) j (omega only (under, i-in))).0 (omega only (under, low)))))
+            ∙ ap (λ it. chain next i j start it (swept k end work i j)) (owes ∙ sym (owing-low start (suc k) i (omega only low)))) )
+  | inr over ↦
+      let row = (now i j i-in).1 over in
+      ( (λ early.
+          row ∙ stepped-same k grid work i j ((late i j i-in j-in).0 early) ((late i k i-in k-in).0 k-end)
+              ((late k k k-in k-in).0 k-end) ((late k j k-in j-in).0 early)
+            ∙ sym (swept-in k end work i j over early))
+      , (λ wait.
+          let count = k - start in
+          let last : start + count ≡ k = omega only from in
+          let owes = owing-high start k i (omega only over) in
+          let more : owing start (suc k) i ≡ suc count = owing-high start (suc k) i (omega only over) ∙ omega only from in
+          let f = factor k i grid in
+          let mine : next i k ≡ f = (now i k i-in).1 over ∙ yes (eqb k k) f (lessened (k + 1) f (grid i k) (grid k k) k) (is-same k k refl) in
+          let top : next k j ≡ grid k j = (now k j k-in).0 omega in
+          let so-far : grid i j ≡ chain next i j start count (swept k end work i j) =
+            (late i j i-in j-in).1 wait ∙ ap (λ it. chain grid i j start it (work i j)) owes
+              ∙ chain-same grid next i i j start count (work i j) (swept k end work i j) (sym (swept-out k end work i j wait))
+                  (λ m less.
+                    let under : start + m < k = omega only (less, last) in
+                    let l = start + m in
+                    ( sym ((now i l i-in).1 over
+                        ∙ no (eqb l k) f (lessened (k + 1) f (grid i l) (grid k l) l) (not-same l k (omega only under))
+                        ∙ lessened-early (k + 1) f (grid i l) (grid k l) l (omega only under))
+                    , sym ((now l j (omega only (under, k-in))).0 (omega only under)) )) in
+          row ∙ no (eqb j k) f (lessened (k + 1) f (grid i j) (grid k j) j) (not-same j k (omega only (wait, k-end)))
+            ∙ lessened-late (k + 1) f (grid i j) (grid k j) j (omega only (wait, k-end))
+            ∙ ap₂ (sub binary64) so-far (ap₂ (mul binary64) (sym mine) (sym top))
+            ∙ ap (λ it. sub binary64 (chain next i j start count (swept k end work i j)) (mul binary64 (next i it) (next it j))) (sym last)
+            ∙ ap (λ it. chain next i j start it (swept k end work i j)) (sym more)) )
+  ]
+  where
+    next : Grid
+    next = below size k grid
+    now : (i j : ℕ) → i < size → (i ≤ k → next i j ≡ grid i j) × (k < i → next i j ≡ stepped k grid i j)
+    now i j inside = below-cells size k grid i j inside
+    cases : (i ≤ k) ⊎ (k < i)
+    cases = omega
+
+-- `Late` reads only the first `size` rows and columns.
+pub late-same : (size start end k : ℕ) (grid grid' work work' : Grid) → k ≤ size
+    → ((i j : ℕ) → i < size → j < size → work i j ≡ work' i j) → ((i j : ℕ) → grid i j ≡ grid' i j)
+    → Late size start end k grid work → Late size start end k grid' work'
+late-same size start end k grid grid' work work' inside works grids late i j i-in j-in =
+    ( (λ early. sym (grids i j) ∙ (late i j i-in j-in).0 early ∙ works i j i-in j-in)
+    , (λ wait. sym (grids i j) ∙ (late i j i-in j-in).1 wait
+        ∙ chain-same grid grid' i i j start (owing start k i) (work i j) (work' i j) (works i j i-in j-in)
+            (λ m _. (grids i (start + m), grids (start + m) j))) )
+
+-- ---- The pivot depends on one column
+
+pub best-same : (a b : Grid) (k count : ℕ) → ((i : ℕ) → a i k ≡ b i k) → best a k count ≡ best b k count
+best-same a b k zero same = refl
+best-same a b k (suc count) same =
+    let rest = best-same a b k count same in
+    ap₂ (λ x y. cond x (k + count) y)
+      (ap₂ (λ x y. lt (abs x) (abs y)) (same (best a k count) ∙ ap (λ it. b it k) rest) (same (k + count))) rest
+
+pub usable-same : (size k : ℕ) (a b : Grid) → ((i : ℕ) → a i k ≡ b i k) → Usable size k a → Usable size k b
+usable-same size k a b same good =
+    ( (λ i low less. ap is_finite (sym (same i)) ∙ good.0 i low less)
+    , ap (λ it. lt nought (abs it)) (sym (same (chosen size k a) ∙ ap (λ it. b it k) (best-same a b k (size - k) same))) ∙ good.1 )
+
+pub stuck-same : (size k : ℕ) (a b : Grid) (error : Error) → ((i : ℕ) → a i k ≡ b i k) → Stuck size k a error → Stuck size k b error
+stuck-same size k a b error same (inl (is, (i, low, less, bad))) = inl (is, (i, low, less, ap is_finite (sym (same i)) ∙ bad))
+stuck-same size k a b error same (inr (is, fine, none)) =
+    inr (is, (λ i low less. ap is_finite (sym (same i)) ∙ fine i low less)
+      , ap (λ it. lt nought (abs it)) (sym (same (chosen size k a) ∙ ap (λ it. b it k) (best-same a b k (size - k) same))) ∙ none)
+
+-- The finished table before `end`, and the waiting one after it.
+abbrev pub mixed : (end : ℕ) (grid work : Grid) → Grid
+mixed end grid work i j = cond (ltb j end) (grid i j) (work i j)
+
+pub mixed-agrees : (size start end k : ℕ) (grid work : Grid) → Late size start end k grid work
+    → (i j : ℕ) → i < size → j < size → work i j ≡ mixed end grid work i j
+mixed-agrees size start end k grid work late i j i-in j-in = elim cases [
+  | inl early ↦ sym ((late i j i-in j-in).0 early) ∙ sym (yes (ltb j end) (grid i j) (work i j) (below-yes j end early))
+  | inr wait ↦ sym (no (ltb j end) (grid i j) (work i j) (below-no j end wait))
+  ]
+  where
+    cases : (j < end) ⊎ (end ≤ j)
+    cases = omega
+
+pub mixed-column : (end k : ℕ) (grid work : Grid) → k < end → (i : ℕ) → mixed end grid work i k ≡ grid i k
+mixed-column end k grid work less i = yes (ltb k end) (grid i k) (work i k) (below-yes k end less)

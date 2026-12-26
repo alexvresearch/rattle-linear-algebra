@@ -18,7 +18,7 @@ ghost { from RattleIeee.Arithmetic use div };
 ghost { from RattleIeee.Float use binary64 };
 ghost { from native.List use length };
 ghost { from std.Bool use false, true };
-ghost { from std.Logic use ◌≢◌ };
+ghost { from std.Logic use ◌≢◌, ◌⊎◌ };
 ghost { from std.Path use ◌≡◌ };
 
 type Float = MaybeNan<f64>;
@@ -27,41 +27,90 @@ fn float(value: f64) -> Float
     ensures { result ≡ tables.number value }
 { MaybeNan::new(value) }
 
-/// Take `by` times `row` away from `line`, from the cell `from` on.
-fn lessen(line: &mut [Float], row: &[Float], by: Float, from: usize)
+/// Take `by` times `row` away from `line`, from the cell `from` up to `to`.
+fn lessen(line: &mut [Float], row: &[Float], by: Float, from: usize, to: usize)
     requires paired { length row.now ≡ length line.old }
+    requires part { (from ≤ to) × (to ≤ length line.old) }
     ensures long { length line.new ≡ length line.old }
     ensures cells {
         (j : ℕ) → j < length line.old
-        → tables.item line.new j ≡ specs.lessened from by (tables.item line.old j) (tables.item row.now j) j
+        → tables.item line.new j ≡ specs.part to (specs.lessened from by (tables.item line.old j) (tables.item row.now j) j) (tables.item line.old j) j
     }
 {
     let mut j = from;
-    while j < line.len() {
+    while j < to {
         line[j] = line[j] - by * row[j];
         j += 1;
     }
 }
 
-/// Take `by` times row `other` away from row `into`, from the column `from` on.
-fn reduce(table: &mut [Float], width: usize, into: usize, other: usize, by: Float, from: usize)
+/// Take `by` times row `other` away from row `into`, from the column `from` up
+/// to `to`.
+fn reduce(table: &mut [Float], width: usize, into: usize, other: usize, by: Float, from: usize, to: usize)
     requires apart { into ≢ other }
     requires room { (into * width + width ≤ length table.old) × (other * width + width ≤ length table.old) }
+    requires part { (from ≤ to) × (to ≤ width) }
     ensures long { length table.new ≡ length table.old }
     ensures reduced {
         (height : ℕ) → (grid : tables.Grid) → into < height → other < height → tables.Agrees height width grid table.old
-        → tables.Agrees height width (specs.reduced into other by from grid) table.new
+        → tables.Agrees height width (specs.trimmed into other by from to grid) table.new
     }
 {
     if other < into {
         let (above, below) = table.split_at_mut(into * width);
         let (line, _) = below.split_at_mut(width);
-        lessen(line, &above[other * width..other * width + width], by, from);
+        lessen(line, &above[other * width..other * width + width], by, from, to);
     } else {
         let (above, below) = table.split_at_mut(other * width);
         let (_, rest) = above.split_at_mut(into * width);
         let (line, _) = rest.split_at_mut(width);
-        lessen(line, &below[..width], by, from);
+        lessen(line, &below[..width], by, from, to);
+    }
+}
+
+/// Take four rows away from `line`, one after the other, from the cell `from`
+/// on. `by` says how many times each.
+fn lessen_four(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Float), from: usize)
+    requires paired { length rows.now ≡ 4 * length line.old }
+    ensures long { length line.new ≡ length line.old }
+    ensures cells {
+        (j : ℕ) → j < length line.old
+        → tables.item line.new j ≡ specs.drawn from by (tables.item line.old j) (λ m. tables.cells (length line.old) rows.now m j) j
+    }
+{
+    let width = line.len();
+    let (first, rest) = rows.split_at(width);
+    let (second, rest) = rest.split_at(width);
+    let (third, fourth) = rest.split_at(width);
+    let mut j = from;
+    while j < width {
+        line[j] = line[j] - by.0 * first[j] - by.1 * second[j] - by.2 * third[j] - by.3 * fourth[j];
+        j += 1;
+    }
+}
+
+/// Take the four rows from `first` on away from row `into`, one after the
+/// other, from the column `from` on.
+fn reduce_four(table: &mut [Float], width: usize, into: usize, first: usize, by: (Float, Float, Float, Float), from: usize)
+    requires apart { (into < first) ⊎ (first + 4 ≤ into) }
+    requires room { (into * width + width ≤ length table.old) × (first * width + 4 * width ≤ length table.old) }
+    ensures long { length table.new ≡ length table.old }
+    ensures drawn {
+        ((j : ℕ) → j < width
+          → tables.cells width table.new into j
+            ≡ specs.drawn from by (tables.cells width table.old into j) (λ m. tables.cells width table.old (first + m) j) j)
+          × ((at : ℕ) → ((j : ℕ) → j < width → at ≢ into * width + j) → tables.item table.new at ≡ tables.item table.old at)
+    }
+{
+    if first < into {
+        let (above, below) = table.split_at_mut(into * width);
+        let (line, _) = below.split_at_mut(width);
+        lessen_four(line, &above[first * width..first * width + 4 * width], by, from);
+    } else {
+        let (above, below) = table.split_at_mut(first * width);
+        let (_, rest) = above.split_at_mut(into * width);
+        let (line, _) = rest.split_at_mut(width);
+        lessen_four(line, &below[..4 * width], by, from);
     }
 }
 
@@ -113,21 +162,51 @@ fn pivot(work: &[Float], size: usize, k: usize) -> Result<usize, Error>
     if float(0.0) < work[best * size + k].abs() { Ok(best) } else { Err(Error::Singular) }
 }
 
-/// Clear column `k` below the diagonal, and keep the factors in its place.
-fn clear(work: &mut [Float], size: usize, k: usize)
+/// Clear column `k` below the diagonal, and keep the factors in its place. Only
+/// the columns before `to` change.
+fn clear(work: &mut [Float], size: usize, k: usize, to: usize)
     requires square { length work.old ≡ size * size }
-    requires inside { k < size }
+    requires inside { (k < to) × (to ≤ size) }
     ensures long { length work.new ≡ length work.old }
     ensures cleared {
-        (grid : tables.Grid) → tables.Agrees size size grid work.old
-        → tables.Agrees size size (specs.below size k grid) work.new
+        (i j : ℕ) → i < size → j < size → tables.cells size work.new i j ≡ specs.swept k to (tables.cells size work.old) i j
     }
 {
     let mut i = k + 1;
     while i < size {
         let by = work[i * size + k] / work[k * size + k];
         work[i * size + k] = by;
-        reduce(work, size, i, k, by, k + 1);
+        reduce(work, size, i, k, by, k + 1, to);
+        i += 1;
+    }
+}
+
+/// Four columns from `start` on are cleared. Do in the columns after them what
+/// clearing those would have done there, four rows at a time.
+fn catch_up(work: &mut [Float], size: usize, start: usize)
+    requires square { length work.old ≡ size * size }
+    requires inside { start + 4 ≤ size }
+    ensures long { length work.new ≡ length work.old }
+    ensures caught {
+        (grid : tables.Grid) → specs.Late size start (start + 4) (start + 4) grid (tables.cells size work.old)
+        → tables.Agrees size size grid work.new
+    }
+{
+    let end = start + 4;
+    let mut i = start + 1;
+    while i < size {
+        if i < end {
+            let mut k = start;
+            while k < i {
+                let by = work[i * size + k];
+                reduce(work, size, i, k, by, end, size);
+                k += 1;
+            }
+        } else {
+            let at = i * size + start;
+            let by = (work[at], work[at + 1], work[at + 2], work[at + 3]);
+            reduce_four(work, size, i, start, by, end);
+        }
         i += 1;
     }
 }
@@ -216,6 +295,9 @@ impl Lu {
         let mut work = copied(matrix.data());
         let mut order = counted(size);
         let mut odd = false;
+        // Columns from `end` on still wait for the ones cleared since `start`.
+        let mut start = 0usize;
+        let mut end = if size < 4 { size } else { 4 };
         let mut k = 0usize;
         while k < size {
             let p = match pivot(&work, size, k) {
@@ -229,8 +311,13 @@ impl Lu {
                 order[p] = held;
                 odd = !odd;
             }
-            clear(&mut work, size, k);
+            clear(&mut work, size, k, end);
             k += 1;
+            if k == end && k < size {
+                catch_up(&mut work, size, start);
+                start = k;
+                end = if size - k < 4 { size } else { k + 4 };
+            }
         }
         let cells = settled(&work);
         if unbounded(&cells) < cells.len() {
@@ -398,9 +485,15 @@ fn forward(cells: &[f64], size: usize, table: &mut [Float], width: usize)
 {
     let mut i = 0usize;
     while i < size {
+        let row = i * size;
         let mut k = 0usize;
+        while i - k >= 4 {
+            let by = (float(cells[row + k]), float(cells[row + k + 1]), float(cells[row + k + 2]), float(cells[row + k + 3]));
+            reduce_four(table, width, i, k, by, 0);
+            k += 4;
+        }
         while k < i {
-            reduce(table, width, i, k, float(cells[i * size + k]), 0);
+            reduce(table, width, i, k, float(cells[row + k]), 0, width);
             k += 1;
         }
         i += 1;
@@ -423,9 +516,15 @@ fn backward(cells: &[f64], size: usize, table: &mut [Float], width: usize)
     let mut i = size;
     while i > 0 {
         i -= 1;
+        let row = i * size;
         let mut k = i + 1;
+        while size - k >= 4 {
+            let by = (float(cells[row + k]), float(cells[row + k + 1]), float(cells[row + k + 2]), float(cells[row + k + 3]));
+            reduce_four(table, width, i, k, by, 0);
+            k += 4;
+        }
         while k < size {
-            reduce(table, width, i, k, float(cells[i * size + k]), 0);
+            reduce(table, width, i, k, float(cells[row + k]), 0, width);
             k += 1;
         }
         divide(table, width, i, float(cells[i * size + i]));

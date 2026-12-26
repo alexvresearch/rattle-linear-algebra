@@ -73,6 +73,47 @@ under k (suc count) grid = cleared k (k + 1 + count) (under k count grid)
 abbrev pub below : (size k : ℕ) → Grid → Grid
 below size k = under k (size - suc k)
 
+-- `new` in the columns before `to`, and `old` in the others.
+abbrev pub part : (to : ℕ) (new old : Float) (j : ℕ) → Float
+part to new old j = cond (ltb j to) new old
+
+abbrev pub trimmed : (into other : ℕ) (by : Float) (from to : ℕ) → Grid → Grid
+trimmed into other by from to grid i j =
+    cond (eqb i into) (part to (lessened from by (grid into j) (grid other j) j) (grid into j) j) (grid i j)
+
+-- A cell less four others, one after the other, from the column `from` on.
+abbrev pub drawn : (from : ℕ) (by : Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → Float
+drawn from by x row j =
+    cond (ltb j from) x
+      (sub binary64 (sub binary64 (sub binary64 (sub binary64 x (mul binary64 by.0 (row 0))) (mul binary64 by.1 (row 1)))
+        (mul binary64 by.2 (row 2))) (mul binary64 by.3 (row 3)))
+
+-- One cell of `below size k`, written out: the factor in column `k`, and to its
+-- right the cell less the factor times the one in row `k`.
+abbrev pub stepped : (k : ℕ) → Grid → Grid
+stepped k grid i j = cond (eqb j k) (factor k i grid) (lessened (k + 1) (factor k i grid) (grid i j) (grid k j) j)
+
+abbrev pub swept : (k to : ℕ) → Grid → Grid
+swept k to grid i j = cond (ltb k i) (part to (stepped k grid i j) (grid i j) j) (grid i j)
+
+-- `start` less the first `count` factors from column `from` on of row `i`, each
+-- times its row's cell in column `j`.
+abbrev pub chain : Grid → (i j from count : ℕ) → Float → Float
+chain grid i j from zero start = start
+chain grid i j from (suc count) start =
+    sub binary64 (chain grid i j from count start) (mul binary64 (grid i (from + count)) (grid (from + count) j))
+
+-- How many of the rounds from `start` up to `k` change row `i`.
+abbrev pub owing : (start k i : ℕ) → ℕ
+owing start k i = cond (ltb i k) i k - start
+
+-- `grid` is the table after `k` rounds. `work` has its columns before `end`, and
+-- in the others it still waits for the rounds from `start` on.
+abbrev pub Late : (size start end k : ℕ) → (grid work : Grid) → Type 0
+Late size start end k grid work =
+    (i j : ℕ) → i < size → j < size
+    → (j < end → grid i j ≡ work i j) × (end ≤ j → grid i j ≡ chain grid i j start (owing start k i) (work i j))
+
 -- The table, the row that each of its rows came from, and whether the number
 -- of swaps is odd.
 abbrev pub State : Type 0

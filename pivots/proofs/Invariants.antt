@@ -7,19 +7,33 @@ from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs.Cells use Filled
 from RattleIeee.Arithmetic use div
-from RattleIeee.Float use binary64
+from RattleIeee.Float use Float, binary64
 from native.List use length
 from std.Bool use true
-from std.Logic use ◌≢◌
+from std.List use List
+from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
 
 abbrev pub lessen : goal.lessen-given {0}
 lessen = record {
   loop-j = λ now. record {
     from : now.args.from ≤ now.j;
+    upto : now.j ≤ now.to;
     long : length now.line.old ≡ length now.args.line.old;
     done : (j : ℕ) → j < now.j → j < length now.args.line.old → tables.item now.line.old j
-      ≡ specs.lessened now.args.from now.by (tables.item now.args.line.old j) (tables.item now.row.now j) j;
+      ≡ specs.part now.to (specs.lessened now.args.from now.by (tables.item now.args.line.old j) (tables.item now.row.now j) j)
+          (tables.item now.args.line.old j) j;
+    rest : (j : ℕ) → now.j ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+}
+
+abbrev pub lessen_four : goal.lessen_four-given {0}
+lessen_four = record {
+  loop-j = λ now. record {
+    from : now.args.from ≤ now.j;
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → j < now.j → j < length now.args.line.old → tables.item now.line.old j
+      ≡ specs.drawn now.args.from now.by (tables.item now.args.line.old j) (λ m. tables.cells (length now.args.line.old) now.rows.now m j) j;
     rest : (j : ℕ) → now.j ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
   };
 }
@@ -54,8 +68,41 @@ clear = record {
     from : now.args.k < now.i;
     inside : now.i ≤ now.size;
     long : length now.work.old ≡ length now.args.work.old;
-    done : (grid : tables.Grid) → tables.Agrees now.size now.size grid now.args.work.old
-      → tables.Agrees now.size now.size (specs.under now.args.k (now.i - suc now.args.k) grid) now.work.old;
+    done : (i j : ℕ) → i < now.size → j < now.size → i < now.i
+      → tables.cells now.size now.work.old i j ≡ specs.swept now.args.k now.to (tables.cells now.size now.args.work.old) i j;
+    rest : (i j : ℕ) → i < now.size → j < now.size → now.i ≤ i
+      → tables.cells now.size now.work.old i j ≡ tables.cells now.size now.args.work.old i j;
+  };
+}
+
+-- Rows before `i` have caught up with every table that `work` waits for.
+abbrev Caught : (size start i : ℕ) (old now : List Float) → Type 0
+Caught size start i old now =
+    (grid : tables.Grid) → specs.Late size start (start + 4) (start + 4) grid (tables.cells size old)
+    → (m j : ℕ) → m < i → j < size → tables.cells size now m j ≡ grid m j
+
+abbrev pub catch_up : goal.catch_up-given {0}
+catch_up = record {
+  loop-i = λ now. record {
+    from : now.start < now.i;
+    inside : now.i ≤ now.size;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : Caught now.size now.start now.i now.args.work.old now.work.old;
+    rest : (m j : ℕ) → now.i ≤ m → m < now.size → j < now.size
+      → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
+  };
+  loop-k = λ now. record {
+    from : now.start ≤ now.k;
+    inside : now.k ≤ now.i;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : Caught now.size now.start now.i now.args.work.old now.work.old;
+    early : (j : ℕ) → j < now.start + 4 → tables.cells now.size now.work.old now.i j ≡ tables.cells now.size now.args.work.old now.i j;
+    here : (grid : tables.Grid) → specs.Late now.size now.start (now.start + 4) (now.start + 4) grid (tables.cells now.size now.args.work.old)
+      → (j : ℕ) → now.start + 4 ≤ j → j < now.size
+      → tables.cells now.size now.work.old now.i j
+        ≡ specs.chain grid now.i j now.start (now.k - now.start) (tables.cells now.size now.args.work.old now.i j);
+    rest : (m j : ℕ) → now.i < m → m < now.size → j < now.size
+      → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
   };
 }
 
@@ -102,7 +149,10 @@ impl-Lu-new = record {
     paired : length now.order ≡ now.size;
     placed : (i : ℕ) → i < now.size → specs.place now.order i < now.size;
     went : specs.Went now.matrix.now now.k;
-    done : tables.Agrees now.size now.size (specs.after_rounds now.matrix.now now.k).0 now.work;
+    from : now.start ≤ now.k;
+    block : (now.end ≡ now.size) ⊎ ((now.end ≡ now.start + 4) × (now.end ≤ now.size));
+    going : (now.k < now.end) ⊎ ((now.k ≡ now.size) × (now.end ≡ now.size));
+    late : specs.Late now.size now.start now.end now.k (specs.after_rounds now.matrix.now now.k).0 (tables.cells now.size now.work);
     order : (i : ℕ) → i < now.size → specs.place now.order i ≡ (specs.after_rounds now.matrix.now now.k).1 i;
     odd : now.odd ≡ (specs.after_rounds now.matrix.now now.k).2;
   };
@@ -153,6 +203,18 @@ forward = record {
     rest : (i j : ℕ) → now.i ≤ i → i < now.size → j < now.width
       → tables.cells now.width now.table.old i j ≡ tables.cells now.width now.args.table.old i j;
   };
+  loop-i-2 = λ now. record {
+    inside : now.k ≤ now.i;
+    long : length now.table.old ≡ length now.args.table.old;
+    done : (i j : ℕ) → i < now.i → j < now.width → tables.cells now.width now.table.old i j
+      ≡ specs.before (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) i i
+          (tables.cells now.width now.args.table.old i j);
+    here : (j : ℕ) → j < now.width → tables.cells now.width now.table.old now.i j
+      ≡ specs.before (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) now.i now.k
+          (tables.cells now.width now.args.table.old now.i j);
+    rest : (i j : ℕ) → now.i < i → i < now.size → j < now.width
+      → tables.cells now.width now.table.old i j ≡ tables.cells now.width now.args.table.old i j;
+  };
   loop-k = λ now. record {
     inside : now.k ≤ now.i;
     long : length now.table.old ≡ length now.args.table.old;
@@ -177,6 +239,21 @@ backward = record {
           (specs.after (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) i (now.size - suc i)
             (tables.cells now.width now.args.table.old i j))
           (specs.numbers now.size now.cells.now i i);
+    rest : (i j : ℕ) → i < now.i → j < now.width
+      → tables.cells now.width now.table.old i j ≡ tables.cells now.width now.args.table.old i j;
+  };
+  loop-size = λ now. record {
+    past : now.i < now.k;
+    inside : now.k ≤ now.size;
+    long : length now.table.old ≡ length now.args.table.old;
+    done : (i j : ℕ) → now.i < i → i < now.size → j < now.width → tables.cells now.width now.table.old i j
+      ≡ div binary64
+          (specs.after (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) i (now.size - suc i)
+            (tables.cells now.width now.args.table.old i j))
+          (specs.numbers now.size now.cells.now i i);
+    here : (j : ℕ) → j < now.width → tables.cells now.width now.table.old now.i j
+      ≡ specs.after (specs.numbers now.size now.cells.now) (λ k. tables.cells now.width now.table.old k j) now.i (now.k - suc now.i)
+          (tables.cells now.width now.args.table.old now.i j);
     rest : (i j : ℕ) → i < now.i → j < now.width
       → tables.cells now.width now.table.old i j ≡ tables.cells now.width now.args.table.old i j;
   };
