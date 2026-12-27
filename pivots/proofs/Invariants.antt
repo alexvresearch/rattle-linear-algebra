@@ -38,6 +38,18 @@ lessen_six = record {
   };
 }
 
+abbrev pub band : goal.band-given {0}
+band = record {
+  loop-j = λ now. record {
+    from : now.args.from ≤ now.j;
+    upto : now.j ≤ now.to;
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → j < now.j → j < length now.args.line.old → tables.item now.line.old j
+      ≡ specs.drawn now.args.from now.by (tables.item now.args.line.old j) (λ m. tables.cells (length now.args.line.old) now.rows.now m j) j;
+    rest : (j : ℕ) → now.j ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+}
+
 abbrev pub swap_rows : goal.swap_rows-given {0}
 swap_rows = record {
   loop-k = λ now. record {

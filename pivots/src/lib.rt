@@ -79,13 +79,38 @@ fn lessen_six(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Floa
     }
 {
     let width = line.len();
+    // A full block gives the compiler a fixed trip count. Leave shorter
+    // suffixes to the same calculation with their actual upper bound.
+    let mut j = from;
+    while j < width && width - j >= 32 {
+        band(line, rows, by, j, j + 32);
+        j += 32;
+    }
+    if j < width {
+        band(line, rows, by, j, width);
+    }
+}
+
+/// Apply the same six updates to columns from `from` up to `to`.
+#[inline(always)]
+fn band(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Float, Float, Float), from: usize, to: usize)
+    requires paired { length rows.now ≡ 6 * length line.old }
+    requires part { (from ≤ to) × (to ≤ length line.old) }
+    ensures long { length line.new ≡ length line.old }
+    ensures cells {
+        (j : ℕ) → j < to
+        → tables.item line.new j ≡ specs.drawn from by (tables.item line.old j) (λ m. tables.cells (length line.old) rows.now m j) j
+    }
+    ensures rest { (j : ℕ) → to ≤ j → tables.item line.new j ≡ tables.item line.old j }
+{
+    let width = line.len();
     let (first, rest) = rows.split_at(width);
     let (second, rest) = rest.split_at(width);
     let (third, rest) = rest.split_at(width);
     let (fourth, rest) = rest.split_at(width);
     let (fifth, sixth) = rest.split_at(width);
     let mut j = from;
-    while j < width {
+    while j < to {
         line[j] = line[j] - by.0 * first[j] - by.1 * second[j] - by.2 * third[j]
             - by.3 * fourth[j] - by.4 * fifth[j] - by.5 * sixth[j];
         j += 1;

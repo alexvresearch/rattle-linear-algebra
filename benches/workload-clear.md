@@ -1,5 +1,7 @@
 # Short row updates in dense LU
 
+[Latest comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
+
 Each six-column panel has at most five columns left after its first
 pivot. The [solver](../pivots/src/lib.rt) checks five possible positions
 and updates only those still in the panel. This saves setting up a general

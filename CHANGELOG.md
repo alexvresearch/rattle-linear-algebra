@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Apply six LU row updates in blocks of 32 columns with a shorter
+  final block. See the [production forecast](benches/workload-panels.md)
+  for comparisons at five matrix sizes.
+
 - Use a short loop for the remaining columns in each dense LU panel.
   Check the completed factors for nonfinite values in one pass without
   an early exit. The [production forecast](benches/workload-clear.md)

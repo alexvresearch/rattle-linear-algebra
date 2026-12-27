@@ -83,18 +83,19 @@ lessen-returns-clause-cells known k k-in =
       | inr low ↦ ap (λ it. tables.item it k) known.end-line ∙ old.rest k low ∙ sym (part-out args.to full (tables.item start k) k (omega only (low, stop)))
       ]
 
-pub lessen_six-loop-j-preserved : goal.lessen_six-loop-j-preserved-goal
-lessen_six-loop-j-preserved known =
+pub band-loop-j-preserved : goal.band-loop-j-preserved-goal
+band-loop-j-preserved known =
     let old = known.loop-j.invariant in
     let args = known.args in
     let line = known.loop-j.line in
     let start = args.line.old in
     let j = known.loop-j.j in
     let next = known.j.is in
-    let test = known.loop-j-test.is in
+    let below = known.loop-j-test.is in
     let inside = at_bound line j known.element-line.is in
     let w = known.len-width.result in
     let wide : w ≡ length start = known.len-width.ensures.value in
+    let test : j < w = omega only (wide, below, known.requires.part.1) in
     let rows = args.rows.now in
     let one = known.split_at-first in
     let two = known.split_at-second in
@@ -148,6 +149,7 @@ lessen_six-loop-j-preserved known =
     let from = old.from in
     record {
       from = omega only (from, next);
+      upto = omega only (next, below);
       long = length-set line j value ∙ old.long;
       done = λ k less k-in. elim (last-or k j (omega only (less, next))) [
         | inl under ↦ get_or-set-ne line j k value tables.nought (omega only under) ∙ old.done k under k-in

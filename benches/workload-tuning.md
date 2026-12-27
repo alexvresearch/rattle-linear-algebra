@@ -1,6 +1,8 @@
 # Six-column panels in dense LU
 
-[Latest comparison · Short row updates in dense LU](workload-clear.md)
+[Latest comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
+
+[Previous comparison · Short row updates in dense LU](workload-clear.md)
 
 The previous solver cleared twelve columns at a time and applied four
 updates per pass over a trailing row. The new solver clears six columns

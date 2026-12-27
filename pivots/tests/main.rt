@@ -72,7 +72,7 @@ fn check_substitution(lu: &Lu, b: &Matrix) {
                 k += 1;
             }
             col[i] = x / a[i * n + i];
-            assert_eq!(col[i].to_bits(), answer.data()[i * width + j].to_bits(), "size {} row {} column {}", n, i, j);
+            assert_eq!(col[i].to_bits(), answer.data()[i * width + j].to_bits(), "size {} width {} row {} column {}", n, width, i, j);
         }
         j += 1;
     }
@@ -92,6 +92,32 @@ fn main() {
         4.0, 0.0, 0.0, 0.0,
     ]).unwrap();
     assert_eq!(Lu::new(&tied).unwrap().order()[0], 2usize);
+    // Clearing column k cancels the next diagonal and creates a tie below
+    // it. Check both sides of a panel boundary, including a partial panel.
+    for k in [0usize, 4, 5, 6, 10, 11, 12] {
+        let n = k + 4;
+        let mut cells = Matrix::identity(n).unwrap().data().to_vec();
+        cells[k * n + k + 1] = 8.0;
+        cells[(k + 1) * n + k] = 0.125;
+        cells[(k + 1) * n + k + 2] = 1.0;
+        cells[(k + 2) * n + k] = -0.5;
+        cells[(k + 3) * n + k] = 0.5;
+        let a = Matrix::new(n, n, cells).unwrap();
+        let lu = Lu::new(&a).unwrap();
+        assert_eq!(lu.order()[k + 1], k + 2);
+        let (reference, order) = plainly(n, a.data()).unwrap();
+        assert_eq!(lu.order(), &order[..]);
+        let mut at = 0usize;
+        while at < n * n {
+            assert_eq!(lu.data()[at].to_bits(), reference[at].to_bits());
+            at += 1;
+        }
+        // The very last candidate overflows after a finite maximum.
+        let mut cells = a.data().to_vec();
+        cells[k * n + k + 1] = 1e308;
+        cells[(k + 3) * n + k + 1] = -1.7e308;
+        assert_eq!(Lu::new(&Matrix::new(n, n, cells).unwrap()).unwrap_err(), Error::NonFinite);
+    }
     let x = factor.solve(&[-8.0, 0.0, 3.0]).unwrap();
     assert!(near(x[0], -4.0) && near(x[1], -5.0) && near(x[2], 2.0));
     assert!(near(factor.determinant(), 1.0));
@@ -161,12 +187,14 @@ fn main() {
         let factor = Lu::new(&a).unwrap();
         // Compare substitution near the ends of one, two and four panels.
         if (size >= 5 && size <= 7) || (size >= 11 && size <= 13) || (size >= 23 && size <= 25) {
-            let mut rhs = Vec::new();
-            while rhs.len() < size * 24 {
-                let at = rhs.len();
-                rhs.push(((at * 137) % 251) as f64 / 127.0 - 1.0);
+            for width in [24usize, 31, 32, 33, 63, 64, 65] {
+                let mut rhs = Vec::new();
+                while rhs.len() < size * width {
+                    let at = rhs.len();
+                    rhs.push(((at * 137) % 251) as f64 / 127.0 - 1.0);
+                }
+                check_substitution(&factor, &Matrix::new(size, width, rhs).unwrap());
             }
-            check_substitution(&factor, &Matrix::new(size, 24, rhs).unwrap());
         }
         let mut low = Vec::new();
         let mut high = Vec::new();
@@ -206,7 +234,12 @@ fn main() {
     // textbook loops: ones, repeated columns, wide ranges, near zero and random.
     let mut solved = 0usize;
     let mut refused = 0usize;
-    for size in [1usize, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 31, 32, 33, 50, 23, 24, 25, 47, 48, 49, 71, 72, 73] {
+    // After six pivots, sizes 37–39 and 69–71 leave one or two 32-column
+    // blocks, with one column missing, exactly enough, or one extra.
+    for size in [
+        1usize, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 23, 24, 25, 31, 32, 33,
+        37, 38, 39, 47, 48, 49, 50, 69, 70, 71, 72, 73,
+    ] {
         let mut kind = 0usize;
         while kind < 7 {
             let mut cells = Vec::new();
