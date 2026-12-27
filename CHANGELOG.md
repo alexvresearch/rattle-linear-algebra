@@ -6,10 +6,11 @@
   least squares and reusable QR keep the same rotation order and still
   skip zero entries. The tests compare both paths across 19 row widths.
 
-- Factor dense square matrices in panels of twelve columns. Each trailing row
-  now gets up to three four-row updates per visit, in the same arithmetic order.
-  Pivot search keeps the leading value, and elimination reads the diagonal
-  once per column. Equal magnitudes still select the first row.
+- Factor dense square matrices in panels of six columns. Update each
+  trailing row in one pass. Forward and backward substitution also group
+  six updates without changing arithmetic order. Pivot search keeps the
+  leading value and elimination reads the diagonal once per column.
+  Equal magnitudes still select the first row.
 
 - Read real eigenvalues and conjugate pairs from [standard real Schur
   form](API.md#real-schur-eigenvalues) with `schur_values`.

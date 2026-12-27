@@ -1,0 +1,698 @@
+{
+  "192": {
+    "workload": {
+      "peer": "SciPy",
+      "scipy": "1.18.1",
+      "numpy": "2.5.5",
+      "industries": 192,
+      "months": 24,
+      "solver": "float64 lu_factor + lu_solve, check_finite=True, no overwrite"
+    },
+    "check": {
+      "values": 4608,
+      "max_abs_error": 2.9558577807620168e-12,
+      "rattle_residual": 5.241899137376183e-15,
+      "scipy_residual": 3.6290070951065884e-15
+    },
+    "samples": [
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 563168,
+          "after": 516125,
+          "peer": 410209
+        },
+        "check": {
+          "values": 4608,
+          "max_abs_error": 2.9558577807620168e-12,
+          "rattle_residual": 5.241899137376183e-15,
+          "scipy_residual": 3.6290070951065884e-15
+        },
+        "output_sha256": "96af4748cca7708f56f816cf0470dcd9fb616ff3abb8ca9393230407fce29053"
+      },
+      {
+        "order": [
+          "after",
+          "peer",
+          "before"
+        ],
+        "elapsed_ns": {
+          "after": 524834,
+          "peer": 405792,
+          "before": 573793
+        },
+        "check": {
+          "values": 4608,
+          "max_abs_error": 2.9558577807620168e-12,
+          "rattle_residual": 5.241899137376183e-15,
+          "scipy_residual": 3.6290070951065884e-15
+        },
+        "output_sha256": "96af4748cca7708f56f816cf0470dcd9fb616ff3abb8ca9393230407fce29053"
+      },
+      {
+        "order": [
+          "peer",
+          "before",
+          "after"
+        ],
+        "elapsed_ns": {
+          "peer": 405584,
+          "before": 569793,
+          "after": 519084
+        },
+        "check": {
+          "values": 4608,
+          "max_abs_error": 2.9558577807620168e-12,
+          "rattle_residual": 5.241899137376183e-15,
+          "scipy_residual": 3.6290070951065884e-15
+        },
+        "output_sha256": "96af4748cca7708f56f816cf0470dcd9fb616ff3abb8ca9393230407fce29053"
+      },
+      {
+        "order": [
+          "peer",
+          "after",
+          "before"
+        ],
+        "elapsed_ns": {
+          "peer": 467959,
+          "after": 534876,
+          "before": 571459
+        },
+        "check": {
+          "values": 4608,
+          "max_abs_error": 2.9558577807620168e-12,
+          "rattle_residual": 5.241899137376183e-15,
+          "scipy_residual": 3.6290070951065884e-15
+        },
+        "output_sha256": "96af4748cca7708f56f816cf0470dcd9fb616ff3abb8ca9393230407fce29053"
+      },
+      {
+        "order": [
+          "before",
+          "peer",
+          "after"
+        ],
+        "elapsed_ns": {
+          "before": 592584,
+          "peer": 378167,
+          "after": 517501
+        },
+        "check": {
+          "values": 4608,
+          "max_abs_error": 2.9558577807620168e-12,
+          "rattle_residual": 5.241899137376183e-15,
+          "scipy_residual": 3.6290070951065884e-15
+        },
+        "output_sha256": "96af4748cca7708f56f816cf0470dcd9fb616ff3abb8ca9393230407fce29053"
+      },
+      {
+        "order": [
+          "after",
+          "before",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "after": 519126,
+          "before": 586709,
+          "peer": 400834
+        },
+        "check": {
+          "values": 4608,
+          "max_abs_error": 2.9558577807620168e-12,
+          "rattle_residual": 5.241899137376183e-15,
+          "scipy_residual": 3.6290070951065884e-15
+        },
+        "output_sha256": "96af4748cca7708f56f816cf0470dcd9fb616ff3abb8ca9393230407fce29053"
+      },
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 575418,
+          "after": 538501,
+          "peer": 412418
+        },
+        "check": {
+          "values": 4608,
+          "max_abs_error": 2.9558577807620168e-12,
+          "rattle_residual": 5.241899137376183e-15,
+          "scipy_residual": 3.6290070951065884e-15
+        },
+        "output_sha256": "96af4748cca7708f56f816cf0470dcd9fb616ff3abb8ca9393230407fce29053"
+      }
+    ],
+    "summary_ns": {
+      "before": {
+        "min": 563168,
+        "median": 573793,
+        "max": 592584
+      },
+      "after": {
+        "min": 516125,
+        "median": 519126,
+        "max": 538501
+      },
+      "peer": {
+        "min": 378167,
+        "median": 405792,
+        "max": 467959
+      }
+    },
+    "python": "3.12.16",
+    "platform": "Linux-6.8.0-117-generic-x86_64-with-glibc2.41",
+    "binary_sha256": {
+      "before": "a6a9e87bf6eb9e0b2e5c400f47bf27f7b3414184b66a269834aa5a47e7ee64d4",
+      "after": "00ca70bfe539309e35976f74e63903621236790a07e829755dfae8778d2bfd16"
+    }
+  },
+  "384": {
+    "workload": {
+      "peer": "SciPy",
+      "scipy": "1.18.1",
+      "numpy": "2.5.5",
+      "industries": 384,
+      "months": 24,
+      "solver": "float64 lu_factor + lu_solve, check_finite=True, no overwrite"
+    },
+    "check": {
+      "values": 9216,
+      "max_abs_error": 4.774847184307873e-12,
+      "rattle_residual": 6.838765129141857e-15,
+      "scipy_residual": 5.861798682121592e-15
+    },
+    "samples": [
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 3616589,
+          "after": 3509297,
+          "peer": 2256087
+        },
+        "check": {
+          "values": 9216,
+          "max_abs_error": 4.774847184307873e-12,
+          "rattle_residual": 6.838765129141857e-15,
+          "scipy_residual": 5.861798682121592e-15
+        },
+        "output_sha256": "dd6d75a5cd6dbed7d214c52b913bf8ba1ad21ef959e9b608701ccacf8cfec5fc"
+      },
+      {
+        "order": [
+          "after",
+          "peer",
+          "before"
+        ],
+        "elapsed_ns": {
+          "after": 3359922,
+          "peer": 2209170,
+          "before": 3592714
+        },
+        "check": {
+          "values": 9216,
+          "max_abs_error": 4.774847184307873e-12,
+          "rattle_residual": 6.838765129141857e-15,
+          "scipy_residual": 5.861798682121592e-15
+        },
+        "output_sha256": "dd6d75a5cd6dbed7d214c52b913bf8ba1ad21ef959e9b608701ccacf8cfec5fc"
+      },
+      {
+        "order": [
+          "peer",
+          "before",
+          "after"
+        ],
+        "elapsed_ns": {
+          "peer": 2226087,
+          "before": 3633006,
+          "after": 3361838
+        },
+        "check": {
+          "values": 9216,
+          "max_abs_error": 4.774847184307873e-12,
+          "rattle_residual": 6.838765129141857e-15,
+          "scipy_residual": 5.861798682121592e-15
+        },
+        "output_sha256": "dd6d75a5cd6dbed7d214c52b913bf8ba1ad21ef959e9b608701ccacf8cfec5fc"
+      },
+      {
+        "order": [
+          "peer",
+          "after",
+          "before"
+        ],
+        "elapsed_ns": {
+          "peer": 2352171,
+          "after": 3373922,
+          "before": 3739506
+        },
+        "check": {
+          "values": 9216,
+          "max_abs_error": 4.774847184307873e-12,
+          "rattle_residual": 6.838765129141857e-15,
+          "scipy_residual": 5.861798682121592e-15
+        },
+        "output_sha256": "dd6d75a5cd6dbed7d214c52b913bf8ba1ad21ef959e9b608701ccacf8cfec5fc"
+      },
+      {
+        "order": [
+          "before",
+          "peer",
+          "after"
+        ],
+        "elapsed_ns": {
+          "before": 3534214,
+          "peer": 2356378,
+          "after": 3328631
+        },
+        "check": {
+          "values": 9216,
+          "max_abs_error": 4.774847184307873e-12,
+          "rattle_residual": 6.838765129141857e-15,
+          "scipy_residual": 5.861798682121592e-15
+        },
+        "output_sha256": "dd6d75a5cd6dbed7d214c52b913bf8ba1ad21ef959e9b608701ccacf8cfec5fc"
+      },
+      {
+        "order": [
+          "after",
+          "before",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "after": 3392464,
+          "before": 3586964,
+          "peer": 2200337
+        },
+        "check": {
+          "values": 9216,
+          "max_abs_error": 4.774847184307873e-12,
+          "rattle_residual": 6.838765129141857e-15,
+          "scipy_residual": 5.861798682121592e-15
+        },
+        "output_sha256": "dd6d75a5cd6dbed7d214c52b913bf8ba1ad21ef959e9b608701ccacf8cfec5fc"
+      },
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 3557214,
+          "after": 3380339,
+          "peer": 2262837
+        },
+        "check": {
+          "values": 9216,
+          "max_abs_error": 4.774847184307873e-12,
+          "rattle_residual": 6.838765129141857e-15,
+          "scipy_residual": 5.861798682121592e-15
+        },
+        "output_sha256": "dd6d75a5cd6dbed7d214c52b913bf8ba1ad21ef959e9b608701ccacf8cfec5fc"
+      }
+    ],
+    "summary_ns": {
+      "before": {
+        "min": 3534214,
+        "median": 3592714,
+        "max": 3739506
+      },
+      "after": {
+        "min": 3328631,
+        "median": 3373922,
+        "max": 3509297
+      },
+      "peer": {
+        "min": 2200337,
+        "median": 2256087,
+        "max": 2356378
+      }
+    },
+    "python": "3.12.16",
+    "platform": "Linux-6.8.0-117-generic-x86_64-with-glibc2.41",
+    "binary_sha256": {
+      "before": "1ce47a2e5d548ac18159b0429f7d94299e14ec649672eb73d8a040ef652678e9",
+      "after": "fec66610361204ad276259db71335f4f783e5cb1ff52a96c34955d1c8d9752a6"
+    }
+  },
+  "512": {
+    "workload": {
+      "peer": "SciPy",
+      "scipy": "1.18.1",
+      "numpy": "2.5.5",
+      "industries": 512,
+      "months": 24,
+      "solver": "float64 lu_factor + lu_solve, check_finite=True, no overwrite"
+    },
+    "check": {
+      "values": 12288,
+      "max_abs_error": 5.6843418860808015e-12,
+      "rattle_residual": 7.412691725057804e-15,
+      "scipy_residual": 4.507717940913529e-15
+    },
+    "samples": [
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 8032179,
+          "after": 7455511,
+          "peer": 5739842
+        },
+        "check": {
+          "values": 12288,
+          "max_abs_error": 5.6843418860808015e-12,
+          "rattle_residual": 7.412691725057804e-15,
+          "scipy_residual": 4.507717940913529e-15
+        },
+        "output_sha256": "e441fe322e957b8e1b623028b9b4f954350b19cd4b3338833aae1fb824edbb4a"
+      },
+      {
+        "order": [
+          "after",
+          "peer",
+          "before"
+        ],
+        "elapsed_ns": {
+          "after": 7430637,
+          "peer": 6026509,
+          "before": 7782803
+        },
+        "check": {
+          "values": 12288,
+          "max_abs_error": 5.6843418860808015e-12,
+          "rattle_residual": 7.412691725057804e-15,
+          "scipy_residual": 4.507717940913529e-15
+        },
+        "output_sha256": "e441fe322e957b8e1b623028b9b4f954350b19cd4b3338833aae1fb824edbb4a"
+      },
+      {
+        "order": [
+          "peer",
+          "before",
+          "after"
+        ],
+        "elapsed_ns": {
+          "peer": 5948551,
+          "before": 7769179,
+          "after": 7304886
+        },
+        "check": {
+          "values": 12288,
+          "max_abs_error": 5.6843418860808015e-12,
+          "rattle_residual": 7.412691725057804e-15,
+          "scipy_residual": 4.507717940913529e-15
+        },
+        "output_sha256": "e441fe322e957b8e1b623028b9b4f954350b19cd4b3338833aae1fb824edbb4a"
+      },
+      {
+        "order": [
+          "peer",
+          "after",
+          "before"
+        ],
+        "elapsed_ns": {
+          "peer": 5940092,
+          "after": 7328595,
+          "before": 7945637
+        },
+        "check": {
+          "values": 12288,
+          "max_abs_error": 5.6843418860808015e-12,
+          "rattle_residual": 7.412691725057804e-15,
+          "scipy_residual": 4.507717940913529e-15
+        },
+        "output_sha256": "e441fe322e957b8e1b623028b9b4f954350b19cd4b3338833aae1fb824edbb4a"
+      },
+      {
+        "order": [
+          "before",
+          "peer",
+          "after"
+        ],
+        "elapsed_ns": {
+          "before": 8074262,
+          "peer": 5941384,
+          "after": 7652720
+        },
+        "check": {
+          "values": 12288,
+          "max_abs_error": 5.6843418860808015e-12,
+          "rattle_residual": 7.412691725057804e-15,
+          "scipy_residual": 4.507717940913529e-15
+        },
+        "output_sha256": "e441fe322e957b8e1b623028b9b4f954350b19cd4b3338833aae1fb824edbb4a"
+      },
+      {
+        "order": [
+          "after",
+          "before",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "after": 7657512,
+          "before": 7899137,
+          "peer": 6147634
+        },
+        "check": {
+          "values": 12288,
+          "max_abs_error": 5.6843418860808015e-12,
+          "rattle_residual": 7.412691725057804e-15,
+          "scipy_residual": 4.507717940913529e-15
+        },
+        "output_sha256": "e441fe322e957b8e1b623028b9b4f954350b19cd4b3338833aae1fb824edbb4a"
+      },
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 7896512,
+          "after": 7382428,
+          "peer": 5863384
+        },
+        "check": {
+          "values": 12288,
+          "max_abs_error": 5.6843418860808015e-12,
+          "rattle_residual": 7.412691725057804e-15,
+          "scipy_residual": 4.507717940913529e-15
+        },
+        "output_sha256": "e441fe322e957b8e1b623028b9b4f954350b19cd4b3338833aae1fb824edbb4a"
+      }
+    ],
+    "summary_ns": {
+      "before": {
+        "min": 7769179,
+        "median": 7899137,
+        "max": 8074262
+      },
+      "after": {
+        "min": 7304886,
+        "median": 7430637,
+        "max": 7657512
+      },
+      "peer": {
+        "min": 5739842,
+        "median": 5941384,
+        "max": 6147634
+      }
+    },
+    "python": "3.12.16",
+    "platform": "Linux-6.8.0-117-generic-x86_64-with-glibc2.41",
+    "binary_sha256": {
+      "before": "f0f102cdd9acdb68c2ce53bea17c302833837c7baf7cf211dc9603600c63ad23",
+      "after": "015551e2d5c76dfd759176a32168e1833093ea97d3a00c072179278d288b16f5"
+    }
+  },
+  "1024": {
+    "workload": {
+      "peer": "SciPy",
+      "scipy": "1.18.1",
+      "numpy": "2.5.5",
+      "industries": 1024,
+      "months": 24,
+      "solver": "float64 lu_factor + lu_solve, check_finite=True, no overwrite"
+    },
+    "check": {
+      "values": 24576,
+      "max_abs_error": 8.412825991399586e-12,
+      "rattle_residual": 9.12056658679331e-15,
+      "scipy_residual": 4.916187577150964e-15
+    },
+    "samples": [
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 59805546,
+          "after": 56880334,
+          "peer": 49817157
+        },
+        "check": {
+          "values": 24576,
+          "max_abs_error": 8.412825991399586e-12,
+          "rattle_residual": 9.12056658679331e-15,
+          "scipy_residual": 4.916187577150964e-15
+        },
+        "output_sha256": "1400ef56e6881b2fc62a2106d04b4156260c8f948166df421a2d4c68277d7628"
+      },
+      {
+        "order": [
+          "after",
+          "peer",
+          "before"
+        ],
+        "elapsed_ns": {
+          "after": 57226918,
+          "peer": 48969156,
+          "before": 59837213
+        },
+        "check": {
+          "values": 24576,
+          "max_abs_error": 8.412825991399586e-12,
+          "rattle_residual": 9.12056658679331e-15,
+          "scipy_residual": 4.916187577150964e-15
+        },
+        "output_sha256": "1400ef56e6881b2fc62a2106d04b4156260c8f948166df421a2d4c68277d7628"
+      },
+      {
+        "order": [
+          "peer",
+          "before",
+          "after"
+        ],
+        "elapsed_ns": {
+          "peer": 50255907,
+          "before": 59974880,
+          "after": 56488457
+        },
+        "check": {
+          "values": 24576,
+          "max_abs_error": 8.412825991399586e-12,
+          "rattle_residual": 9.12056658679331e-15,
+          "scipy_residual": 4.916187577150964e-15
+        },
+        "output_sha256": "1400ef56e6881b2fc62a2106d04b4156260c8f948166df421a2d4c68277d7628"
+      },
+      {
+        "order": [
+          "peer",
+          "after",
+          "before"
+        ],
+        "elapsed_ns": {
+          "peer": 48498863,
+          "after": 56786749,
+          "before": 59458962
+        },
+        "check": {
+          "values": 24576,
+          "max_abs_error": 8.412825991399586e-12,
+          "rattle_residual": 9.12056658679331e-15,
+          "scipy_residual": 4.916187577150964e-15
+        },
+        "output_sha256": "1400ef56e6881b2fc62a2106d04b4156260c8f948166df421a2d4c68277d7628"
+      },
+      {
+        "order": [
+          "before",
+          "peer",
+          "after"
+        ],
+        "elapsed_ns": {
+          "before": 60072296,
+          "peer": 50420740,
+          "after": 56902874
+        },
+        "check": {
+          "values": 24576,
+          "max_abs_error": 8.412825991399586e-12,
+          "rattle_residual": 9.12056658679331e-15,
+          "scipy_residual": 4.916187577150964e-15
+        },
+        "output_sha256": "1400ef56e6881b2fc62a2106d04b4156260c8f948166df421a2d4c68277d7628"
+      },
+      {
+        "order": [
+          "after",
+          "before",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "after": 56822957,
+          "before": 60704879,
+          "peer": 49242988
+        },
+        "check": {
+          "values": 24576,
+          "max_abs_error": 8.412825991399586e-12,
+          "rattle_residual": 9.12056658679331e-15,
+          "scipy_residual": 4.916187577150964e-15
+        },
+        "output_sha256": "1400ef56e6881b2fc62a2106d04b4156260c8f948166df421a2d4c68277d7628"
+      },
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 60210129,
+          "after": 57013040,
+          "peer": 49988156
+        },
+        "check": {
+          "values": 24576,
+          "max_abs_error": 8.412825991399586e-12,
+          "rattle_residual": 9.12056658679331e-15,
+          "scipy_residual": 4.916187577150964e-15
+        },
+        "output_sha256": "1400ef56e6881b2fc62a2106d04b4156260c8f948166df421a2d4c68277d7628"
+      }
+    ],
+    "summary_ns": {
+      "before": {
+        "min": 59458962,
+        "median": 59974880,
+        "max": 60704879
+      },
+      "after": {
+        "min": 56488457,
+        "median": 56880334,
+        "max": 57226918
+      },
+      "peer": {
+        "min": 48498863,
+        "median": 49817157,
+        "max": 50420740
+      }
+    },
+    "python": "3.12.16",
+    "platform": "Linux-6.8.0-117-generic-x86_64-with-glibc2.41",
+    "binary_sha256": {
+      "before": "d3d1fa963ebcb56b3e19d6585ce83d762c71781d65d6c83a2eafcc39d4ef47f4",
+      "after": "87f24de17f83f721890e0eecb294d6b19df18c94fcd8e04127613c9964dc6654"
+    }
+  }
+}

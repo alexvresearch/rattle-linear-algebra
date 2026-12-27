@@ -1,6 +1,8 @@
 # Regional production forecast
 
-[Latest comparison · Dense LU updates](workload-followup.md)
+[Latest comparison · Six-column LU panels](workload-tuning.md)
+
+[Previous comparison · Dense LU updates](workload-followup.md)
 
 [First optimization and replay instructions](workload-optimization.md).
 The measurements below describe the [earlier implementation](https://github.com/alexvresearch/rattle-linear-algebra/tree/c369d7d5860fc0e0451528f65db2188c7510eb4c).

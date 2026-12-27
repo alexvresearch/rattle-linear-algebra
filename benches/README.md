@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Latest comparison · Dense LU updates](workload-followup.md)
+[Latest comparison · Six-column LU panels](workload-tuning.md)
+
+[Previous comparison · Dense LU updates](workload-followup.md)
 
 [First change to pivoted LU](workload-optimization.md)
 

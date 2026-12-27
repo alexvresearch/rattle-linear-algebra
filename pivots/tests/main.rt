@@ -42,6 +42,42 @@ fn plainly(size: usize, start: &[f64]) -> Option<(Vec<f64>, Vec<usize>)> {
     Some((work, order))
 }
 
+// A column at a time, one subtraction per step. Both solve APIs share the
+// grouped loops, so comparing them alone would miss a change in their order.
+fn check_substitution(lu: &Lu, b: &Matrix) {
+    let n = lu.size();
+    let a = lu.data();
+    let width = b.cols();
+    let answer = lu.solve_matrix(b).unwrap();
+    let mut j = 0usize;
+    while j < width {
+        let mut col: Vec<f64> = Vec::new();
+        let mut i = 0usize;
+        while i < n {
+            let mut x = b.data()[lu.order()[i] * width + j];
+            let mut k = 0usize;
+            while k < i {
+                x = x - a[i * n + k] * col[k];
+                k += 1;
+            }
+            col.push(x);
+            i += 1;
+        }
+        while i > 0 {
+            i -= 1;
+            let mut x = col[i];
+            let mut k = i + 1;
+            while k < n {
+                x = x - a[i * n + k] * col[k];
+                k += 1;
+            }
+            col[i] = x / a[i * n + i];
+            assert_eq!(col[i].to_bits(), answer.data()[i * width + j].to_bits(), "size {} row {} column {}", n, i, j);
+        }
+        j += 1;
+    }
+}
+
 fn main() {
     // Needs a swap at once: the first pivot is zero.
     let a = Matrix::new(3, 3, vec![0.0, 2.0, 1.0, 1.0, -2.0, -3.0, -1.0, 1.0, 2.0]).unwrap();
@@ -82,11 +118,13 @@ fn main() {
             assert_eq!(Lu::new(&Matrix::new(2, 2, cells).unwrap()).unwrap_err(), Error::NonFinite);
         }
     }
-    // The last pivot is inspected after two full panels.
-    for (last, error) in [(0.0, Error::Singular), (f64::INFINITY, Error::NonFinite)] {
-        let mut cells = Matrix::identity(25).unwrap().data().to_vec();
-        cells[24 * 25 + 24] = last;
-        assert_eq!(Lu::new(&Matrix::new(25, 25, cells).unwrap()).unwrap_err(), error);
+    // Inspect the last pivot after one, two and four full panels.
+    for n in [7usize, 13, 25] {
+        for (last, error) in [(0.0, Error::Singular), (f64::INFINITY, Error::NonFinite)] {
+            let mut cells = Matrix::identity(n).unwrap().data().to_vec();
+            cells[n * n - 1] = last;
+            assert_eq!(Lu::new(&Matrix::new(n, n, cells).unwrap()).unwrap_err(), error);
+        }
     }
     assert_eq!(factor.solve(&[1.0]).unwrap_err(), Error::Shape);
     assert_eq!(factor.solve_matrix(&b).unwrap_err(), Error::Shape);
@@ -108,6 +146,15 @@ fn main() {
         }
         let a = Matrix::new(size, size, cells).unwrap();
         let factor = Lu::new(&a).unwrap();
+        // Compare substitution near the ends of one, two and four panels.
+        if (size >= 5 && size <= 7) || (size >= 11 && size <= 13) || (size >= 23 && size <= 25) {
+            let mut rhs = Vec::new();
+            while rhs.len() < size * 24 {
+                let at = rhs.len();
+                rhs.push(((at * 137) % 251) as f64 / 127.0 - 1.0);
+            }
+            check_substitution(&factor, &Matrix::new(size, 24, rhs).unwrap());
+        }
         let mut low = Vec::new();
         let mut high = Vec::new();
         n = 0;
@@ -146,7 +193,7 @@ fn main() {
     // textbook loops: ones, repeated columns, wide ranges, near zero and random.
     let mut solved = 0usize;
     let mut refused = 0usize;
-    for size in [1usize, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 31, 32, 33, 50, 23, 24, 25, 47, 48, 49, 71, 72, 73] {
+    for size in [1usize, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 31, 32, 33, 50, 23, 24, 25, 47, 48, 49, 71, 72, 73] {
         let mut kind = 0usize;
         while kind < 7 {
             let mut cells = Vec::new();

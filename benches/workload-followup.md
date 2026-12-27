@@ -1,5 +1,7 @@
 # Dense LU updates
 
+[Latest comparison · Six-column LU panels](workload-tuning.md)
+
 The median time for the [same workload](workload.md) fell **2.5%**
 from the [first change](workload-optimization.md). A second comparison with
 the original version measured an **11.3%** reduction in total.

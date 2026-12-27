@@ -36,38 +36,47 @@ lessened-early from by x y j less = yes (ltb j from) x (sub binary64 x (mul bina
 pub lessened-late : (from : ℕ) (by x y : Float) (j : ℕ) → from ≤ j → lessened from by x y j ≡ sub binary64 x (mul binary64 by y)
 lessened-late from by x y j least = no (ltb j from) x (sub binary64 x (mul binary64 by y)) (below-no j from least)
 
-pub drawn-same : (from : ℕ) (by : Float × Float × Float × Float) (x x' : Float) (row row' : ℕ → Float) (j : ℕ)
-    → x ≡ x' → ((m : ℕ) → m < 4 → row m ≡ row' m) → drawn from by x row j ≡ drawn from by x' row' j
+pub drawn-same : (from : ℕ) (by : Float × Float × Float × Float × Float × Float) (x x' : Float) (row row' : ℕ → Float) (j : ℕ)
+    → x ≡ x' → ((m : ℕ) → m < 6 → row m ≡ row' m) → drawn from by x row j ≡ drawn from by x' row' j
 drawn-same from by x x' row row' j x-is row-is =
     ap₂ (cond (ltb j from)) x-is
-      (ap₂ (λ a b. sub binary64 a (mul binary64 by.3 b))
-        (ap₂ (λ a b. sub binary64 a (mul binary64 by.2 b))
-          (ap₂ (λ a b. sub binary64 a (mul binary64 by.1 b))
-            (ap₂ (λ a b. sub binary64 a (mul binary64 by.0 b)) x-is (row-is 0 omega))
-            (row-is 1 omega))
-          (row-is 2 omega))
-        (row-is 3 omega))
+      (ap₂ (λ a b. sub binary64 a (mul binary64 by.5 b))
+        (ap₂ (λ a b. sub binary64 a (mul binary64 by.4 b))
+          (ap₂ (λ a b. sub binary64 a (mul binary64 by.3 b))
+            (ap₂ (λ a b. sub binary64 a (mul binary64 by.2 b))
+              (ap₂ (λ a b. sub binary64 a (mul binary64 by.1 b))
+                (ap₂ (λ a b. sub binary64 a (mul binary64 by.0 b)) x-is (row-is 0 omega))
+                (row-is 1 omega))
+              (row-is 2 omega))
+            (row-is 3 omega))
+          (row-is 4 omega))
+        (row-is 5 omega))
 
-pub drawn-late : (from : ℕ) (by : Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → from ≤ j
+pub drawn-late : (from : ℕ) (by : Float × Float × Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → from ≤ j
     → drawn from by x row j
-      ≡ sub binary64 (sub binary64 (sub binary64 (sub binary64 x (mul binary64 by.0 (row 0))) (mul binary64 by.1 (row 1)))
-          (mul binary64 by.2 (row 2))) (mul binary64 by.3 (row 3))
+      ≡ sub binary64 (sub binary64 (sub binary64 (sub binary64 (sub binary64 (sub binary64 x (mul binary64 by.0 (row 0))) (mul binary64 by.1 (row 1)))
+          (mul binary64 by.2 (row 2))) (mul binary64 by.3 (row 3)))
+          (mul binary64 by.4 (row 4))) (mul binary64 by.5 (row 5))
 drawn-late from by x row j least = no (ltb j from) x _ (below-no j from least)
 
-pub drawn-early : (from : ℕ) (by : Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → j < from
+pub drawn-early : (from : ℕ) (by : Float × Float × Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → j < from
     → drawn from by x row j ≡ x
 drawn-early from by x row j less = yes (ltb j from) x _ (below-yes j from less)
 
--- Four steps of a sum that takes one term away at a time.
-pub four-steps : (sum term : ℕ → Float) (k : ℕ) (x a b c d : Float) → ((n : ℕ) → sum (suc n) ≡ sub binary64 (sum n) (term n))
-    → x ≡ sum k → a ≡ term k → b ≡ term (k + 1) → c ≡ term (k + 2) → d ≡ term (k + 3)
-    → sub binary64 (sub binary64 (sub binary64 (sub binary64 x a) b) c) d ≡ sum (k + 4)
-four-steps sum term k x a b c d step x-is a-is b-is c-is d-is =
+-- Six steps of a sum that takes one term away at a time.
+pub six-steps : (sum term : ℕ → Float) (k : ℕ) (x a b c d e f : Float) → ((n : ℕ) → sum (suc n) ≡ sub binary64 (sum n) (term n))
+    → x ≡ sum k → a ≡ term k → b ≡ term (k + 1) → c ≡ term (k + 2) → d ≡ term (k + 3) → e ≡ term (k + 4) → f ≡ term (k + 5)
+    → sub binary64 (sub binary64 (sub binary64 (sub binary64 (sub binary64 (sub binary64 x a) b) c) d) e) f ≡ sum (k + 6)
+six-steps sum term k x a b c d e f step x-is a-is b-is c-is d-is e-is f-is =
     let one : sub binary64 x a ≡ sum (k + 1) = ap₂ (sub binary64) x-is a-is ∙ sym (step k) ∙ ap sum omega in
     let two : sub binary64 (sub binary64 x a) b ≡ sum (k + 2) = ap₂ (sub binary64) one b-is ∙ sym (step (k + 1)) ∙ ap sum omega in
     let three : sub binary64 (sub binary64 (sub binary64 x a) b) c ≡ sum (k + 3) =
       ap₂ (sub binary64) two c-is ∙ sym (step (k + 2)) ∙ ap sum omega in
-    ap₂ (sub binary64) three d-is ∙ sym (step (k + 3)) ∙ ap sum omega
+    let four : sub binary64 (sub binary64 (sub binary64 (sub binary64 x a) b) c) d ≡ sum (k + 4) =
+      ap₂ (sub binary64) three d-is ∙ sym (step (k + 3)) ∙ ap sum omega in
+    let five : sub binary64 (sub binary64 (sub binary64 (sub binary64 (sub binary64 x a) b) c) d) e ≡ sum (k + 5) =
+      ap₂ (sub binary64) four e-is ∙ sym (step (k + 4)) ∙ ap sum omega in
+    ap₂ (sub binary64) five f-is ∙ sym (step (k + 5)) ∙ ap sum omega
 
 -- ---- One round, written out
 

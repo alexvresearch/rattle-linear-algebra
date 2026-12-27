@@ -1,6 +1,8 @@
 # Forecasting production with dense LU
 
-[Latest comparison · Dense LU updates](workload-followup.md)
+[Latest comparison · Six-column LU panels](workload-tuning.md)
+
+[Previous comparison · Dense LU updates](workload-followup.md)
 
 Wider LU panels cut median forecast time by **9.6%** in this run.
 The [workload](workload.md) and reference use the same inputs, timing boundaries

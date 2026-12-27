@@ -81,12 +81,13 @@ abbrev pub trimmed : (into other : ℕ) (by : Float) (from to : ℕ) → Grid �
 trimmed into other by from to grid i j =
     cond (eqb i into) (part to (lessened from by (grid into j) (grid other j) j) (grid into j) j) (grid i j)
 
--- A cell less four others, one after the other, from the column `from` on.
-abbrev pub drawn : (from : ℕ) (by : Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → Float
+-- A cell less six others, one after the other, from the column `from` on.
+abbrev pub drawn : (from : ℕ) (by : Float × Float × Float × Float × Float × Float) (x : Float) (row : ℕ → Float) (j : ℕ) → Float
 drawn from by x row j =
     cond (ltb j from) x
-      (sub binary64 (sub binary64 (sub binary64 (sub binary64 x (mul binary64 by.0 (row 0))) (mul binary64 by.1 (row 1)))
+      (sub binary64 (sub binary64 (sub binary64 (sub binary64 (sub binary64 (sub binary64 x (mul binary64 by.0 (row 0))) (mul binary64 by.1 (row 1)))
         (mul binary64 by.2 (row 2))) (mul binary64 by.3 (row 3)))
+          (mul binary64 by.4 (row 4))) (mul binary64 by.5 (row 5)))
 
 -- One cell of `below size k`, written out: the factor in column `k`, and to its
 -- right the cell less the factor times the one in row `k`.
