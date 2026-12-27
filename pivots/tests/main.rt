@@ -48,6 +48,14 @@ fn main() {
     let factor = Lu::new(&a).unwrap();
     assert_eq!(factor.size(), 3);
     assert_eq!(factor.order(), &[1usize, 0, 2][..]);
+    // A new maximum changes twice before a tie. Keep the first equal magnitude.
+    let tied = Matrix::new(4, 4, vec![
+        1.0, 0.0, 0.0, 1.0,
+        2.0, 1.0, 0.0, 0.0,
+        -4.0, 0.0, 1.0, 0.0,
+        4.0, 0.0, 0.0, 0.0,
+    ]).unwrap();
+    assert_eq!(Lu::new(&tied).unwrap().order()[0], 2usize);
     let x = factor.solve(&[-8.0, 0.0, 3.0]).unwrap();
     assert!(near(x[0], -4.0) && near(x[1], -5.0) && near(x[2], 2.0));
     assert!(near(factor.determinant(), 1.0));

@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Before and after the latest change to pivoted LU](workload-optimization.md)
+[Latest comparison · Dense LU updates](workload-followup.md)
+
+[First change to pivoted LU](workload-optimization.md)
 
 See the [regional production forecast](workload.md) for a multi-response solve against SciPy.
 

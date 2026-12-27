@@ -1,5 +1,7 @@
 # Forecasting production with dense LU
 
+[Latest comparison · Dense LU updates](workload-followup.md)
+
 Wider LU panels cut median forecast time by **9.6%** in this run.
 The [workload](workload.md) and reference use the same inputs, timing boundaries
 and accuracy checks as the [previous comparison](https://github.com/alexvresearch/rattle-linear-algebra/tree/c369d7d5860fc0e0451528f65db2188c7510eb4c/benches/workload.md).

@@ -55,6 +55,7 @@ pivot = record {
   loop-i = λ now. record {
     from : now.args.k ≤ now.i;
     inside : now.i ≤ now.size;
+    top : tables.cells now.size now.work.now now.best now.args.k ≡ now.top;
     best : (now.args.k ≤ now.best) × (now.best < now.size);
     fine : (i : ℕ) → now.args.k ≤ i → i < now.i → is_finite (tables.cells now.size now.work.now i now.args.k) ≡ true;
     done : (grid : tables.Grid) → tables.Agrees now.size now.size grid now.work.now

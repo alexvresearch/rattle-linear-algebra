@@ -429,10 +429,23 @@ pivot-returns-then-not-is_finite known grid agree =
     let args = known.args in
     let i = known.loop-i.i in
     let at = i * args.size + args.k in
-    let cell = read args.work.now at known.element-work.value tables.nought known.element-work.is in
+    let cell = read args.work.now at known.element-work-2.value tables.nought known.element-work-2.is in
     inl (refl, (i, known.loop-i.invariant.from, known.loop-i-test.is,
       ap is_finite (sym (agree i args.k known.loop-i-test.is known.requires.inside) ∙ cell ∙ sym known.plain.ensures.value)
         ∙ finite-number known.plain.result ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is))
+
+pub pivot-loop-i-init : goal.pivot-loop-i-init-goal
+pivot-loop-i-init known =
+    let args = known.args in
+    let k = args.k in
+    record {
+      from = omega;
+      inside = omega only known.requires.inside;
+      best = (omega, known.requires.inside);
+      top = read args.work.now (k * args.size + k) known.element-work.value tables.nought known.element-work.is;
+      fine = λ i low less. absurd (omega only (low, less));
+      done = λ grid agree. ap (specs.best grid k) (let none : zero ≡ k - k = omega in none);
+    }
 
 pub pivot-loop-i-preserved : goal.pivot-loop-i-preserved-goal
 pivot-loop-i-preserved known =
@@ -447,11 +460,15 @@ pivot-loop-i-preserved known =
     let test = known.loop-i-test.is in
     let next = known.i.is in
     let bounds = old.best in
-    let cell = read work (i * size + k) known.element-work.value tables.nought known.element-work.is in
-    let top = read work (best * size + k) known.element-work-2.value tables.nought known.element-work-2.is in
+    let cell = read work (i * size + k) known.element-work-2.value tables.nought known.element-work-2.is in
+    let top = old.top in
     record {
       from = omega only (from, next);
       inside = omega only (test, next);
+      top = elim known.if-abs-abs.branch [
+        | inl way ↦ ap (λ it. tables.cells size work it k) way.best-is ∙ cell ∙ sym way.top-is
+        | inr way ↦ ap (λ it. tables.cells size work it k) way.best-is ∙ top ∙ sym way.top-is
+        ];
       best = elim known.if-abs-abs.branch [
         | inl way ↦ subst (λ it. (k ≤ it) × (it < size)) (sym way.best-is) (from, test)
         | inr way ↦ subst (λ it. (k ≤ it) × (it < size)) (sym way.best-is) bounds
@@ -504,7 +521,7 @@ pivot-returns known =
     let inside = old.inside in
     let last : known.loop-i.i ≡ size = omega only (stop, inside) in
     let bounds = old.best in
-    let top = read work (best * size + k) known.element-work.value tables.nought known.element-work.is in
+    let top = read work (best * size + k) known.element-work-2.value tables.nought known.element-work-2.is in
     let chosen : (grid : tables.Grid) → tables.Agrees size size grid work → best ≡ specs.chosen size k grid =
       λ grid agree. old.done grid agree ∙ ap (λ it. specs.best grid k (it - k)) last in
     let fine : (grid : tables.Grid) → tables.Agrees size size grid work → (i : ℕ) → k ≤ i → i < size → is_finite (grid i k) ≡ true =
@@ -540,7 +557,7 @@ clear-loop-i-preserved known =
     let to-in = known.requires.inside.1 in
     let k-in : k < size = omega only (k-to, to-in) in
     let by = known.by.result in
-    let inside = at_bound work (i * size + k) known.element-work.is in
+    let inside = at_bound work (i * size + k) known.element-work-2.is in
     let mid = set work (i * size + k) by in
     let written : (m j : ℕ) → m < size → j < size → tables.cells size mid m j ≡ specs.written i k by (tables.cells size work) m j =
       written-agrees size size i k by (tables.cells size work) work test k-in inside (λ _ _ _ _. refl) in
@@ -550,8 +567,8 @@ clear-loop-i-preserved known =
     let by-is : by ≡ specs.factor k i begin =
       known.by.is
         ∙ ap₂ (div binary64)
-            (sym (read work (i * size + k) known.element-work.value tables.nought known.element-work.is) ∙ old.rest i k test k-in (omega))
-            (sym (read work (k * size + k) known.element-work-2.value tables.nought known.element-work-2.is) ∙ top k k-in) in
+            (sym (read work (i * size + k) known.element-work-2.value tables.nought known.element-work-2.is) ∙ old.rest i k test k-in (omega))
+            (sym (read args.work.old (k * size + k) known.element-work.value tables.nought known.element-work.is)) in
     let away : (m j : ℕ) → m < size → j < size → m ≢ i → tables.cells size known.borrow-reduce.new m j ≡ tables.cells size work m j =
       λ m j m-in j-in differ.
         let test = not-same m i differ in

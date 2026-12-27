@@ -148,13 +148,15 @@ fn pivot(work: &[Float], size: usize, k: usize) -> Result<usize, Error>
     }
 {
     let mut best = k;
+    let mut top = work[k * size + k];
     let mut i = k;
     while i < size {
         let cell = work[i * size + k];
         if !plain(cell).is_finite() {
             return Err(Error::NonFinite);
         }
-        if work[best * size + k].abs() < cell.abs() {
+        if top.abs() < cell.abs() {
+            top = cell;
             best = i;
         }
         i += 1;
@@ -172,9 +174,10 @@ fn clear(work: &mut [Float], size: usize, k: usize, to: usize)
         (i j : ℕ) → i < size → j < size → tables.cells size work.new i j ≡ specs.swept k to (tables.cells size work.old) i j
     }
 {
+    let diagonal = work[k * size + k];
     let mut i = k + 1;
     while i < size {
-        let by = work[i * size + k] / work[k * size + k];
+        let by = work[i * size + k] / diagonal;
         work[i * size + k] = by;
         reduce(work, size, i, k, by, k + 1, to);
         i += 1;
