@@ -1,0 +1,56 @@
+//! Gross production required to meet two years of monthly final demand.
+use linear_algebra::{Lu, Matrix};
+use std::hint::black_box;
+use std::time::Instant;
+
+fn system(n: usize) -> Matrix {
+    let mut cells = Vec::with_capacity(n * n);
+    let mut i = 0usize;
+    while i < n {
+        let mut j = 0usize;
+        while j < n {
+            let local = if i / 48 == j / 48 { 8usize } else { 1usize };
+            let weight = 1 + (37 * i + 19 * j + 7 * i * j) % 15;
+            let identity = if i == j { 1.0 } else { 0.0 };
+            cells.push(identity - (local * weight) as f64 / 32768.0);
+            j += 1;
+        }
+        i += 1;
+    }
+    Matrix::new(n, n, cells).unwrap()
+}
+
+fn demand(n: usize, months: usize) -> Matrix {
+    let mut cells = Vec::with_capacity(n * months);
+    let mut i = 0usize;
+    while i < n {
+        let mut t = 0usize;
+        while t < months {
+            let base = 100 + (83 * i) % 901;
+            let peak = if (t + i) % 12 < 3 { 24usize } else { 0usize };
+            cells.push((base * (256 + t + peak)) as f64 / 256.0);
+            t += 1;
+        }
+        i += 1;
+    }
+    Matrix::new(n, months, cells).unwrap()
+}
+
+fn forecast(a: &Matrix, b: &Matrix) -> Matrix {
+    Lu::new(a).unwrap().solve_matrix(b).unwrap()
+}
+
+fn main() {
+    let a = system(768);
+    let b = demand(768, 24);
+    black_box(forecast(&a, &b));
+    let start = Instant::now();
+    let output = black_box(forecast(&a, &b));
+    let ns = start.elapsed().as_nanos();
+    println!("{}", ns);
+    let mut k = 0usize;
+    while k < output.data().len() {
+        println!("{:.15}", output.data()[k]);
+        k += 1;
+    }
+}

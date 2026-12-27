@@ -1,5 +1,7 @@
 # Benchmarks
 
+See the [regional production forecast](workload.md) for a multi-response solve against SciPy.
+
 Times in milliseconds on one core. Lower is faster.
 
 | Operation | Size | Rattle | NumPy | Rattle / NumPy |
