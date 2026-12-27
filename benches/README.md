@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Latest comparison · Six-column LU panels](workload-tuning.md)
+[Latest comparison · Short row updates in dense LU](workload-clear.md)
+
+[Previous comparison · Six-column LU panels](workload-tuning.md)
 
 [Previous comparison · Dense LU updates](workload-followup.md)
 

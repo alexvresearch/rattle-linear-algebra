@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Use a short loop for the remaining columns in each dense LU panel.
+  Check the completed factors for nonfinite values in one pass without
+  an early exit. The [production forecast](benches/workload-clear.md)
+  compares the same solver at five matrix sizes.
+
 - Carry the first updated entry into the next Givens rotation. Streaming
   least squares and reusable QR keep the same rotation order and still
   skip zero entries. The tests compare both paths across 19 row widths.

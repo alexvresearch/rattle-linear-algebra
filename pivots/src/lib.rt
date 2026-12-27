@@ -167,11 +167,35 @@ fn pivot(work: &[Float], size: usize, k: usize) -> Result<usize, Error>
     if float(0.0) < work[best * size + k].abs() { Ok(best) } else { Err(Error::Singular) }
 }
 
+/// At most five columns remain to the right of a pivot in its panel.
+/// A fixed loop bound lets the compiler unroll the short row updates.
+#[inline(always)]
+fn panel(work: &mut [Float], size: usize, i: usize, k: usize, by: Float, to: usize)
+    requires square { length work.old ≡ size * size }
+    requires rows { (k < i) × (i < size) }
+    requires part { (k < to) × (to ≤ size) × (to ≤ k + 6) }
+    ensures long { length work.new ≡ length work.old }
+    ensures reduced {
+        (m j : ℕ) → m < size → j < size →
+            tables.cells size work.new m j ≡ specs.trimmed i k by (k + 1) to (tables.cells size work.old) m j
+    }
+{
+    let mut d = 1usize;
+    while d < 6 {
+        if d < to - k {
+            let j = k + d;
+            work[i * size + j] = work[i * size + j] - by * work[k * size + j];
+        }
+        d += 1;
+    }
+}
+
 /// Clear column `k` below the diagonal, and keep the factors in its place. Only
 /// the columns before `to` change.
 fn clear(work: &mut [Float], size: usize, k: usize, to: usize)
     requires square { length work.old ≡ size * size }
     requires inside { (k < to) × (to ≤ size) }
+    requires span { to ≤ k + 6 }
     ensures long { length work.new ≡ length work.old }
     ensures cleared {
         (i j : ℕ) → i < size → j < size → tables.cells size work.new i j ≡ specs.swept k to (tables.cells size work.old) i j
@@ -182,7 +206,7 @@ fn clear(work: &mut [Float], size: usize, k: usize, to: usize)
     while i < size {
         let by = work[i * size + k] / diagonal;
         work[i * size + k] = by;
-        reduce(work, size, i, k, by, k + 1, to);
+        panel(work, size, i, k, by, to);
         i += 1;
     }
 }
@@ -260,20 +284,18 @@ fn counted(size: usize) -> Vec<usize>
     out
 }
 
-/// The place of the first cell that is infinite or NaN, or the length.
-fn unbounded(values: &[f64]) -> usize
-    ensures within { result ≤ length values.now }
-    ensures before { (k : ℕ) → k < result → is_finite (tables.item values.now k) ≡ true }
-    ensures here { result < length values.now → is_finite (tables.item values.now result) ≡ false }
+/// Check every cell together so independent tests can run in parallel.
+fn all_finite(values: &[f64]) -> bool
+    ensures valid { result ≡ true → (k : ℕ) → k < length values.now → is_finite (tables.item values.now k) ≡ true }
+    ensures invalid { result ≡ false → (k : ℕ) × (k < length values.now) × (is_finite (tables.item values.now k) ≡ false) }
 {
+    let mut finite = true;
     let mut k = 0usize;
     while k < values.len() {
-        if !values[k].is_finite() {
-            return k;
-        }
+        finite = finite & values[k].is_finite();
         k += 1;
     }
-    k
+    finite
 }
 
 /// A square matrix, taken apart into two triangles after row swaps.
@@ -327,7 +349,7 @@ impl Lu {
             }
         }
         let cells = settled(&work);
-        if unbounded(&cells) < cells.len() {
+        if !all_finite(&cells) {
             return Err(Error::NonFinite);
         }
         Ok(Self { size, cells, order, odd })

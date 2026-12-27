@@ -555,6 +555,118 @@ pivot-returns known =
           (λ grid agree. inr (refl, fine grid agree, size-is grid agree ∙ way.if-float-abs.is))
       ]
 
+-- Outside the short interval the row operation leaves a cell alone.
+panel-same : (i k to : ℕ) (by : Float) (grid : tables.Grid) (m j : ℕ)
+    → (j < k + 1) ⊎ (to ≤ j) → grid m j ≡ specs.trimmed i k by (k + 1) to grid m j
+panel-same i k to by grid m j out =
+    let full = specs.lessened (k + 1) by (grid i j) (grid k j) j in
+    let unchanged : specs.part to full (grid i j) j ≡ grid i j =
+      elim out [
+        | inl early ↦
+            let split : (j < to) ⊎ (to ≤ j) = omega in
+            elim split [
+              | inl inside ↦ part-in to full (grid i j) j inside ∙ lessened-early (k + 1) by (grid i j) (grid k j) j early
+              | inr late ↦ part-out to full (grid i j) j late ]
+        | inr late ↦ part-out to full (grid i j) j late ] in
+    sym (elim (same-or m i) [
+      | inl same ↦ yes (eqb m i) (specs.part to full (grid i j) j) (grid m j) (is-same m i same)
+          ∙ unchanged ∙ ap (λ it. grid it j) (sym same)
+      | inr differ ↦ no (eqb m i) (specs.part to full (grid i j) j) (grid m j) (not-same m i differ) ])
+
+pub panel-loop-d-init : goal.panel-loop-d-init-goal
+panel-loop-d-init known =
+    let args = known.args in
+    let grid = tables.cells args.size args.work.old in
+    record {
+      from = omega;
+      long = refl;
+      done = λ m j _ _ early. panel-same args.i args.k args.to args.by grid m j (inl early);
+      rest = λ _ _ _ _ _. refl;
+    }
+
+pub panel-returns-clause-reduced : goal.panel-returns-clause-reduced-goal
+panel-returns-clause-reduced known m j m-in j-in =
+    let args = known.args in
+    let old = known.loop-d.invariant in
+    let stop = known.loop-d-test.is in
+    let span = known.requires.part.2 in
+    let grid = tables.cells args.size args.work.old in
+    let cases : (j < args.k + known.loop-d.d) ⊎ (args.k + known.loop-d.d ≤ j) = omega in
+    ap (λ it. tables.cells args.size it m j) known.end-work ∙ elim cases [
+      | inl under ↦ old.done m j m-in j-in under
+      | inr late ↦ old.rest m j m-in j-in late ∙ panel-same args.i args.k args.to args.by grid m j (inr (omega only (span, stop, late))) ]
+
+pub panel-loop-d-preserved : goal.panel-loop-d-preserved-goal
+panel-loop-d-preserved known =
+    let args = known.args in
+    let old = known.loop-d.invariant in
+    let size = args.size in
+    let i = args.i in
+    let k = args.k in
+    let to = args.to in
+    let by = args.by in
+    let grid = tables.cells size args.work.old in
+    let work = known.loop-d.work in
+    let now = tables.cells size work in
+    let after = known.if-d-to.work in
+    let changed = tables.cells size after in
+    let d = known.loop-d.d in
+    let from = old.from in
+    let next = known.d.is in
+    let i-in = known.requires.rows.1 in
+    let k-in : k < size = omega only (known.requires.rows.0, i-in) in
+    let away-and-here :
+        ((m j : ℕ) → m < size → j < size → j ≢ k + d → changed m j ≡ now m j)
+        × ((m j : ℕ) → m < size → j < size → j ≡ k + d → changed m j ≡ specs.trimmed i k by (k + 1) to grid m j) =
+      elim known.if-d-to.branch [
+        | inr way ↦
+            let out = way.if-d-to.is in
+            ( (λ m j _ _ _. ap (λ it. tables.cells size it m j) way.work-is)
+            , (λ m j m-in j-in same.
+                ap (λ it. tables.cells size it m j) way.work-is
+                  ∙ old.rest m j m-in j-in (omega only same)
+                  ∙ panel-same i k to by grid m j (inr (omega only (same, out)))) )
+        | inl way ↦
+            let j = way.j.result in
+            let place = way.j.is in
+            let in-part : j < to = omega only (place, way.if-d-to.is) in
+            let j-in : j < size = omega only (in-part, known.requires.part.1) in
+            let inside = at_bound work (i * size + j) way.element-work.is in
+            let value = sub binary64 way.element-work.value (mul binary64 by way.element-work-2.value) in
+            let formula : value ≡ specs.part to (specs.lessened (k + 1) by (grid i j) (grid k j) j) (grid i j) j =
+              ap₂ (λ x y. sub binary64 x (mul binary64 by y))
+                (sym (read work (i * size + j) way.element-work.value tables.nought way.element-work.is)
+                  ∙ old.rest i j i-in j-in (omega only place))
+                (sym (read work (k * size + j) way.element-work-2.value tables.nought way.element-work-2.is)
+                  ∙ old.rest k j k-in j-in (omega only place))
+                ∙ sym (lessened-late (k + 1) by (grid i j) (grid k j) j (omega only (place, from)))
+                ∙ sym (part-in to (specs.lessened (k + 1) by (grid i j) (grid k j) j) (grid i j) j in-part) in
+            let seen : (m n : ℕ) → m < size → n < size → changed m n ≡ specs.written i j value now m n =
+              λ m n m-in n-in. ap (λ it. tables.cells size it m n) way.work-is
+                ∙ written-agrees size size i j value now work i-in j-in inside (λ _ _ _ _. refl) m n m-in n-in in
+            let here : (m : ℕ) → m < size → changed m j ≡ specs.trimmed i k by (k + 1) to grid m j =
+              λ m m-in. seen m j m-in j-in
+                ∙ ap₂ (λ x y. cond (eqb m i) x y) (yes (eqb j j) value (now m j) (is-same j j refl) ∙ formula)
+                  (old.rest m j m-in j-in (omega only place)) in
+            ( (λ m n m-in n-in other. seen m n m-in n-in
+                  ∙ ap (λ it. cond (eqb m i) it (now m n))
+                      (no (eqb n j) value (now m n) (not-same n j (omega only (other, place))))
+                  ∙ elim (same-or m i) [
+                      | inl same ↦ yes (eqb m i) (now m n) (now m n) (is-same m i same)
+                      | inr differ ↦ no (eqb m i) (now m n) (now m n) (not-same m i differ) ])
+            , (λ m n m-in _ same. subst (λ it. changed m it ≡ specs.trimmed i k by (k + 1) to grid m it)
+                (place ∙ sym same) (here m m-in)) )
+        ] in
+    record {
+      from = omega only (from, next);
+      long = known.if-d-to.work-keeps_length ∙ old.long;
+      done = λ m j m-in j-in under. elim (last-or j (k + d) (omega only (under, next))) [
+        | inl earlier ↦ away-and-here.0 m j m-in j-in (omega only earlier) ∙ old.done m j m-in j-in earlier
+        | inr same ↦ away-and-here.1 m j m-in j-in same ];
+      rest = λ m j m-in j-in late. away-and-here.0 m j m-in j-in (omega only (late, next))
+        ∙ old.rest m j m-in j-in (omega only (late, next));
+    }
+
 pub clear-loop-i-preserved : goal.clear-loop-i-preserved-goal
 clear-loop-i-preserved known =
     let old = known.loop-i.invariant in
@@ -576,7 +688,7 @@ clear-loop-i-preserved known =
     let mid = set work (i * size + k) by in
     let written : (m j : ℕ) → m < size → j < size → tables.cells size mid m j ≡ specs.written i k by (tables.cells size work) m j =
       written-agrees size size i k by (tables.cells size work) work test k-in inside (λ _ _ _ _. refl) in
-    let step = known.reduce.ensures.reduced size (tables.cells size mid) test k-in (λ _ _ _ _. refl) in
+    let step = known.panel.ensures.reduced in
     let top : (j : ℕ) → j < size → tables.cells size work k j ≡ begin k j =
       λ j j-in. old.done k j k-in j-in from ∙ swept-above k to begin k j (omega) in
     let by-is : by ≡ specs.factor k i begin =
@@ -584,14 +696,14 @@ clear-loop-i-preserved known =
         ∙ ap₂ (div binary64)
             (sym (read work (i * size + k) known.element-work-2.value tables.nought known.element-work-2.is) ∙ old.rest i k test k-in (omega))
             (sym (read args.work.old (k * size + k) known.element-work.value tables.nought known.element-work.is)) in
-    let away : (m j : ℕ) → m < size → j < size → m ≢ i → tables.cells size known.borrow-reduce.new m j ≡ tables.cells size work m j =
+    let away : (m j : ℕ) → m < size → j < size → m ≢ i → tables.cells size known.borrow-panel.new m j ≡ tables.cells size work m j =
       λ m j m-in j-in differ.
         let test = not-same m i differ in
         step m j m-in j-in
           ∙ no (eqb m i) (specs.part to (specs.lessened (k + 1) by (tables.cells size mid i j) (tables.cells size mid k j) j) (tables.cells size mid i j) j)
               (tables.cells size mid m j) test
           ∙ written m j m-in j-in ∙ no (eqb m i) (cond (eqb j k) by (tables.cells size work m j)) (tables.cells size work m j) test in
-    let here : (j : ℕ) → j < size → tables.cells size known.borrow-reduce.new i j ≡ specs.swept k to begin i j =
+    let here : (j : ℕ) → j < size → tables.cells size known.borrow-panel.new i j ≡ specs.swept k to begin i j =
       λ j j-in.
         let mine : tables.cells size mid i j ≡ cond (eqb j k) by (tables.cells size work i j) =
           written i j test j-in ∙ ap (λ it. cond it (cond (eqb j k) by (tables.cells size work i j)) (tables.cells size work i j)) (is-same i i refl) in
@@ -617,10 +729,10 @@ clear-loop-i-preserved known =
     record {
       from = omega only (from, next);
       inside = omega only (test, next);
-      long = known.reduce.ensures.long ∙ length-set work (i * size + k) by ∙ old.long;
+      long = known.panel.ensures.long ∙ length-set work (i * size + k) by ∙ old.long;
       done = λ m j m-in j-in less. elim (last-or m i (omega only (less, next))) [
         | inl under ↦ away m j m-in j-in (omega only under) ∙ old.done m j m-in j-in under
-        | inr same ↦ subst (λ it. tables.cells size known.borrow-reduce.new it j ≡ specs.swept k to begin it j) (sym same) (here j j-in)
+        | inr same ↦ subst (λ it. tables.cells size known.borrow-panel.new it j ≡ specs.swept k to begin it j) (sym same) (here j j-in)
         ];
       rest = λ m j m-in j-in low. away m j m-in j-in (omega only (low, next)) ∙ old.rest m j m-in j-in (omega only (low, next));
     }
@@ -822,26 +934,31 @@ counted-loop-k-preserved known =
       k known.k.result next known.push.ensures.value old.long old.done refl in
     record { inside = omega only (test, next); long = more.0; done = more.1; }
 
-pub unbounded-returns-then-not-is_finite-clause-here : goal.unbounded-returns-then-not-is_finite-clause-here-goal
-unbounded-returns-then-not-is_finite-clause-here known _ =
-    ap is_finite (read known.args.values.now known.loop-k.k known.element-values.value tables.nought known.element-values.is)
-      ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+either-bool : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+either-bool true = inl refl
+either-bool false = inr refl
 
-pub unbounded-loop-k-preserved : goal.unbounded-loop-k-preserved-goal
-unbounded-loop-k-preserved known =
+pub all_finite-loop-k-preserved : goal.all_finite-loop-k-preserved-goal
+all_finite-loop-k-preserved known =
     let old = known.loop-k.invariant in
     let values = known.args.values.now in
     let k = known.loop-k.k in
     let next = known.k.is in
     let inside = at_bound values k known.element-values.is in
+    let here : is_finite (tables.item values k) ≡ known.is_finite.result =
+      ap is_finite (read values k known.element-values.value tables.nought known.element-values.is)
+        ∙ sym known.is_finite.ensures.value in
     record {
       inside = omega only (inside, next);
-      done = λ i less. elim (last-or i k (omega only (less, next))) [
-        | inl under ↦ old.done i under
-        | inr same ↦
-            ap (λ it. is_finite (tables.item values it)) same
-              ∙ ap is_finite (read values k known.element-values.value tables.nought known.element-values.is)
-              ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+      done = λ clean i less. elim (last-or i k (omega only (less, next))) [
+        | inl under ↦ old.done (grind only (known.finite.is, clean)) i under
+        | inr same ↦ ap (λ it. is_finite (tables.item values it)) same ∙ here ∙ (grind only (known.finite.is, clean))
+        ];
+      bad = λ failed. elim (either-bool known.loop-k.finite) [
+        | inl clean ↦ (k, omega only next, here ∙ (grind only (known.finite.is, failed, clean)))
+        | inr dirty ↦
+            let found = old.bad dirty in
+            (found.0, omega only (found.1, next), found.2)
         ];
     }
 
@@ -975,6 +1092,7 @@ impl-Lu-new-loop-k-preserved known =
       (length work ≡ size * size) × (start ≤ k')
         × ((end ≡ size) ⊎ ((end ≡ start + 6) × (end ≤ size)))
         × ((k' < end) ⊎ ((k' ≡ size) × (end ≡ size)))
+        × (end ≤ start + 6)
         × specs.Late size start end (suc k) after (tables.cells size work) in
     let ends : Ends known.after-if-k-end.work known.after-if-k-end.start known.after-if-k-end.end =
       elim known.after-if-k-end.branch [
@@ -993,15 +1111,16 @@ impl-Lu-new-loop-k-preserved known =
             let new-long : length new ≡ size * size =
               ap length (sym way.deref_mut-then-k-size.ensures.after) ∙ way.catch_up.ensures.long ∙ ap length way.deref_mut-then-k-size.ensures.before ∙ long in
             let end' = way.if-size-lt6-then-k-size.value in
-            let bounds : ((end' ≡ size) ⊎ ((end' ≡ k' + 6) × (end' ≤ size))) × (k' < end') =
+            let bounds : ((end' ≡ size) ⊎ ((end' ≡ k' + 6) × (end' ≤ size))) × (k' < end') × (end' ≤ k' + 6) =
               elim way.if-size-lt6-then-k-size.branch [
-                | inl few ↦ let is = few.value-is in (inl is, omega only (is, more))
-                | inr many ↦ let is = many.value-is in let room = many.if-size-lt6-then-k-size.is in (inr (is, omega only (is, room, more)), omega only is)
+                | inl few ↦ let is = few.value-is in let short = few.if-size-lt6-then-k-size.is in
+                    (inl is, omega only (is, more), omega only (is, short, more))
+                | inr many ↦ let is = many.value-is in let room = many.if-size-lt6-then-k-size.is in (inr (is, omega only (is, room, more)), omega only is, omega only is)
                 ] in
             subst (λ it. Ends it known.after-if-k-end.start known.after-if-k-end.end) (sym way.work-is)
               (subst (λ it. Ends new it known.after-if-k-end.end) (sym way.start-is)
                 (subst (λ it. Ends new k' it) (sym way.end-is)
-                  ( new-long, omega, bounds.0, inl bounds.1
+                  ( new-long, omega, bounds.0, inl bounds.1, bounds.2
                   , subst (λ it. specs.Late size k' end' it after (tables.cells size new)) (sym next')
                       (late-start size k' end' after (tables.cells size new) caught) )))
         | inr way ↦
@@ -1017,7 +1136,7 @@ impl-Lu-new-loop-k-preserved known =
                 ] in
             subst (λ it. Ends it known.after-if-k-end.start known.after-if-k-end.end) (sym way.work-is)
               (subst (λ it. Ends next-work it known.after-if-k-end.end) (sym way.start-is)
-                (subst (λ it. Ends next-work start it) (sym way.end-is) (long, omega only (from, next), old.block, going, named)))
+                (subst (λ it. Ends next-work start it) (sym way.end-is) (long, omega only (from, next), old.block, going, old.span, named)))
         ] in
     record {
       inside = omega only (test, next);
@@ -1031,18 +1150,19 @@ impl-Lu-new-loop-k-preserved known =
             (subst (λ it. specs.Usable it k grid) tall (usable-same size k mix grid column picked.1))
         ];
       from = ends.1;
+      span = ends.4;
       block = ends.2;
       going = ends.3;
       late = subst (λ it. specs.Late size known.after-if-k-end.start known.after-if-k-end.end it (specs.after_rounds matrix it).0
-        (tables.cells size known.after-if-k-end.work)) next' ends.4;
+        (tables.cells size known.after-if-k-end.work)) next' ends.5;
       order = λ i i-in.
         rows.1 i ∙ old.order (specs.swapped k p i) (swapped-inside size k p i test found.1 i-in)
           ∙ ap (λ it. state.1 (specs.swapped k it i)) p-is ∙ ap (λ it. (specs.after_rounds matrix it).1 i) next';
       odd = odd-is ∙ ap₂ (λ a b. cond a (cond b false true) b) test-is old.odd ∙ ap (λ it. (specs.after_rounds matrix it).2) next';
     }
 
-pub impl-Lu-new-returns-then-unbounded-len-clause-told : goal.impl-Lu-new-returns-then-unbounded-len-clause-told-goal
-impl-Lu-new-returns-then-unbounded-len-clause-told known =
+pub impl-Lu-new-returns-then-not-all_finite-clause-told : goal.impl-Lu-new-returns-then-not-all_finite-clause-told-goal
+impl-Lu-new-returns-then-not-all_finite-clause-told known =
     let old = known.loop-k.invariant in
     let matrix = known.args.matrix.now in
     let size = known.rows-size.result in
@@ -1058,10 +1178,10 @@ impl-Lu-new-returns-then-unbounded-len-clause-told known =
       λ i j i-in j-in. sym ((old.late i j i-in j-in).0 (omega only (whole, j-in))) in
     let held = known.deref-2.ensures.value in
     let seen-cells = known.deref-3.ensures.value in
-    let at = known.unbounded.result in
+    let fault = known.all_finite.ensures.invalid known.if-not-all_finite.is in
+    let at = fault.0 in
     let long : length known.deref-2.result.now ≡ size * size = ap length held ∙ old.work in
-    let less : at < length known.deref-3.result.now =
-      subst (λ it. at < it) (known.len.ensures.value ∙ ap length (sym seen-cells)) known.if-unbounded-len.is in
+    let less = fault.1 in
     let in-work : at < size * size =
       subst (λ it. at < it) (ap length seen-cells ∙ known.settled-cells.ensures.long ∙ long) less in
     let where-at = locate size size at in-work in
@@ -1071,7 +1191,7 @@ impl-Lu-new-returns-then-unbounded-len-clause-told known =
       ap (λ it. is_finite ((specs.after_rounds matrix it).0 i j)) (sym last)
         ∙ ap is_finite (sym (done i j where-at.2 where-at.3) ∙ ap (tables.item work) where-at.4 ∙ ap (λ it. tables.item it at) (sym held)
             ∙ sym (known.settled-cells.ensures.cells at (subst (λ it. at < it) (sym long) in-work)))
-        ∙ finite-number (tables.item cells at) ∙ ap (λ it. is_finite (tables.item it at)) (sym seen-cells) ∙ known.unbounded.ensures.here less in
+        ∙ finite-number (tables.item cells at) ∙ ap (λ it. is_finite (tables.item it at)) (sym seen-cells) ∙ fault.2 in
     let end : specs.Went matrix size × ((i : ℕ) × (j : ℕ) × (i < size) × (j < size) × (is_finite ((specs.after_rounds matrix size).0 i j) ≡ false)) =
       (subst (specs.Went matrix) last old.went, (i, j, where-at.2, where-at.3, bad)) in
     let moved = subst (λ it. specs.Went matrix it × ((i : ℕ) × (j : ℕ) × (i < it) × (j < it) × (is_finite ((specs.after_rounds matrix it).0 i j) ≡ false))) tall end in

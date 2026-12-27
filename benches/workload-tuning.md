@@ -1,5 +1,7 @@
 # Six-column panels in dense LU
 
+[Latest comparison · Short row updates in dense LU](workload-clear.md)
+
 The previous solver cleared twelve columns at a time and applied four
 updates per pass over a trailing row. The new solver clears six columns
 and applies all six updates in one pass. Forward and backward substitution

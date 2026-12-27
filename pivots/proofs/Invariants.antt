@@ -9,7 +9,7 @@ from Rattle.matrices.specs.Cells use Filled
 from RattleIeee.Arithmetic use div
 from RattleIeee.Float use Float, binary64
 from native.List use length
-from std.Bool use true
+from std.Bool use false, true
 from std.List use List
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
@@ -60,6 +60,18 @@ pivot = record {
     fine : (i : ℕ) → now.args.k ≤ i → i < now.i → is_finite (tables.cells now.size now.work.now i now.args.k) ≡ true;
     done : (grid : tables.Grid) → tables.Agrees now.size now.size grid now.work.now
       → now.best ≡ specs.best grid now.args.k (now.i - now.args.k);
+  };
+}
+
+abbrev pub panel : goal.panel-given {0}
+panel = record {
+  loop-d = λ now. record {
+    from : 1 ≤ now.d;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : (m j : ℕ) → m < now.size → j < now.size → j < now.k + now.d
+      → tables.cells now.size now.work.old m j ≡ specs.trimmed now.i now.k now.by (now.k + 1) now.to (tables.cells now.size now.args.work.old) m j;
+    rest : (m j : ℕ) → m < now.size → j < now.size → now.k + now.d ≤ j
+      → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
   };
 }
 
@@ -151,11 +163,12 @@ counted = record {
   };
 }
 
-abbrev pub unbounded : goal.unbounded-given {0}
-unbounded = record {
+abbrev pub all_finite : goal.all_finite-given {0}
+all_finite = record {
   loop-k = λ now. record {
     inside : now.k ≤ length now.values.now;
-    done : (k : ℕ) → k < now.k → is_finite (tables.item now.values.now k) ≡ true;
+    done : now.finite ≡ true → (k : ℕ) → k < now.k → is_finite (tables.item now.values.now k) ≡ true;
+    bad : now.finite ≡ false → (k : ℕ) × (k < now.k) × (is_finite (tables.item now.values.now k) ≡ false);
   };
 }
 
@@ -168,6 +181,7 @@ impl-Lu-new = record {
     placed : (i : ℕ) → i < now.size → specs.place now.order i < now.size;
     went : specs.Went now.matrix.now now.k;
     from : now.start ≤ now.k;
+    span : now.end ≤ now.start + 6;
     block : (now.end ≡ now.size) ⊎ ((now.end ≡ now.start + 6) × (now.end ≤ now.size));
     going : (now.k < now.end) ⊎ ((now.k ≡ now.size) × (now.end ≡ now.size));
     late : specs.Late now.size now.start now.end now.k (specs.after_rounds now.matrix.now now.k).0 (tables.cells now.size now.work);
