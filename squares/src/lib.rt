@@ -64,6 +64,7 @@ fn triangle(size: usize, free: usize, penalty: f64) -> Result<Vec<Float>, Error>
 
 /// Rotate a row into the triangle. The row is used up. A streaming fit
 /// skips recording, so its memory use stays independent of the row count.
+#[inline(always)]
 fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float], save: bool, turns: &mut Vec<Turn>)
     requires wide { length row.old ≡ size + 1 }
     requires tall { length triangle.old ≡ size * (size + 1) }
@@ -80,8 +81,8 @@ fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float], save: bool, tu
 {
     let span = size + 1;
     let mut i = 0usize;
+    let mut b = row[0];
     while i < size {
-        let b = row[i];
         let turn = if !(b == float(0.0)) {
             let start = i * span;
             let a = triangle[start + i];
@@ -89,7 +90,15 @@ fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float], save: bool, tu
             let c = a / r;
             let s = b / r;
             triangle[start + i] = r;
-            let mut j = i + 1;
+            // The first lower entry feeds the next rotation. Carry it directly
+            // while the rest of this row can be rotated in parallel.
+            let first = i + 1;
+            let u = triangle[start + first];
+            let v = row[first];
+            triangle[start + first] = c * u + s * v;
+            b = c * v - s * u;
+            row[first] = b;
+            let mut j = first + 1;
             while j < span {
                 let u = triangle[start + j];
                 let v = row[j];
@@ -99,6 +108,7 @@ fn absorb(triangle: &mut [Float], size: usize, row: &mut [Float], save: bool, tu
             }
             Some((c, s))
         } else {
+            b = row[i + 1];
             None
         };
         if save {

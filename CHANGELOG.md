@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Carry the first updated entry into the next Givens rotation. Streaming
+  least squares and reusable QR keep the same rotation order and still
+  skip zero entries. The tests compare both paths across 19 row widths.
+
 - Factor dense square matrices in panels of twelve columns. Each trailing row
   now gets up to three four-row updates per visit, in the same arithmetic order.
   Pivot search keeps the leading value, and elimination reads the diagonal

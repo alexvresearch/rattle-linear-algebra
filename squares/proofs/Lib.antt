@@ -200,7 +200,7 @@ triangle-returns-clause-start known it is =
 pub absorb-loop-j-preserved : goal.absorb-loop-j-preserved-goal
 absorb-loop-j-preserved known =
     let inner = known.loop-j in
-    let i = known.loop-i.i in
+    let i = known.first.result in
     let j = inner.j in
     let start = known.start.result in
     let before = inner.invariant in
@@ -211,15 +211,18 @@ absorb-loop-j-preserved known =
     let long = before.long in
     let c = known.c.result in
     let s = known.s.result in
-    let u = known.element-triangle-2.value in
-    let v = known.element-row-2.value in
+    let u = known.element-triangle-3.value in
+    let v = known.element-row-3.value in
     let first = add binary64 (mul binary64 c u) (mul binary64 s v) in
     let second = sub binary64 (mul binary64 c v) (mul binary64 s u) in
-    let u-is = sym (read inner.triangle (start + j) u tables.nought known.element-triangle-2.is)
+    let u-is = sym (read inner.triangle (start + j) u tables.nought known.element-triangle-3.is)
       ∙ before.kept (start + j) (inr (omega)) in
-    let v-is = sym (read inner.row j v tables.nought known.element-row-2.is) ∙ before.held j (inr (omega)) in
-    let in-row = at_bound inner.row j known.element-row-2.is in
-    let in-triangle = at_bound inner.triangle (start + j) known.element-triangle-2.is in
+    let v-is = sym (read inner.row j v tables.nought known.element-row-3.is) ∙ before.held j (inr (omega)) in
+    let initial-table = set (set known.loop-i.triangle (start + known.loop-i.i) known.reach-r.result) (start + i)
+          (add binary64 (mul binary64 c known.element-triangle-2.value) (mul binary64 s known.element-row-2.value)) in
+    let initial-row = set known.loop-i.row i known.b.result in
+    let in-row = at_bound inner.row j known.element-row-3.is in
+    let in-triangle = at_bound inner.triangle (start + j) known.element-triangle-3.is in
     record {
       long = length-set inner.row j second ∙ long;
       tall = length-set inner.triangle (start + j) first ∙ before.tall;
@@ -234,8 +237,8 @@ absorb-loop-j-preserved known =
               ∙ get_or-set_same inner.triangle (start + j) first tables.nought in-triangle
               ∙ ap₂ (λ a b. add binary64 (mul binary64 c a) (mul binary64 s b)) u-is v-is
               ∙ ap (λ it. add binary64
-                    (mul binary64 c (tables.item (set known.loop-i.triangle (start + i) known.reach-r.result) (start + it)))
-                    (mul binary64 s (tables.item known.loop-i.row it))) (sym new)
+                    (mul binary64 c (tables.item initial-table (start + it)))
+                    (mul binary64 s (tables.item initial-row it))) (sym new)
         ];
       carried = λ k low high. elim (last-or k j (subst (λ it. k < it) next high)) [
         | inl old ↦
@@ -246,8 +249,8 @@ absorb-loop-j-preserved known =
               ∙ get_or-set_same inner.row j second tables.nought in-row
               ∙ ap₂ (λ a b. sub binary64 (mul binary64 c b) (mul binary64 s a)) u-is v-is
               ∙ ap (λ it. sub binary64
-                    (mul binary64 c (tables.item known.loop-i.row it))
-                    (mul binary64 s (tables.item (set known.loop-i.triangle (start + i) known.reach-r.result) (start + it)))) (sym new)
+                    (mul binary64 c (tables.item initial-row it))
+                    (mul binary64 s (tables.item initial-table (start + it)))) (sym new)
         ];
       kept = λ n away. elim away [
         | inl low ↦
@@ -277,7 +280,7 @@ absorb-loop-i-preserved known =
     let before = known.loop-i.invariant in
     let next = known.i.is ∙ plus-one i in
     let test = known.loop-i-test.is in
-    let b-is : tables.item row i ≡ known.element-row.value = read row i known.element-row.value tables.nought known.element-row.is in
+    let b-is = before.pivot in
     let long : length table ≡ size * (size + 1) = before.tall in
     let after = known.if-not-b-float in
     let result : (grid : specs.Grid) (line : specs.Line) → specs.Agrees size grid known.args.triangle.old → specs.AgreesLine size line known.args.row.old
@@ -315,9 +318,40 @@ absorb-loop-i-preserved known =
             let done : size + 1 ≤ inner.j = subst (λ it. it ≤ inner.j) span way.loop-j-test.is in
             let some : eq (tables.item row i) tables.nought ≡ false =
               ap₂ eq b-is (sym known.float.ensures.value) ∙ way.if-not-b-float.is in
+            let first = way.first.result in
+            let first-is = way.first.is in
+            let start = way.start.result in
+            let diag = set table (start + i) way.reach-r.result in
+            let u = way.element-triangle-2.value in
+            let v = way.element-row-2.value in
+            let upper = λ (x y : Float). add binary64 (mul binary64 way.c.result x) (mul binary64 way.s.result y) in
+            let lower = λ (x y : Float). sub binary64 (mul binary64 way.c.result y) (mul binary64 way.s.result x) in
+            let u-is = sym (read diag (start + first) u tables.nought way.element-triangle-2.is) in
+            let v-is = sym (read row first v tables.nought way.element-row-2.is) in
+            let at-first = at_bound diag (start + first) way.element-triangle-2.is in
+            let at-row = at_bound row first way.element-row-2.is in
+            let whole : (k : ℕ) → i < k → k < inner.j →
+                (tables.item inner.triangle (start + k) ≡ upper (tables.item diag (start + k)) (tables.item row k))
+                × (tables.item inner.row k ≡ lower (tables.item diag (start + k)) (tables.item row k)) = λ k low high.
+              elim (first-or first k (omega only (first-is, low))) [
+                | inl same ↦
+                  subst (λ it.
+                    (tables.item inner.triangle (start + it) ≡ upper (tables.item diag (start + it)) (tables.item row it))
+                    × (tables.item inner.row it ≡ lower (tables.item diag (start + it)) (tables.item row it))) same
+                  ( facts.kept (start + first) (inl (omega))
+                      ∙ get_or-set_same diag (start + first) (upper u v) tables.nought at-first ∙ ap₂ upper u-is v-is
+                  , facts.held first (inl (omega))
+                      ∙ get_or-set_same row first way.b.result tables.nought at-row ∙ way.b.is ∙ ap₂ lower u-is v-is )
+                | inr later ↦
+                  let left = get_or-set-ne diag (start + first) (start + k) (upper u v) tables.nought
+                      (λ same. absurd (omega only (same, later))) in
+                  let right = get_or-set-ne row first k way.b.result tables.nought (λ same. absurd (omega only (same, later))) in
+                  ( facts.turned k later high ∙ ap₂ upper left right
+                  , facts.carried k later high ∙ ap₂ lower left right )
+                ] in
             let moved = turn-one size i old.0 old.1 table inner.triangle row inner.row test long some now.0 now.1
               (λ k low column.
-                ap (tables.item inner.triangle) (sym (place k)) ∙ facts.turned k low (within k (size + 1) inner.j column done)
+                ap (tables.item inner.triangle) (sym (place k)) ∙ (whole k low (within k (size + 1) inner.j column done)).0
                   ∙ ap₂ (λ p q. add binary64 (mul binary64 p (tables.item (set table (way.start.result + i) way.reach-r.result) (way.start.result + k)))
                         (mul binary64 q (tables.item row k))) c-is s-is
                   ∙ ap₂ (λ l at. add binary64
@@ -325,7 +359,7 @@ absorb-loop-i-preserved known =
                         (mul binary64 (div binary64 (tables.item row i) (specs.reach (specs.cells size table i i) (tables.item row i))) (tables.item row k)))
                       table-is (place k))
               (λ k low column.
-                facts.carried k low (within k (size + 1) inner.j column done)
+                (whole k low (within k (size + 1) inner.j column done)).1
                   ∙ ap₂ (λ p q. sub binary64 (mul binary64 p (tables.item row k))
                         (mul binary64 q (tables.item (set table (way.start.result + i) way.reach-r.result) (way.start.result + k)))) c-is s-is
                   ∙ ap₂ (λ l at. sub binary64
@@ -333,16 +367,31 @@ absorb-loop-i-preserved known =
                         (mul binary64 (div binary64 (tables.item row i) (specs.reach (specs.cells size table i i) (tables.item row i))) (tables.item l at)))
                       table-is (place k))
               (λ n away.
-                facts.kept n (elim away [
+                let outside : (n ≤ start + i) ⊎ (start + inner.j ≤ n) = elim away [
                     | inl low ↦ inl (subst (λ it. n ≤ it) (sym (place i)) low)
-                    | inr high ↦ inr (after-end n (way.start.result) (i * (size + 1)) (size + 1) inner.j start-is high
-                        (facts.inside) span)
+                    | inr high ↦ inr (after-end n start (i * (size + 1)) (size + 1) inner.j start-is high facts.inside span)
+                    ] in
+                let past = facts.past in
+                facts.kept n (elim outside [
+                    | inl low ↦ inl (omega only (low, first-is))
+                    | inr high ↦ inr high
+                    ])
+                  ∙ get_or-set-ne diag (start + first) n (upper u v) tables.nought (λ same. elim outside [
+                    | inl low ↦ absurd (omega only (low, same, first-is))
+                    | inr high ↦ absurd (omega only (high, same, past))
                     ])
                   ∙ ap (λ it. tables.item it n) table-is)
-              (λ k away. facts.held k (elim away [
-                  | inl low ↦ inl low
-                  | inr high ↦ inr (ends k (size + 1) inner.j high facts.inside span)
-                  ])) in
+              (λ k away.
+                let past = facts.past in
+                let inside = facts.inside in
+                facts.held k (elim away [
+                  | inl low ↦ inl (omega only (low, first-is))
+                  | inr high ↦ inr (ends k (size + 1) inner.j high inside span)
+                  ])
+                ∙ get_or-set-ne row first k way.b.result tables.nought (λ same. elim away [
+                    | inl low ↦ absurd (omega only (low, same, first-is))
+                    | inr high ↦ absurd (omega only (high, same, past, inside, span))
+                    ])) in
             ( subst (λ it. specs.Agrees size (specs.rotations (suc i) grid line).0 it) (sym way.triangle-is) moved.0
             , subst (λ it. specs.AgreesLine size (specs.rotations (suc i) grid line).1 it) (sym way.row-is) moved.1
             , way.turn-is ∙ ap₂ (λ c s. Some (c, s)) c-is s-is
@@ -355,6 +404,17 @@ absorb-loop-i-preserved known =
       long = after.row-keeps_length ∙ before.long;
       tall = after.triangle-keeps_length ∙ before.tall;
       inside = subst (λ it. it ≤ size) (sym next) test;
+      pivot = elim after.branch [
+        | inl way ↦
+            let first = way.first.result in
+            ap₂ tables.item way.row-is (known.i.is ∙ sym way.first.is)
+              ∙ way.loop-j.invariant.held first (inl (omega))
+              ∙ get_or-set_same row first way.b.result tables.nought (at_bound row first way.element-row-2.is)
+              ∙ sym way.b-is
+        | inr way ↦
+            ap₂ tables.item way.row-is known.i.is
+              ∙ read row (i + 1) way.element-row-2.value tables.nought way.element-row-2.is ∙ sym way.b-is
+        ];
       saved = λ save.
         let new : known.if-save.turns ≡ known.loop-i.turns ++ (after.turn ∷ []) =
           elim known.if-save.branch [
@@ -651,8 +711,8 @@ one-row height width values i shape inside =
     let rest = length-drop (i * width) values in
     length-take_of_le width (drop (i * width) values) (grind only (wide, rest, shape))
 
-pub absorb-in_bounds-triangle-2 : goal.absorb-in_bounds-triangle-2-goal
-absorb-in_bounds-triangle-2 known =
+pub absorb-in_bounds-triangle-3 : goal.absorb-in_bounds-triangle-3-goal
+absorb-in_bounds-triangle-3 known =
     let i = known.loop-i.i in
     let j = known.loop-j.j in
     let size = known.args.size in

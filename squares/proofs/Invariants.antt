@@ -29,6 +29,7 @@ absorb = record {
     long : length now.row.old ≡ now.size + 1;
     tall : length now.triangle.old ≡ now.size * (now.size + 1);
     inside : now.i ≤ now.size;
+    pivot : tables.item now.row.old now.i ≡ now.b;
     saved : now.save ≡ true → (length now.turns.old ≡ length now.args.turns.old + now.i)
       × ((grid : specs.Grid) (line : specs.Line) → specs.Agrees now.size grid now.args.triangle.old
           → specs.AgreesLine now.size line now.args.row.old → now.turns.old ≡ specs.recorded now.i grid line now.args.turns.old);
@@ -40,14 +41,14 @@ absorb = record {
   loop-j = λ now. record {
     long : length now.row.old ≡ now.size + 1;
     tall : length now.triangle.old ≡ now.size * (now.size + 1);
-    past : now.i < now.j;
+    past : now.first < now.j;
     inside : now.j ≤ now.span;
-    turned : (k : ℕ) → now.i < k → k < now.j → tables.item now.triangle.old (now.start + k)
+    turned : (k : ℕ) → now.first < k → k < now.j → tables.item now.triangle.old (now.start + k)
       ≡ add binary64 (mul binary64 now.c (tables.item now.triangle-initial.old (now.start + k))) (mul binary64 now.s (tables.item now.row-initial.old k));
-    carried : (k : ℕ) → now.i < k → k < now.j → tables.item now.row.old k
+    carried : (k : ℕ) → now.first < k → k < now.j → tables.item now.row.old k
       ≡ sub binary64 (mul binary64 now.c (tables.item now.row-initial.old k)) (mul binary64 now.s (tables.item now.triangle-initial.old (now.start + k)));
-    kept : (n : ℕ) → (n ≤ now.start + now.i) ⊎ (now.start + now.j ≤ n) → tables.item now.triangle.old n ≡ tables.item now.triangle-initial.old n;
-    held : (k : ℕ) → (k ≤ now.i) ⊎ (now.j ≤ k) → tables.item now.row.old k ≡ tables.item now.row-initial.old k;
+    kept : (n : ℕ) → (n ≤ now.start + now.first) ⊎ (now.start + now.j ≤ n) → tables.item now.triangle.old n ≡ tables.item now.triangle-initial.old n;
+    held : (k : ℕ) → (k ≤ now.first) ⊎ (now.j ≤ k) → tables.item now.row.old k ≡ tables.item now.row-initial.old k;
   };
 }
 
