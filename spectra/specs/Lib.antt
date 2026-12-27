@@ -8,7 +8,7 @@ from Rattle.spectra.types use Eigen
 pub from Rattle.rotations.specs use Arranged, columns, cosine, largest, less, more, place, rows, sine, tangent
 from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
 from RattleIeee.Bits use of_bits
-from RattleIeee.Compare use le, lt
+from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, neg
 from native.Bool use eqb, ltb
 from native.List use get_or, length, set
@@ -312,3 +312,53 @@ Rejected matrix error =
       ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width)
           × (Bad matrix.height (transposed (cell matrix))
               ⊎ (Bad matrix.height (reduced matrix).0 ⊎ Bad matrix.height (reduced matrix).1)))
+
+abbrev pub Link : Type 0
+Link = Bool × Bool × Float
+
+abbrev pub schur_link : (a b c d : Float) → Link
+schur_link a b c d =
+    cond (eq c nought) (true, false, nought)
+      (cond (eq a d) (cond (lt c nought) (lt nought b) (lt b nought)) false, true,
+       mul binary64 (sqrt binary64 (abs (number b))) (sqrt binary64 (abs (number c))))
+
+abbrev pub edge : Grid → ℕ → ℕ → Link
+edge grid size i =
+    cond (eqb i 0) (true, false, nought)
+      (cond (ltb i size)
+        (schur_link (grid (i - 1) (i - 1)) (grid (i - 1) i) (grid i (i - 1)) (grid i i))
+        (true, false, nought))
+
+abbrev pub piece : Link → Link → Bool × Float
+piece before after =
+    cond before.1 (cond after.1 false before.0, number (neg before.2)) (true, after.2)
+
+abbrev pub cleared : Grid → ℕ → ℕ → Bool
+cleared grid i zero = true
+cleared grid i (suc j) = cond (eq (grid i j) nought) (cleared grid i j) false
+
+abbrev pub schur_row : Grid → ℕ → ℕ → Bool × Float
+schur_row grid size i = piece (edge grid size i) (edge grid size (i + 1))
+
+abbrev pub Values : Type 0
+Values = List (Float × Float)
+
+abbrev pub value : Values → ℕ → Float × Float
+value out i = get_or out i (nought, nought)
+
+abbrev pub Listed : Grid → ℕ → ℕ → Values → Type 0
+Listed grid size count out =
+    (length out ≡ count) × ((i : ℕ) → i < count →
+      (cleared grid i (i - 1) ≡ true) × ((schur_row grid size i).0 ≡ true) × ((value out i).0 ≡ grid i i)
+      × (number (value out i).1 ≡ (schur_row grid size i).1))
+
+abbrev pub Schur : Matrix → Values → Type 0
+Schur matrix out = (matrix.height ≡ matrix.width) × Finite matrix.values × Listed (cell matrix) matrix.height matrix.height out
+
+abbrev pub SchurFault : Matrix → Error → Type 0
+SchurFault matrix error =
+    ((error ≡ Shape) × (matrix.height ≢ matrix.width))
+      ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width) × Broken matrix.values)
+      ⊎ ((error ≡ Shape) × (matrix.height ≡ matrix.width) × Finite matrix.values
+        × ((i : ℕ) × (i < matrix.height) × ((cleared (cell matrix) i (i - 1) ≡ false)
+          ⊎ ((schur_row (cell matrix) matrix.height i).0 ≡ false))))

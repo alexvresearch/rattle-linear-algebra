@@ -1,5 +1,5 @@
-//! Orthogonal Hessenberg reduction for general square matrices and a QR
-//! eigensolver and square root for symmetric matrices.
+//! Orthogonal Hessenberg reduction, eigenvalues of standard real Schur
+//! forms, and a QR eigensolver and square root for symmetric matrices.
 //!
 //! A contract names the exact 64-bit operations and their order. None claims
 //! how near a rounded result is to the real one.
@@ -568,4 +568,110 @@ impl Hessenberg {
     pub fn q(&self) -> &Matrix
         ensures { result.now ≡ self.now.q }
     { &self.q }
+}
+
+/// A nonzero subdiagonal connects two rows of a standard real Schur block.
+/// The second flag marks an active link. Take roots before multiplying so
+/// even two very large or two very small entries give a usable magnitude.
+fn schur_link(a: f64, b: f64, c: f64, d: f64) -> (bool, bool, Float)
+    ensures { result ≡ specs.schur_link a b c d }
+{
+    if c == 0.0 {
+        (true, false, float(0.0))
+    } else {
+        let opposite = if c < 0.0 { 0.0 < b } else { b < 0.0 };
+        (if a == d { opposite } else { false }, true, float(b).abs().sqrt() * float(c).abs().sqrt())
+    }
+}
+
+/// Link ending at row i, with an inactive link at either end.
+fn edge(values: &[f64], size: usize, i: usize) -> (bool, bool, Float)
+    requires square { length values.now ≡ size * size }
+    ensures { result ≡ specs.edge (tables.cells size values.now) size i }
+{
+    if i == 0 {
+        (true, false, float(0.0))
+    } else if i < size {
+        let p = i - 1;
+        schur_link(values[p * size + p], values[p * size + i], values[i * size + p], values[i * size + i])
+    } else {
+        (true, false, float(0.0))
+    }
+}
+
+fn schur_row(values: &[f64], size: usize, i: usize) -> (bool, Float)
+    requires square { length values.now ≡ size * size }
+    requires inside { i < size }
+    ensures { result ≡ specs.schur_row (tables.cells size values.now) size i }
+{
+    let before = edge(values, size, i);
+    let after = edge(values, size, i + 1);
+    if before.1 {
+        (if after.1 { false } else { before.0 }, -before.2)
+    } else {
+        (true, after.2)
+    }
+}
+
+fn finite_input(cells: &[f64]) -> bool
+    ensures yes { result ≡ true → specs.Finite cells.now }
+    ensures no { result ≡ false → specs.Broken cells.now }
+{
+    let mut k = 0usize;
+    while k < cells.len() {
+        if !cells[k].is_finite() {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Every entry below the first subdiagonal must be exactly zero.
+fn clear_row(values: &[f64], size: usize, i: usize) -> bool
+    requires square { length values.now ≡ size * size }
+    requires inside { i < size }
+    ensures { result ≡ specs.cleared (tables.cells size values.now) i (i - 1) }
+{
+    let mut j = 0usize;
+    let mut clear = true;
+    while j + 1 < i {
+        clear = if values[i * size + j] == 0.0 { clear } else { false };
+        j += 1;
+    }
+    clear
+}
+
+/// Eigenvalues of a matrix already in standard real Schur form, in block
+/// order as (real, imaginary) pairs, positive imaginary part first.
+/// Reject nonsquare input with `Shape`, then any nonfinite cell with
+/// `NonFinite`. Return `Shape` for entries below the first subdiagonal
+/// that are nonzero or for overlapping or nonstandard 2 × 2 blocks.
+pub fn schur_values(matrix: &Matrix) -> Result<Vec<(f64, f64)>, Error>
+    ensures values { (it : _) → result ≡ Ok it → specs.Schur matrix.now it }
+    ensures told { (e : _) → result ≡ Err e → specs.SchurFault matrix.now e }
+{
+    let size = matrix.rows();
+    if size != matrix.cols() {
+        return Err(Error::Shape);
+    }
+    let values = matrix.data();
+    if !finite_input(values) {
+        return Err(Error::NonFinite);
+    }
+    let mut out = Vec::with_capacity(size);
+    let mut i = 0usize;
+    while i < size {
+        if !clear_row(values, size, i) {
+            return Err(Error::Shape);
+        }
+        let row = schur_row(values, size, i);
+        let valid = row.0;
+        if !valid {
+            return Err(Error::Shape);
+        }
+        out.push((values[i * size + i], plain(row.1)));
+        i += 1;
+    }
+    Ok(out)
 }

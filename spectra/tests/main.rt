@@ -1,4 +1,4 @@
-use linear_algebra::{Eigen, Error, Hessenberg, Matrix, symmetric_sqrt};
+use linear_algebra::{Eigen, Error, Hessenberg, Matrix, schur_values, symmetric_sqrt};
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-9 * (1.0 + b.abs()) }
 
@@ -152,7 +152,70 @@ fn square_root() {
     assert_eq!(symmetric_sqrt(&large).unwrap_err(), Error::NonFinite);
 }
 
+fn schur() {
+    let t = Matrix::new(3, 3, vec![
+        7.0, 9.0, 1.0,
+        0.0, 2.0, -4.0,
+        0.0, 1.0, 2.0,
+    ]).unwrap();
+    let values = schur_values(&t).unwrap();
+    assert_eq!(values.len(), 3usize);
+    assert_eq!(values[0], (7.0, 0.0));
+    assert_eq!(values[1], (2.0, 2.0));
+    assert_eq!(values[2], (2.0, -2.0));
+
+    let empty = Matrix::identity(0).unwrap();
+    assert_eq!(schur_values(&empty).unwrap().len(), 0usize);
+    let single = Matrix::new(1, 1, vec![-3.0]).unwrap();
+    assert_eq!(schur_values(&single).unwrap()[0], (-3.0, 0.0));
+    let triangular = Matrix::new(2, 2, vec![4.0, 8.0, -0.0, 4.0]).unwrap();
+    let repeated = schur_values(&triangular).unwrap();
+    assert_eq!(repeated[0], (4.0, 0.0));
+    assert_eq!(repeated[1], (4.0, 0.0));
+
+    // Two adjacent blocks, both sign orientations and unequal scales.
+    for scale in [1e-300, 1.0, 1e300] {
+        let blocks = Matrix::new(4, 4, vec![
+            1.0, scale, 2.0, -3.0,
+            -scale, 1.0, 5.0, 4.0,
+            0.0, 0.0, -1.0, -1e300,
+            0.0, 0.0, 1e-300, -1.0,
+        ]).unwrap();
+        let v = schur_values(&blocks).unwrap();
+        assert!((v[0].1 / scale - 1.0).abs() < 1e-14);
+        assert_eq!(v[1].1, -v[0].1);
+        assert!((v[2].1 - 1.0).abs() < 1e-14);
+        assert_eq!(v[3].1, -v[2].1);
+    }
+
+    // The smallest positive subnormal and largest finite binary64.
+    for scale in [f64::from_bits(1u64), f64::from_bits(9218868437227405311u64)] {
+        let block = Matrix::new(2, 2, vec![0.0, -scale, scale, -0.0]).unwrap();
+        let pair = schur_values(&block).unwrap();
+        assert!((pair[0].1 / scale - 1.0).abs() < 1e-14);
+        assert_eq!(pair[1].1, -pair[0].1);
+    }
+
+    for bad in [
+        Matrix::new(1, 2, vec![f64::NAN, 0.0]).unwrap(),
+        Matrix::new(2, 2, vec![1.0, 1.0, 1.0, 1.0]).unwrap(),
+        Matrix::new(2, 2, vec![1.0, 0.0, 1.0, 1.0]).unwrap(),
+        Matrix::new(2, 2, vec![1.0, -1.0, 1.0, 2.0]).unwrap(),
+        Matrix::new(3, 3, vec![1.0, -1.0, 0.0, 1.0, 1.0, -1.0, 0.0, 1.0, 1.0]).unwrap(),
+        Matrix::new(3, 3, vec![1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 1e-300, 0.0, 3.0]).unwrap(),
+    ] {
+        assert_eq!(schur_values(&bad).unwrap_err(), Error::Shape);
+    }
+    for bad in [f64::NAN, f64::INFINITY, -f64::INFINITY] {
+        let a = Matrix::new(2, 2, vec![1.0, bad, 0.0, 2.0]).unwrap();
+        assert_eq!(schur_values(&a).unwrap_err(), Error::NonFinite);
+        let b = Matrix::new(2, 2, vec![1.0, 2.0, bad, 1.0]).unwrap();
+        assert_eq!(schur_values(&b).unwrap_err(), Error::NonFinite);
+    }
+}
+
 fn main() {
+    schur();
     square_root();
     hessenberg();
     let a = Matrix::new(2, 2, vec![2.0, 1.0, 1.0, 2.0]).unwrap();

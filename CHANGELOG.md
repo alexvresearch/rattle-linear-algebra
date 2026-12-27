@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Read real eigenvalues and conjugate pairs from [standard real Schur
+  form](API.md#real-schur-eigenvalues) with `schur_values`.
+  See the [damped oscillator example](examples/schur.rt).
+
 - Compute the principal [symmetric square root](API.md#symmetric-square-root)
   with `symmetric_sqrt`, including matrices with zero eigenvalues.
   See the [sensor covariance example](examples/covariance.rt).

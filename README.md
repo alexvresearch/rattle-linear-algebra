@@ -29,6 +29,7 @@ floats in [Rattle](https://github.com/anthropics/rattle).
 - **Singular values**, rank and pseudo-inverse of any matrix, and least squares
   when columns depend on each other
 - **Hessenberg reduction** of real square matrices with [`Hessenberg`](API.md#hessenberg-reduction) on `main`
+- **Eigenvalues** of matrices already in standard real Schur form with [`schur_values`](API.md#real-schur-eigenvalues) on `main`
 - **Eigenvalues and eigenvectors** of symmetric matrices
 - **Matrix square roots** of symmetric positive semidefinite matrices with
   [`symmetric_sqrt`](API.md#symmetric-square-root) on `main`

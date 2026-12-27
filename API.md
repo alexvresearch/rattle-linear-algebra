@@ -284,6 +284,28 @@ input or either table after the sweep gives `NonFinite`. For an n × n
 matrix, the reduction uses O(n³) work and O(n²) storage. It stops at
 Hessenberg form. The diagonal need not contain the eigenvalues.
 
+## Real Schur eigenvalues
+
+On `main` after `0.2.1`, `schur_values(&matrix)` reads a matrix already
+in standard real Schur form. It returns a `Result<Vec<(f64, f64)>, Error>`
+with one `(real, imaginary)` pair per row in block order. A 0 × 0 matrix
+gives an empty vector. See the [damped oscillator](examples/schur.rt).
+
+The diagonal consists of single entries and isolated 2 × 2 blocks.
+Single entries give real eigenvalues. A block `[[a, b], [c, a]]` with
+nonzero `b` and `c` of opposite signs gives `(a, w)` then `(a, -w)`.
+Computing `w = sqrt(abs(b)) * sqrt(abs(c))` avoids overflow or underflow
+in the intermediate product `b * c`. Entries above the blocks may have
+any finite values.
+
+A nonsquare matrix gives `Shape` first. Any infinite or NaN entry gives
+`NonFinite` next. The function then returns `Shape` for a nonzero entry
+below the first subdiagonal, consecutive nonzero subdiagonal entries,
+or a 2 × 2 block that fails the rules above. Comparisons are exact, with
+either sign of zero accepted. Checking the whole input takes O(n²) time.
+The output uses O(n) space. Reducing a general [Hessenberg matrix](#hessenberg-reduction)
+to Schur form remains separate work.
+
 ## Eigenvalues
 
 | Call | Result |

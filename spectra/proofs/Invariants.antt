@@ -195,3 +195,27 @@ restored = record {
     done : Filled now.size tables.number (specs.restored now.clear (tables.cells now.size now.work.now)) now.i now.j now.out;
   };
 }
+
+abbrev pub schur_values : goal.schur_values-given {0}
+schur_values = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : specs.Listed (tables.cells now.size now.values.now) now.size now.i now.out;
+  };
+}
+
+abbrev pub finite_input : goal.finite_input-given {0}
+finite_input = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.cells.now;
+    done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
+  };
+}
+
+abbrev pub clear_row : goal.clear_row-given {0}
+clear_row = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ now.i - 1;
+    done : now.clear ≡ specs.cleared (tables.cells now.size now.values.now) now.i now.j;
+  };
+}

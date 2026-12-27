@@ -15,7 +15,7 @@ from Rattle.rotations.specs.Order use finite-number, itself, lt-number, still-le
 from Rattle.rotations.specs.Lines use along, columns-agree, grown, is-same, kept, last-or, next-step, not-same, pushed-new, pushed-old, read, rows-agree, same-or, seen, set-one, set-two, Turned
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
 from RattleIeee.Arithmetic use add, mul, sqrt, sub
-from RattleIeee.Compare use le, lt
+from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, neg
 from native.Bool use eqb, ltb, ltb-eq-false_iff, ltb-eq-true_iff
 from native.List use
@@ -1102,3 +1102,136 @@ impl-Hessenberg-new-returns-clause-reduced known it same =
         ∙ ap (λ test. cond test tables.nought ((specs.straight size start).0 j i)) ((ltb-eq-true_iff (j + 1) i).1 below) in
     subst (λ s. specs.Factors s (tables.cell matrix) (specs.straight s start) it.h it.q)
       tall (input, h.2, q.2, h.0, q.0, h.1, q.1, zeros)
+
+pub finite_input-returns-then-not-is_finite-clause-no : goal.finite_input-returns-then-not-is_finite-clause-no-goal
+finite_input-returns-then-not-is_finite-clause-no known _ =
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let cell = read cells k known.element-cells.value tables.nought known.element-cells.is in
+    (k, at_bound cells k known.element-cells.is, ap is_finite cell ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is)
+
+pub finite_input-loop-k-preserved : goal.finite_input-loop-k-preserved-goal
+finite_input-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let inside = at_bound cells k known.element-cells.is in
+    let cell = read cells k known.element-cells.value tables.nought known.element-cells.is in
+    record {
+      inside = omega only (inside, next);
+      done = λ l less. elim (last-or l k (omega only (less, next))) [
+        | inl under ↦ old.done l under
+        | inr same ↦
+            ap (λ it. is_finite (tables.item cells it)) same ∙ ap is_finite cell ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+        ];
+    }
+
+pub schur_values-loop-i-preserved : goal.schur_values-loop-i-preserved-goal
+schur_values-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let size = known.rows-size.result in
+    let values = known.data-values.result.now in
+    let grid = tables.cells size values in
+    let list = known.loop-i.out in
+    let new = known.borrow-push.new in
+    let x : Float × Float = (known.element-values.value, known.plain.result) in
+    let push : new ≡ list ++ x ∷ [] = known.push.ensures.value in
+    let long = old.done.0 in
+    let next = known.i.is in
+    let test = known.loop-i-test.is in
+    let joined = length-append list (x ∷ []) in
+    let cleared = sym known.clear_row.ensures.value ∙ known.if-not-clear_row.is in
+    let valid : (specs.schur_row grid size i).0 ≡ true = grind auto in
+    let real = sym (read values (i * size + i) known.element-values.value tables.nought known.element-values.is) in
+    let imag = known.plain.ensures.value ∙ ap (λ (it : Bool × Float). it.1) known.schur_row-row.ensures.value in
+    let zeroes : Float × Float = (tables.nought, tables.nought) in
+    record {
+      inside = omega only (test, next);
+      done = (ap length push ∙ joined ∙ omega only (long, next),
+        λ k less. elim (last-or k i (omega only (less, next))) [
+          | inl under ↦
+              let prev = old.done.1 k under in
+              let kept : specs.value new k ≡ specs.value list k =
+                ap (λ it. specs.value it k) push ∙ get_or-append list (x ∷ []) zeroes k (omega only (under, long)) in
+              (prev.0, prev.1, ap (λ (it : Float × Float). it.0) kept ∙ prev.2, ap (λ (it : Float × Float). tables.number it.1) kept ∙ prev.3)
+          | inr same ↦
+              let offset : k - length list ≡ 0 = omega only (same, long) in
+              let added : specs.value new k ≡ x =
+                ap (λ it. specs.value it k) push ∙ get_or-append_right list (x ∷ []) zeroes k (omega only (same, long))
+                  ∙ ap (specs.value (x ∷ [])) offset in
+              ( ap (λ j. specs.cleared grid j (j - 1)) same ∙ cleared
+              , ap (λ j. (specs.schur_row grid size j).0) same ∙ valid
+              , ap (λ (it : Float × Float). it.0) added ∙ real ∙ ap (λ j. grid j j) (sym same)
+              , ap (λ (it : Float × Float). tables.number it.1) added ∙ imag ∙ ap (λ j. (specs.schur_row grid size j).1) (sym same) )
+          ]);
+    }
+
+pub schur_values-returns-then-not-clear_row-clause-told : goal.schur_values-returns-then-not-clear_row-clause-told-goal
+schur_values-returns-then-not-clear_row-clause-told known error is =
+    let matrix = known.args.matrix.now in
+    let i = known.loop-i.i in
+    let fine = subst specs.Finite known.data-values.ensures.value (known.finite_input.ensures.yes known.if-not-finite_input.is) in
+    let bad : specs.cleared (tables.cell matrix) i (i - 1) ≡ false = grind auto in
+    inr (inr (grind only is, grind auto, fine, (i, grind auto, inl bad)))
+
+pub schur_values-returns-then-not-valid-clause-told : goal.schur_values-returns-then-not-valid-clause-told-goal
+schur_values-returns-then-not-valid-clause-told known error is =
+    let matrix = known.args.matrix.now in
+    let i = known.loop-i.i in
+    let fine = subst specs.Finite known.data-values.ensures.value (known.finite_input.ensures.yes known.if-not-finite_input.is) in
+    let bad : (specs.schur_row (tables.cell matrix) matrix.height i).0 ≡ false = grind auto in
+    inr (inr (grind only is, grind auto, fine, (i, grind auto, inr bad)))
+
+pub edge-returns : goal.edge-returns-goal
+edge-returns known =
+    let i = known.args.i in
+    let size = known.args.size in
+    let values = known.args.values.now in
+    let grid = tables.cells size values in
+    let idle : specs.Link = (true, false, tables.nought) in
+    let link = specs.schur_link (grid (i - 1) (i - 1)) (grid (i - 1) i) (grid i (i - 1)) (grid i i) in
+    let inactive : Float → specs.Link = λ x. (true, false, x) in
+    let interior : Bool → specs.Link = λ test. cond test link idle in
+    let outer : Bool → specs.Link = λ test. cond test idle (interior (ltb i size)) in
+    elim known.if-i-eq0.branch [
+      | inl first ↦ first.value-is ∙ ap inactive first.float.ensures.value
+          ∙ sym (ap outer (is-same i 0 first.if-i-eq0.is))
+      | inr rest ↦
+          let inner : rest.if-i-size.value ≡ interior (ltb i size) = elim rest.if-i-size.branch [
+            | inl way ↦
+                let p = way.p.result in
+                let a = sym (read values (p * size + p) way.element-values.value tables.nought way.element-values.is) in
+                let b = sym (read values (p * size + i) way.element-values-2.value tables.nought way.element-values-2.is) in
+                let c = sym (read values (i * size + p) way.element-values-3.value tables.nought way.element-values-3.is) in
+                let d = sym (read values (i * size + i) way.element-values-4.value tables.nought way.element-values-4.is) in
+                way.value-is ∙ way.schur_link.ensures.value
+                  ∙ ap₂ (λ x y. specs.schur_link x y way.element-values-3.value way.element-values-4.value) a b
+                  ∙ ap₂ (specs.schur_link (grid p p) (grid p i)) c d
+                  ∙ ap (λ k. specs.schur_link (grid k k) (grid k i) (grid i k) (grid i i)) way.p.is
+                  ∙ sym (ap interior ((ltb-eq-true_iff i size).1 way.if-i-size.is))
+            | inr last ↦ last.value-is ∙ ap inactive last.float-else-i-size.ensures.value
+                ∙ sym (ap interior ((ltb-eq-false_iff i size).1 last.if-i-size.is))
+            ] in
+          rest.value-is ∙ inner ∙ sym (ap outer (not-same i 0 rest.if-i-eq0.is))
+      ]
+
+pub clear_row-loop-j-preserved : goal.clear_row-loop-j-preserved-goal
+clear_row-loop-j-preserved known =
+    let args = known.args in
+    let i = args.i in
+    let j = known.loop-j.j in
+    let grid = tables.cells args.size args.values.now in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let cell = read args.values.now (i * args.size + j) known.element-values.value tables.nought known.element-values.is in
+    let test = ap (λ x. eq x tables.nought) cell in
+    let step : Bool → Bool = λ yes. cond yes (specs.cleared grid i j) false in
+    let done : known.if-values-eq0.value ≡ specs.cleared grid i (suc j) = elim known.if-values-eq0.branch [
+      | inl way ↦ way.value-is ∙ known.loop-j.invariant.done ∙ sym (ap step (test ∙ way.if-values-eq0.is))
+      | inr way ↦ way.value-is ∙ sym (ap step (test ∙ way.if-values-eq0.is))
+      ] in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      done = done ∙ ap (specs.cleared grid i) (sym next);
+    }

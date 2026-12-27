@@ -1,0 +1,15 @@
+//! A damped oscillator driven by a decaying input. The real parts give
+//! the decay rates and the positive imaginary part gives angular frequency.
+use linear_algebra::{Error, Matrix, schur_values};
+
+fn main() -> Result<(), Error> {
+    let system = Matrix::new(3, 3, vec![
+        -0.5, -4.0, 1.0,
+         1.0, -0.5, 0.0,
+         0.0,  0.0, -3.0,
+    ])?;
+    let modes = schur_values(&system)?;
+    println!("Oscillator decay {:.1}/s, frequency {:.1} rad/s", -modes[0].0, modes[0].1);
+    println!("Input decay {:.1}/s", -modes[2].0);
+    Ok(())
+}
