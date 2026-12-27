@@ -1,5 +1,7 @@
 # Benchmarks
 
+[Before and after the latest change to pivoted LU](workload-optimization.md)
+
 See the [regional production forecast](workload.md) for a multi-response solve against SciPy.
 
 Times in milliseconds on one core. Lower is faster.

@@ -1,5 +1,8 @@
 # Regional production forecast
 
+[Updated measurements and replay instructions](workload-optimization.md) cover the current code.
+The measurements below describe the [earlier implementation](https://github.com/alexvresearch/rattle-linear-algebra/tree/c369d7d5860fc0e0451528f65db2188c7510eb4c).
+
 How much must each industry produce to cover both final demand and the
 inputs other industries buy from it? This synthetic Leontief model has
 16 regions with 48 industries each. Each column of the demand matrix D

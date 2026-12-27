@@ -78,7 +78,7 @@ clear = record {
 -- Rows before `i` have caught up with every table that `work` waits for.
 abbrev Caught : (size start i : ℕ) (old now : List Float) → Type 0
 Caught size start i old now =
-    (grid : tables.Grid) → specs.Late size start (start + 4) (start + 4) grid (tables.cells size old)
+    (grid : tables.Grid) → specs.Late size start (start + 12) (start + 12) grid (tables.cells size old)
     → (m j : ℕ) → m < i → j < size → tables.cells size now m j ≡ grid m j
 
 abbrev pub catch_up : goal.catch_up-given {0}
@@ -91,14 +91,31 @@ catch_up = record {
     rest : (m j : ℕ) → now.i ≤ m → m < now.size → j < now.size
       → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
   };
-  loop-k = λ now. record {
+  loop-stop = λ now. record {
     from : now.start ≤ now.k;
-    inside : now.k ≤ now.i;
+    inside : now.k ≤ now.stop;
+    row : now.stop ≤ now.i;
+    panel : now.stop ≤ now.start + 12;
     long : length now.work.old ≡ length now.args.work.old;
     done : Caught now.size now.start now.i now.args.work.old now.work.old;
-    early : (j : ℕ) → j < now.start + 4 → tables.cells now.size now.work.old now.i j ≡ tables.cells now.size now.args.work.old now.i j;
-    here : (grid : tables.Grid) → specs.Late now.size now.start (now.start + 4) (now.start + 4) grid (tables.cells now.size now.args.work.old)
-      → (j : ℕ) → now.start + 4 ≤ j → j < now.size
+    early : (j : ℕ) → j < now.start + 12 → tables.cells now.size now.work.old now.i j ≡ tables.cells now.size now.args.work.old now.i j;
+    here : (grid : tables.Grid) → specs.Late now.size now.start (now.start + 12) (now.start + 12) grid (tables.cells now.size now.args.work.old)
+      → (j : ℕ) → now.start + 12 ≤ j → j < now.size
+      → tables.cells now.size now.work.old now.i j
+        ≡ specs.chain grid now.i j now.start (now.k - now.start) (tables.cells now.size now.args.work.old now.i j);
+    rest : (m j : ℕ) → now.i < m → m < now.size → j < now.size
+      → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
+  };
+  loop-k = λ now. record {
+    from : now.start ≤ now.k;
+    inside : now.k ≤ now.stop;
+    row : now.stop ≤ now.i;
+    panel : now.stop ≤ now.start + 12;
+    long : length now.work.old ≡ length now.args.work.old;
+    done : Caught now.size now.start now.i now.args.work.old now.work.old;
+    early : (j : ℕ) → j < now.start + 12 → tables.cells now.size now.work.old now.i j ≡ tables.cells now.size now.args.work.old now.i j;
+    here : (grid : tables.Grid) → specs.Late now.size now.start (now.start + 12) (now.start + 12) grid (tables.cells now.size now.args.work.old)
+      → (j : ℕ) → now.start + 12 ≤ j → j < now.size
       → tables.cells now.size now.work.old now.i j
         ≡ specs.chain grid now.i j now.start (now.k - now.start) (tables.cells now.size now.args.work.old now.i j);
     rest : (m j : ℕ) → now.i < m → m < now.size → j < now.size
@@ -150,7 +167,7 @@ impl-Lu-new = record {
     placed : (i : ℕ) → i < now.size → specs.place now.order i < now.size;
     went : specs.Went now.matrix.now now.k;
     from : now.start ≤ now.k;
-    block : (now.end ≡ now.size) ⊎ ((now.end ≡ now.start + 4) × (now.end ≤ now.size));
+    block : (now.end ≡ now.size) ⊎ ((now.end ≡ now.start + 12) × (now.end ≤ now.size));
     going : (now.k < now.end) ⊎ ((now.k ≡ now.size) × (now.end ≡ now.size));
     late : specs.Late now.size now.start now.end now.k (specs.after_rounds now.matrix.now now.k).0 (tables.cells now.size now.work);
     order : (i : ℕ) → i < now.size → specs.place now.order i ≡ (specs.after_rounds now.matrix.now now.k).1 i;

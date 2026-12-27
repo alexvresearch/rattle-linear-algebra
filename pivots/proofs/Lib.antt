@@ -593,6 +593,69 @@ clear-loop-i-preserved known =
       rest = λ m j m-in j-in low. away m j m-in j-in (omega only (low, next)) ∙ old.rest m j m-in j-in (omega only (low, next));
     }
 
+pub catch_up-loop-stop-preserved : goal.catch_up-loop-stop-preserved-goal
+catch_up-loop-stop-preserved known =
+    let old = known.loop-stop.invariant in
+    let args = known.args in
+    let size = args.size in
+    let start = args.start in
+    let begin = tables.cells size args.work.old in
+    let work = known.loop-stop.work in
+    let now = tables.cells size work in
+    let new = known.borrow-reduce_four.new in
+    let end = known.end.result in
+    let end-is = known.end.is in
+    let i = known.loop-i.i in
+    let k = known.loop-stop.k in
+    let i-in = known.loop-i-test.is in
+    let row = old.row in
+    let panel = old.panel in
+    let test = known.loop-stop-test.is in
+    let from = old.from in
+    let next = known.k.is in
+    let room = known.requires.inside in
+    let at = known.at.result in
+    let at-is = known.at.is in
+    let by : Float × Float × Float × Float =
+      (known.element-work.value, known.element-work-2.value, known.element-work-3.value, known.element-work-4.value) in
+    let step = known.reduce_four.ensures.drawn in
+    let kept : (m j : ℕ) → j < size → m ≢ i → tables.cells size new m j ≡ now m j =
+      λ m j j-in differ. four-cells size i k by end work new step m j j-in differ in
+    record {
+      from = omega only (from, next);
+      inside = omega only (test, next);
+      row = row;
+      panel = panel;
+      long = known.reduce_four.ensures.long ∙ old.long;
+      done = λ grid late m j less j-in. kept m j j-in (omega only less) ∙ old.done grid late m j less j-in;
+      early = λ j less.
+        step.0 j (omega only (less, room)) ∙ drawn-early end by (now i j) (λ m. now (k + m) j) j (omega only (less, end-is))
+          ∙ old.early j less;
+      here = λ grid late j low j-in.
+        let count = k - start in
+        let factor : (m place : ℕ) (value : Float) → m < 4 → place ≡ i * size + (k + m) → get_elem? work place ≡ Some value
+            → mul binary64 value (now (k + m) j) ≡ mul binary64 (grid i (start + (count + m))) (grid (start + (count + m)) j) =
+          λ m place value m-in where-is is.
+            let early : k + m < start + 12 = omega only (m-in, test, panel) in
+            ap₂ (mul binary64)
+              (sym (read work place value tables.nought is) ∙ ap (tables.item work) where-is
+                ∙ old.early (k + m) early ∙ sym ((late i (k + m) i-in (omega only (early, room))).0 early))
+              (old.done grid late (k + m) j (omega only (m-in, test, row)) j-in)
+              ∙ ap (λ it. mul binary64 (grid i it) (grid it j)) (omega only from) in
+        step.0 j j-in ∙ drawn-late end by (now i j) (λ m. now (k + m) j) j (omega only (low, end-is))
+          ∙ four-steps (λ n. specs.chain grid i j start n (begin i j)) (λ n. mul binary64 (grid i (start + n)) (grid (start + n) j)) count (now i j)
+              (mul binary64 by.0 (now (k + 0) j)) (mul binary64 by.1 (now (k + 1) j))
+              (mul binary64 by.2 (now (k + 2) j)) (mul binary64 by.3 (now (k + 3) j))
+              (λ _. refl) (old.here grid late j low j-in)
+              (factor 0 at by.0 (omega) (omega only at-is) known.element-work.is
+                ∙ ap (λ it. mul binary64 (grid i (start + it)) (grid (start + it) j)) (omega))
+              (factor 1 (at + 1) by.1 (omega) (omega only at-is) known.element-work-2.is)
+              (factor 2 (at + 2) by.2 (omega) (omega only at-is) known.element-work-3.is)
+              (factor 3 (at + 3) by.3 (omega) (omega only at-is) known.element-work-4.is)
+          ∙ ap (λ it. specs.chain grid i j start it (begin i j)) (let more : count + 4 ≡ known.k.result - start = omega only (from, next) in more);
+      rest = λ m j over m-in j-in. kept m j j-in (omega only over) ∙ old.rest m j over m-in j-in;
+    }
+
 pub catch_up-loop-k-preserved : goal.catch_up-loop-k-preserved-goal
 catch_up-loop-k-preserved known =
     let old = known.loop-k.invariant in
@@ -609,11 +672,12 @@ catch_up-loop-k-preserved known =
     let k = known.loop-k.k in
     let by = known.element-work.value in
     let i-in = known.loop-i-test.is in
-    let i-end = known.if-i-end.is in
+    let row = old.row in
+    let panel = old.panel in
     let test = known.loop-k-test.is in
     let from = old.from in
     let next = known.k.is in
-    let step = known.reduce.ensures.reduced size now i-in (omega only (test, i-in)) (λ _ _ _ _. refl) in
+    let step = known.reduce.ensures.reduced size now i-in (omega only (test, row, i-in)) (λ _ _ _ _. refl) in
     let line : ℕ → Float = λ j. specs.lessened end by (now i j) (now k j) j in
     let away : (m j : ℕ) → m < size → j < size → m ≢ i → tables.cells size new m j ≡ now m j =
       λ m j m-in j-in differ. step m j m-in j-in ∙ no (eqb m i) (specs.part size (line j) (now i j) j) (now m j) (not-same m i differ) in
@@ -624,6 +688,8 @@ catch_up-loop-k-preserved known =
     record {
       from = omega only (from, next);
       inside = omega only (test, next);
+      row = row;
+      panel = panel;
       long = known.reduce.ensures.long ∙ old.long;
       done = λ grid late m j less j-in. away m j (omega only (less, i-in)) j-in (omega only less) ∙ old.done grid late m j less j-in;
       early = λ j less.
@@ -631,12 +697,12 @@ catch_up-loop-k-preserved known =
       here = λ grid late j low j-in.
         let count = k - start in
         let place : k ≡ start + count = omega only from in
-        let k-end : k < start + 4 = omega only (test, i-end, end-is) in
+        let k-end : k < start + 12 = omega only (test, panel) in
         let by-is : by ≡ grid i k =
           sym (read work (i * size + k) by tables.nought known.element-work.is) ∙ old.early k k-end
             ∙ sym ((late i k i-in (omega only (k-end, room))).0 k-end) in
         here j j-in ∙ lessened-late end by (now i j) (now k j) j (omega only (low, end-is))
-          ∙ ap₂ (sub binary64) (old.here grid late j low j-in) (ap₂ (mul binary64) by-is (old.done grid late k j test j-in))
+          ∙ ap₂ (sub binary64) (old.here grid late j low j-in) (ap₂ (mul binary64) by-is (old.done grid late k j (omega only (test, row)) j-in))
           ∙ ap (λ it. sub binary64 (specs.chain grid i j start count (begin i j)) (mul binary64 (grid i it) (grid it j))) place
           ∙ ap (λ it. specs.chain grid i j start it (begin i j)) (let more : suc count ≡ known.k.result - start = omega only (from, next) in more);
       rest = λ m j over m-in j-in. away m j m-in j-in (omega only over) ∙ old.rest m j over m-in j-in;
@@ -649,95 +715,42 @@ catch_up-loop-i-preserved known =
     let size = args.size in
     let start = args.start in
     let begin = tables.cells size args.work.old in
-    let work = known.loop-i.work in
-    let now = tables.cells size work in
-    let new = known.if-i-end.work in
-    let end = known.end.result in
     let end-is = known.end.is in
     let i = known.loop-i.i in
     let i-in = known.loop-i-test.is in
     let from = old.from in
     let next = known.i-2.is in
-    let room = known.requires.inside in
-    let After : List Float → Type 0 = λ new.
-      (length new ≡ length args.work.old)
-        × ((grid : tables.Grid) → specs.Late size start (start + 4) (start + 4) grid begin → (m j : ℕ) → m < suc i → j < size → tables.cells size new m j ≡ grid m j)
-        × ((m j : ℕ) → i < m → m < size → j < size → tables.cells size new m j ≡ begin m j) in
-    let all : After new = elim known.if-i-end.branch [
-      | inl way ↦
-          let last = way.loop-k.invariant in
-          let stop = way.loop-k-test.is in
-          let bound = last.inside in
-          let k-is : way.loop-k.k ≡ i = omega only (stop, bound) in
-          let i-end = way.if-i-end.is in
-          subst After (sym way.work-is)
-            ( last.long
-            , (λ grid late m j less j-in. elim (last-or m i less) [
-                | inl under ↦ last.done grid late m j under j-in
-                | inr same ↦ subst (λ it. tables.cells size way.loop-k.work it j ≡ grid it j) (sym same)
-                    (elim (order-of j (start + 4)) [
-                      | inl early ↦ last.early j early ∙ sym ((late i j i-in j-in).0 early)
-                      | inr rest ↦
-                          let low : start + 4 ≤ j = elim rest [ inl same ↦ omega only same | inr over ↦ omega only over ] in
-                          last.here grid late j low j-in
-                            ∙ ap (λ it. specs.chain grid i j start it (begin i j))
-                                (ap (λ it. it - start) k-is ∙ sym (owing-low start (start + 4) i (omega only (i-end, end-is))))
-                            ∙ sym ((late i j i-in j-in).1 low)
-                      ])
-                ])
-            , last.rest )
-      | inr way ↦
-          let i-end = way.if-i-end.is in
-          let at = way.at.result in
-          let at-is = way.at.is in
-          let by : Float × Float × Float × Float =
-            (way.element-work.value, way.element-work-2.value, way.element-work-3.value, way.element-work-4.value) in
-          let step = way.reduce_four.ensures.drawn in
-          let after = way.borrow-reduce_four.new in
-          let kept : (m j : ℕ) → j < size → m ≢ i → tables.cells size after m j ≡ now m j =
-            λ m j j-in differ. four-cells size i start by end work after step m j j-in differ in
-          subst After (sym way.work-is)
-            ( way.reduce_four.ensures.long ∙ old.long
-            , (λ grid late m j less j-in. elim (last-or m i less) [
-                | inl under ↦ kept m j j-in (omega only under) ∙ old.done grid late m j under j-in
-                | inr same ↦ subst (λ it. tables.cells size after it j ≡ grid it j) (sym same)
-                    (elim (order-of j (start + 4)) [
-                      | inl early ↦
-                          step.0 j j-in ∙ drawn-early end by (now i j) (λ m. now (start + m) j) j (omega only (early, end-is))
-                            ∙ old.rest i j (omega) i-in j-in ∙ sym ((late i j i-in j-in).0 early)
-                      | inr rest ↦
-                          let low : start + 4 ≤ j = elim rest [ inl same ↦ omega only same | inr over ↦ omega only over ] in
-                          let factor : (m place : ℕ) (value : Float) → m < 4 → place ≡ i * size + (start + m) → get_elem? work place ≡ Some value
-                              → mul binary64 value (now (start + m) j) ≡ mul binary64 (grid i (start + m)) (grid (start + m) j) =
-                            λ m place value m-in where-is is.
-                              ap₂ (mul binary64)
-                                (sym (read work place value tables.nought is) ∙ ap (tables.item work) where-is
-                                  ∙ old.rest i (start + m) (omega) i-in (omega only (m-in, room))
-                                  ∙ sym ((late i (start + m) i-in (omega only (m-in, room))).0 (omega only m-in)))
-                                (old.done grid late (start + m) j (omega only (m-in, i-end, end-is)) j-in) in
-                          step.0 j j-in ∙ drawn-late end by (now i j) (λ m. now (start + m) j) j (omega only (low, end-is))
-                            ∙ four-steps (λ n. specs.chain grid i j start n (begin i j)) (λ n. mul binary64 (grid i (start + n)) (grid (start + n) j)) 0 (now i j)
-                                (mul binary64 by.0 (now (start + 0) j)) (mul binary64 by.1 (now (start + 1) j))
-                                (mul binary64 by.2 (now (start + 2) j)) (mul binary64 by.3 (now (start + 3) j))
-                                (λ _. refl) (old.rest i j (omega) i-in j-in)
-                                (factor 0 at by.0 (omega) (omega only at-is) way.element-work.is)
-                                (factor 1 (at + 1) by.1 (omega) (omega only at-is) way.element-work-2.is)
-                                (factor 2 (at + 2) by.2 (omega) (omega only at-is) way.element-work-3.is)
-                                (factor 3 (at + 3) by.3 (omega) (omega only at-is) way.element-work-4.is)
-                            ∙ ap (λ it. specs.chain grid i j start it (begin i j))
-                                (let four : 4 ≡ start + 4 - start = omega in four ∙ sym (owing-high start (start + 4) i (omega only (i-end, end-is))))
-                            ∙ sym ((late i j i-in j-in).1 low)
-                      ])
-                ])
-            , (λ m j over m-in j-in. kept m j j-in (omega only over) ∙ old.rest m j (omega only over) m-in j-in) )
-      ] in
-    let more : (m : ℕ) → m < known.i-2.result → m < suc i = λ m less. omega only (less, next) in
+    let last = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let stop = known.loop-k-test.is in
+    let bound = last.inside in
+    let k-is : k ≡ known.if-i-end.stop = omega only (stop, bound) in
+    let count : k - start ≡ specs.owing start (start + 12) i =
+      elim known.if-i-end.branch [
+        | inl way ↦
+            let under = way.if-i-end.is in
+            ap (λ it. it - start) (k-is ∙ way.stop-is) ∙ sym (owing-low start (start + 12) i (omega only (under, end-is)))
+        | inr way ↦
+            let over = way.if-i-end.is in
+            ap (λ it. it - start) (k-is ∙ way.stop-is ∙ end-is) ∙ sym (owing-high start (start + 12) i (omega only (over, end-is)))
+        ] in
     record {
       from = omega only (from, next);
       inside = omega only (i-in, next);
-      long = all.0;
-      done = λ grid late m j less j-in. all.1 grid late m j (more m less) j-in;
-      rest = λ m j low m-in j-in. all.2 m j (omega only (low, next)) m-in j-in;
+      long = last.long;
+      done = λ grid late m j less j-in. elim (last-or m i (omega only (less, next))) [
+        | inl under ↦ last.done grid late m j under j-in
+        | inr same ↦ subst (λ it. tables.cells size known.loop-k.work it j ≡ grid it j) (sym same)
+            (elim (order-of j (start + 12)) [
+              | inl early ↦ last.early j early ∙ sym ((late i j i-in j-in).0 early)
+              | inr rest ↦
+                  let low : start + 12 ≤ j = elim rest [ inl same ↦ omega only same | inr over ↦ omega only over ] in
+                  last.here grid late j low j-in
+                    ∙ ap (λ it. specs.chain grid i j start it (begin i j)) count
+                    ∙ sym ((late i j i-in j-in).1 low)
+              ])
+        ];
+      rest = λ m j low m-in j-in. last.rest m j (omega only (low, next)) m-in j-in;
     }
 
 pub copied-loop-k-preserved : goal.copied-loop-k-preserved-goal
@@ -797,9 +810,9 @@ unbounded-loop-k-preserved known =
         ];
     }
 
-ended : (size start end : ℕ) → (end ≡ size) ⊎ ((end ≡ start + 4) × (end ≤ size)) → end ≤ size
+ended : (size start end : ℕ) → (end ≡ size) ⊎ ((end ≡ start + 12) × (end ≤ size)) → end ≤ size
 ended size start end (inl same) = omega only same
-ended size start end (inr four) = four.1
+ended size start end (inr panel) = panel.1
 
 pub impl-Lu-new-returns-in-Err-clause-told : goal.impl-Lu-new-returns-in-Err-clause-told-goal
 impl-Lu-new-returns-in-Err-clause-told known =
@@ -925,7 +938,7 @@ impl-Lu-new-loop-k-preserved known =
     let k' = known.k.result in
     let Ends : List Float → ℕ → ℕ → Type 0 = λ work start end.
       (length work ≡ size * size) × (start ≤ k')
-        × ((end ≡ size) ⊎ ((end ≡ start + 4) × (end ≤ size)))
+        × ((end ≡ size) ⊎ ((end ≡ start + 12) × (end ≤ size)))
         × ((k' < end) ⊎ ((k' ≡ size) × (end ≡ size)))
         × specs.Late size start end (suc k) after (tables.cells size work) in
     let ends : Ends known.after-if-k-end.work known.after-if-k-end.start known.after-if-k-end.end =
@@ -933,22 +946,22 @@ impl-Lu-new-loop-k-preserved known =
         | inl way ↦
             let at-end = way.if-k-end.is in
             let more = way.if-k-size.is in
-            let end-is : end ≡ start + 4 = elim old.block [ inl whole ↦ absurd (omega only (whole, at-end, more)) | inr four ↦ four.0 ] in
-            let done-is : suc k ≡ start + 4 = omega only (next, at-end, end-is) in
+            let end-is : end ≡ start + 12 = elim old.block [ inl whole ↦ absurd (omega only (whole, at-end, more)) | inr panel ↦ panel.0 ] in
+            let done-is : suc k ≡ start + 12 = omega only (next, at-end, end-is) in
             let new = way.borrow-deref_mut-then-k-size.new in
-            let ready : specs.Late size start (start + 4) (start + 4) after (tables.cells size way.deref_mut-then-k-size.result.old) =
-              subst (λ it. specs.Late size start (start + 4) (start + 4) after (tables.cells size it)) (sym way.deref_mut-then-k-size.ensures.before)
-                (subst (λ it. specs.Late size start (start + 4) it after (tables.cells size next-work)) done-is
+            let ready : specs.Late size start (start + 12) (start + 12) after (tables.cells size way.deref_mut-then-k-size.result.old) =
+              subst (λ it. specs.Late size start (start + 12) (start + 12) after (tables.cells size it)) (sym way.deref_mut-then-k-size.ensures.before)
+                (subst (λ it. specs.Late size start (start + 12) it after (tables.cells size next-work)) done-is
                   (subst (λ it. specs.Late size start it (suc k) after (tables.cells size next-work)) end-is named)) in
             let caught : tables.Agrees size size after new =
               subst (tables.Agrees size size after) way.deref_mut-then-k-size.ensures.after (way.catch_up.ensures.caught after ready) in
             let new-long : length new ≡ size * size =
               ap length (sym way.deref_mut-then-k-size.ensures.after) ∙ way.catch_up.ensures.long ∙ ap length way.deref_mut-then-k-size.ensures.before ∙ long in
-            let end' = way.if-size-lt4-then-k-size.value in
-            let bounds : ((end' ≡ size) ⊎ ((end' ≡ k' + 4) × (end' ≤ size))) × (k' < end') =
-              elim way.if-size-lt4-then-k-size.branch [
+            let end' = way.if-size-lt12-then-k-size.value in
+            let bounds : ((end' ≡ size) ⊎ ((end' ≡ k' + 12) × (end' ≤ size))) × (k' < end') =
+              elim way.if-size-lt12-then-k-size.branch [
                 | inl few ↦ let is = few.value-is in (inl is, omega only (is, more))
-                | inr many ↦ let is = many.value-is in let room = many.if-size-lt4-then-k-size.is in (inr (is, omega only (is, room, more)), omega only is)
+                | inr many ↦ let is = many.value-is in let room = many.if-size-lt12-then-k-size.is in (inr (is, omega only (is, room, more)), omega only is)
                 ] in
             subst (λ it. Ends it known.after-if-k-end.start known.after-if-k-end.end) (sym way.work-is)
               (subst (λ it. Ends new it known.after-if-k-end.end) (sym way.start-is)

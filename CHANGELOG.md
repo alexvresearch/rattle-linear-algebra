@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Factor dense square matrices in panels of twelve columns. Each trailing row
+  now gets up to three four-row updates per visit, in the same arithmetic order.
+
 - Read real eigenvalues and conjugate pairs from [standard real Schur
   form](API.md#real-schur-eigenvalues) with `schur_values`.
   See the [damped oscillator example](examples/schur.rt).

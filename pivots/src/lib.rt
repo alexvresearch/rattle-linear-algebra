@@ -181,31 +181,32 @@ fn clear(work: &mut [Float], size: usize, k: usize, to: usize)
     }
 }
 
-/// Four columns from `start` on are cleared. Do in the columns after them what
-/// clearing those would have done there, four rows at a time.
+/// Apply the twelve cleared columns to the rest of each row. Within the
+/// panel, only earlier rows contribute. Below it, all twelve contribute.
 fn catch_up(work: &mut [Float], size: usize, start: usize)
     requires square { length work.old ≡ size * size }
-    requires inside { start + 4 ≤ size }
+    requires inside { start + 12 ≤ size }
     ensures long { length work.new ≡ length work.old }
     ensures caught {
-        (grid : tables.Grid) → specs.Late size start (start + 4) (start + 4) grid (tables.cells size work.old)
+        (grid : tables.Grid) → specs.Late size start (start + 12) (start + 12) grid (tables.cells size work.old)
         → tables.Agrees size size grid work.new
     }
 {
-    let end = start + 4;
+    let end = start + 12;
     let mut i = start + 1;
     while i < size {
-        if i < end {
-            let mut k = start;
-            while k < i {
-                let by = work[i * size + k];
-                reduce(work, size, i, k, by, end, size);
-                k += 1;
-            }
-        } else {
-            let at = i * size + start;
+        let stop = if i < end { i } else { end };
+        let mut k = start;
+        while stop - k >= 4 {
+            let at = i * size + k;
             let by = (work[at], work[at + 1], work[at + 2], work[at + 3]);
-            reduce_four(work, size, i, start, by, end);
+            reduce_four(work, size, i, k, by, end);
+            k += 4;
+        }
+        while k < stop {
+            let by = work[i * size + k];
+            reduce(work, size, i, k, by, end, size);
+            k += 1;
         }
         i += 1;
     }
@@ -297,7 +298,7 @@ impl Lu {
         let mut odd = false;
         // Columns from `end` on still wait for the ones cleared since `start`.
         let mut start = 0usize;
-        let mut end = if size < 4 { size } else { 4 };
+        let mut end = if size < 12 { size } else { 12 };
         let mut k = 0usize;
         while k < size {
             let p = match pivot(&work, size, k) {
@@ -316,7 +317,7 @@ impl Lu {
             if k == end && k < size {
                 catch_up(&mut work, size, start);
                 start = k;
-                end = if size - k < 4 { size } else { k + 4 };
+                end = if size - k < 12 { size } else { k + 12 };
             }
         }
         let cells = settled(&work);

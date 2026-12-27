@@ -12,7 +12,7 @@ under Rosetta on an Apple M4 Pro.
 | Area | Supported today | Limits |
 | --- | --- | --- |
 | Matrices | Dense `f64` matrices, products, sums, trace, norms | One thread. No views of a part of a matrix |
-| Systems | LU with row swaps, Cholesky, inverse, determinant | LU processes up to four columns at a time. A solve took 2.0 times as long as NumPy. |
+| Systems | LU with row swaps, Cholesky, inverse, determinant | LU processes up to twelve columns at a time. A solve took 2.0 times as long as NumPy. |
 | [General bands](API.md#general-bands) | Reusable compact LU factors with partial pivoting and multiple target columns | The upper factor reserves room for fill from row swaps. |
 | [Tridiagonal systems](API.md#tridiagonal-systems) | Reusable LU factors stored in three bands | No row exchanges. A zero pivot stops factorization. |
 | [Triangular systems](docs/README.md#solve-a-triangular-system) | Solve lower or upper triangles with a dense matrix and a vector, or [compact bands](API.md#triangular-bands) and one or more target columns | Every row of a compact table has the same width, with padding at the edges. |

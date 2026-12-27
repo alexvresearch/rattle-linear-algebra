@@ -74,6 +74,12 @@ fn main() {
             assert_eq!(Lu::new(&Matrix::new(2, 2, cells).unwrap()).unwrap_err(), Error::NonFinite);
         }
     }
+    // The last pivot is inspected after two full panels.
+    for (last, error) in [(0.0, Error::Singular), (f64::INFINITY, Error::NonFinite)] {
+        let mut cells = Matrix::identity(25).unwrap().data().to_vec();
+        cells[24 * 25 + 24] = last;
+        assert_eq!(Lu::new(&Matrix::new(25, 25, cells).unwrap()).unwrap_err(), error);
+    }
     assert_eq!(factor.solve(&[1.0]).unwrap_err(), Error::Shape);
     assert_eq!(factor.solve_matrix(&b).unwrap_err(), Error::Shape);
     let none = Lu::new(&Matrix::identity(0).unwrap()).unwrap();
@@ -132,7 +138,7 @@ fn main() {
     // textbook loops: ones, repeated columns, wide ranges, near zero and random.
     let mut solved = 0usize;
     let mut refused = 0usize;
-    for size in [1usize, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 31, 32, 33, 50] {
+    for size in [1usize, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 31, 32, 33, 50, 23, 24, 25, 47, 48, 49, 71, 72, 73] {
         let mut kind = 0usize;
         while kind < 7 {
             let mut cells = Vec::new();
@@ -155,7 +161,7 @@ fn main() {
             match (Lu::new(&Matrix::new(size, size, cells.clone()).unwrap()), plainly(size, &cells)) {
                 (Ok(factor), Some((work, order))) => {
                     n = 0;
-                    while n < size * size { assert_eq!(factor.data()[n], work[n], "size {} kind {}", size, kind); n += 1; }
+                    while n < size * size { assert_eq!(factor.data()[n].to_bits(), work[n].to_bits(), "size {} kind {}", size, kind); n += 1; }
                     assert_eq!(factor.order(), &order[..]);
                     solved += 1;
                 }
