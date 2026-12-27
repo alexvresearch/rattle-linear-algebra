@@ -1,6 +1,8 @@
 # Regional production forecast
 
-[Latest comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
+[Latest comparison · Handling short LU blocks in groups of 24 columns](workload-tail.md)
+
+[Previous comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
 
 [Previous comparison · Short row updates in dense LU](workload-clear.md)
 

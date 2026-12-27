@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Handle a remaining block of 24 LU columns with a fixed loop bound.
+  See the [forecast comparison](benches/workload-tail.md) at five sizes.
+
 - Apply six LU row updates in blocks of 32 columns with a shorter
   final block. See the [production forecast](benches/workload-panels.md)
   for comparisons at five matrix sizes.

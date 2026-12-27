@@ -86,6 +86,10 @@ fn lessen_six(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Floa
         band(line, rows, by, j, j + 32);
         j += 32;
     }
+    if j < width && width - j >= 24 {
+        band(line, rows, by, j, j + 24);
+        j += 24;
+    }
     if j < width {
         band(line, rows, by, j, width);
     }

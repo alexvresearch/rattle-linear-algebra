@@ -187,7 +187,7 @@ fn main() {
         let factor = Lu::new(&a).unwrap();
         // Compare substitution near the ends of one, two and four panels.
         if (size >= 5 && size <= 7) || (size >= 11 && size <= 13) || (size >= 23 && size <= 25) {
-            for width in [24usize, 31, 32, 33, 63, 64, 65] {
+            for width in [23usize, 24, 25, 31, 32, 33, 55, 56, 57, 63, 64, 65] {
                 let mut rhs = Vec::new();
                 while rhs.len() < size * width {
                     let at = rhs.len();
@@ -234,11 +234,12 @@ fn main() {
     // textbook loops: ones, repeated columns, wide ranges, near zero and random.
     let mut solved = 0usize;
     let mut refused = 0usize;
-    // After six pivots, sizes 37–39 and 69–71 leave one or two 32-column
-    // blocks, with one column missing, exactly enough, or one extra.
+    // After six pivots, cross the 24- and 32-column boundaries both
+    // immediately (sizes 29–31 and 37–39) and after one full block
+    // (sizes 61–63 and 69–71).
     for size in [
-        1usize, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 23, 24, 25, 31, 32, 33,
-        37, 38, 39, 47, 48, 49, 50, 69, 70, 71, 72, 73,
+        1usize, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 23, 24, 25, 29, 30, 31, 32, 33,
+        37, 38, 39, 47, 48, 49, 50, 61, 62, 63, 69, 70, 71, 72, 73,
     ] {
         let mut kind = 0usize;
         while kind < 7 {
