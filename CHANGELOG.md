@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `pack_lower_band` and `pack_upper_band` to extract compact bands
+  from square matrices for [solves with several targets](examples/triangular.rt).
+
 - Add `Lu::solve_finite` and `Lu::solve_matrix_finite`. Both return
   `Error::NonFinite` for an infinite or NaN answer. The original solves
   keep their behavior. See the [production forecast](examples/forecast.rt).

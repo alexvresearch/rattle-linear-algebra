@@ -211,6 +211,20 @@ in a four-row system.
    divide by the diagonal. Each operation rounds to `f64`. Return
    `NonFinite` if any solution entry is infinite or NaN.
 
+To extract a band from a square dense matrix on `main` after `0.2.1`,
+call `pack_lower_band(&matrix, width)` or `pack_upper_band(&matrix, width)`.
+The result has one row per input row and `width` columns in the layout
+above, with positive zero in every padding cell. Width includes the
+diagonal. Use `1` for the diagonal alone or `matrix.rows()` for the whole
+triangle.
+
+Both return `Shape` for a nonsquare matrix, a width larger than the row
+count or a zero width on a nonempty matrix. A 0 × 0 matrix accepts width
+zero. Packing copies the selected entries, including signed zeros and
+nonfinite values. It ignores all other entries, even nonzero coefficients
+farther from the diagonal. Choose a width that covers every coefficient
+you need. The solver checks the diagonal and solution when you use the band.
+
 The coefficient table uses `n * w` cells. The solver allocates just the
 `n * p` result cells. Work is linear in `n` for fixed `w` and `p`.
 

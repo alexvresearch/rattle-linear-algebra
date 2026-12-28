@@ -296,3 +296,18 @@ replay_windows = record {
     done : now.work.old ≡ window.replayed now.args.work.old now.by.now now.order.now now.size now.width now.lower now.k;
   };
 }
+
+abbrev pub pack_band : goal.pack_band-given {0}
+pack_band = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.input.now.height;
+    long : length now.out ≡ now.i * now.width;
+    done : now.out ≡ specs.packed now.upper now.input.now now.width now.i;
+  };
+  loop-d = λ now. record {
+    inside : now.d ≤ now.width;
+    long : length now.out ≡ now.i * now.width + now.d;
+    done : now.out ≡ specs.pack_line now.upper now.input.now now.i
+        (specs.packed now.upper now.input.now now.width now.i) now.d;
+  };
+}

@@ -492,6 +492,57 @@ impl TridiagonalLu {
     }
 }
 
+fn packed_cell(upper: bool, input: &Matrix, i: usize, d: usize) -> f64
+    requires square { input.now.height ≡ input.now.width }
+    requires inside { i < input.now.height }
+    ensures { result ≡ specs.packed_cell upper input.now i d }
+{
+    let size = input.cols();
+    if upper {
+        if d >= size - i { return 0.0; }
+        return coefficient(input.data(), size, false, i, i + d);
+    }
+    if i < d { return 0.0; }
+    coefficient(input.data(), size, false, i, i - d)
+}
+
+fn pack_band(upper: bool, input: &Matrix, width: usize) -> Result<Matrix, Error>
+    ensures packed { (it : _) → result ≡ Ok it → specs.PackedBand upper input.now width it }
+    ensures told { (error : _) → result ≡ Err error → specs.PackFailure input.now width error }
+{
+    let size = input.rows();
+    if size != input.cols() || width > size || (width == 0 && size > 0) {
+        return Err(Error::Shape);
+    }
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < size {
+        let mut d = 0usize;
+        while d < width {
+            out.push(packed_cell(upper, input, i, d));
+            d += 1;
+        }
+        i += 1;
+    }
+    Matrix::new(size, width, out)
+}
+
+/// Extract the diagonal and nearest lower diagonals, `width` in total.
+pub fn pack_lower_band(input: &Matrix, width: usize) -> Result<Matrix, Error>
+    ensures packed { (it : _) → result ≡ Ok it → specs.PackedBand false input.now width it }
+    ensures told { (error : _) → result ≡ Err error → specs.PackFailure input.now width error }
+{
+    pack_band(false, input, width)
+}
+
+/// Extract the diagonal and nearest upper diagonals, `width` in total.
+pub fn pack_upper_band(input: &Matrix, width: usize) -> Result<Matrix, Error>
+    ensures packed { (it : _) → result ≡ Ok it → specs.PackedBand true input.now width it }
+    ensures told { (error : _) → result ≡ Err error → specs.PackFailure input.now width error }
+{
+    pack_band(true, input, width)
+}
+
 /// Check shape before reading pivots, even for a target with zero columns.
 fn check_band(bands: &Matrix, count: usize) -> Result<(), Error>
     ensures {

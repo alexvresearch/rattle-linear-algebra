@@ -83,6 +83,19 @@ week to the end, use `solve_upper(&sums.transpose(), &[46., 34., 15.])`
 to recover the same counts. Run [both solves](../examples/triangular.rt)
 with `./run examples/triangular.rt` on `main`.
 
+For several shops, put a shop in each target column. On `main` after
+`0.2.1`, the same [example](../examples/triangular.rt) packs the full
+triangle and solves for both shops at once.
+
+```rust
+let lower = pack_lower_band(&sums, sums.rows()).unwrap();
+let through = Matrix::new(3, 2, vec![12., 1., 31., 6., 46., 9.]).unwrap();
+let shops = solve_lower_band(&lower, &through).unwrap();
+```
+
+The second shop took 1, 5 and 3 orders. Keep the packed matrix for
+later reports. For a shorter window, pack just the diagonals it spans.
+
 Each call reads the diagonal and its own side of the matrix. The other
 side can even contain NaN. For a Cholesky factor use `Cholesky::solve`.
 For least squares one equation at a time use `Triangle`. The [API

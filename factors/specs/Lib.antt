@@ -10,7 +10,7 @@ from RattleIeee.Float use Float, binary64
 from native.Bool use ltb
 from native.List use length
 from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List
+from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
 
@@ -304,3 +304,30 @@ WindowUnsolved upper by order lower target error =
     WrongLength target.height upper.height error
       ⊎ ((error ≡ NonFinite) × (target.height ≡ upper.height)
         × ((out : List Float) × WindowSolution upper by order lower target out × Broken out))
+
+-- Diagonal first, then successively more distant neighbours. A row
+-- ends in positive zero padding when the band reaches the matrix edge.
+abbrev pub packed_cell : Bool → Matrix → ℕ → ℕ → Float
+packed_cell upper input i d =
+    cond upper (cond (ltb d (input.width - i)) (cell input i (i + d)) nought)
+               (cond (ltb i d) nought (cell input i (i - d)))
+
+abbrev pub pack_line : Bool → Matrix → ℕ → List Float → ℕ → List Float
+pack_line upper input i start zero = start
+pack_line upper input i start (suc d) =
+    pack_line upper input i start d ++ packed_cell upper input i d ∷ []
+
+abbrev pub packed : Bool → Matrix → ℕ → ℕ → List Float
+packed upper input width zero = []
+packed upper input width (suc i) =
+    pack_line upper input i (packed upper input width i) width
+
+abbrev pub PackedBand : Bool → Matrix → ℕ → Matrix → Type 0
+PackedBand upper input width out =
+    (input.height ≡ input.width) × (width ≤ input.height) × (0 < input.height → 0 < width)
+      × (out.height ≡ input.height) × (out.width ≡ width)
+      × (out.values ≡ packed upper input width input.height)
+
+abbrev pub PackFailure : Matrix → ℕ → Error → Type 0
+PackFailure input width error =
+    (error ≡ Shape) × ((input.height ≢ input.width) ⊎ (input.height < width) ⊎ ((width ≡ 0) × (0 < input.height)))
