@@ -44,9 +44,11 @@ indices, integer overflow and panics in the library's own code.
 | [singular](singular/src/lib.rt) | Every rotation, that the values are in order, and that the method stopped because a whole round found nothing to rotate. Also the rank, every entry of a solution and every cell of the pseudo-inverse |
 | [rotations](rotations/src/lib.rt) | Every cell after two rows or columns are turned into each other, and an order that has each place once. Only the crates inside use it |
 
-Dense LU groups six columns per panel and applies up to six rows at once. The
-contracts describe the plain one-at-a-time method, so the proofs also show that
-both give the same bits. The tests compare the two on awkward matrices.
+Dense LU packs up to six active columns in a temporary buffer. Pivot
+swaps update both the matrix and the buffer. The [proofs](pivots/proofs/Lib.antt)
+relate each packed column to the one-at-a-time elimination in the contract.
+The [tests](pivots/tests/main.rt) compare the factors bit for bit and check
+the row order through swaps and partially filled final panels.
 
 For each error, the contract also says what was wrong with the input.
 

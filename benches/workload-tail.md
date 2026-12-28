@@ -1,5 +1,7 @@
 # Handling short LU blocks in groups of 24 columns
 
+[Latest comparison · Packing the active LU panel](workload-packed.md)
+
 The [factorization and solve](../pivots/src/lib.rt) subtract six
 scaled rows at a time. After each run of 32-column blocks, a remainder
 of 24 to 31 columns now starts with one fixed block of 24. Any shorter

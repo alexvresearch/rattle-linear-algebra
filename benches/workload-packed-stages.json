@@ -1,0 +1,91 @@
+{
+  "samples_ns": [
+    {
+      "before": {
+        "factor": 17788017,
+        "solve": 1865757
+      },
+      "after": {
+        "factor": 17330058,
+        "solve": 1850756
+      }
+    },
+    {
+      "after": {
+        "factor": 17376724,
+        "solve": 1853590
+      },
+      "before": {
+        "factor": 17847893,
+        "solve": 1879923
+      }
+    },
+    {
+      "before": {
+        "factor": 17754601,
+        "solve": 1866423
+      },
+      "after": {
+        "factor": 17389183,
+        "solve": 1881923
+      }
+    },
+    {
+      "after": {
+        "factor": 17488350,
+        "solve": 1920298
+      },
+      "before": {
+        "factor": 17883102,
+        "solve": 1884131
+      }
+    },
+    {
+      "before": {
+        "factor": 17841434,
+        "solve": 1933132
+      },
+      "after": {
+        "factor": 17368433,
+        "solve": 1854090
+      }
+    },
+    {
+      "after": {
+        "factor": 17578226,
+        "solve": 1896215
+      },
+      "before": {
+        "factor": 18228436,
+        "solve": 2095423
+      }
+    },
+    {
+      "before": {
+        "factor": 17776142,
+        "solve": 1843090
+      },
+      "after": {
+        "factor": 17299850,
+        "solve": 1873673
+      }
+    }
+  ],
+  "medians_ms": {
+    "before": {
+      "factor": 17.841434,
+      "solve": 1.879923
+    },
+    "after": {
+      "factor": 17.376724,
+      "solve": 1.873673
+    }
+  },
+  "check": {
+    "values": 18432,
+    "max_abs_error": 6.821210263296962e-12,
+    "rattle_residual": 7.590149870672034e-15,
+    "scipy_residual": 5.887497834038062e-15
+  },
+  "output_sha256": "bd26ed5b2719844a55f67c240f29fec152c7ac842f223560ab8fb6566d077d16"
+}

@@ -1,6 +1,6 @@
 # Dense LU updates
 
-[Latest comparison · Handling short LU blocks in groups of 24 columns](workload-tail.md)
+[Latest comparison · Packing the active LU panel](workload-packed.md)
 
 [Previous comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
 

@@ -101,7 +101,13 @@ helps to choose a method.
 
 ## Benchmarks
 
-Times in **milliseconds** on one core. Lower is faster. NumPy calls OpenBLAS,
+For a [24-month production forecast](benches/workload-packed.md), Rattle
+factored the 768-row system and solved for all 24 months in about 19 ms.
+SciPy took about 16 ms. At 1,024 rows the order reversed. See the
+[measurements at five sizes](benches/workload-packed.md#other-matrix-sizes)
+for medians, ranges and the cost of temporary storage.
+
+The earlier comparisons below use **milliseconds** on one core. NumPy calls OpenBLAS,
 which is tuned by hand for each processor.
 
 | Operation | Size | Rattle | NumPy |

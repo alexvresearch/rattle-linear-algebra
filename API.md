@@ -31,8 +31,10 @@ length. Both can overflow for very large numbers.
 
 ## Square systems
 
-`Lu` works for any square matrix that is not singular. It picks the largest
-cell of each column as the pivot. Keep it to solve several times.
+`Lu` works for any square matrix that is not singular. It chooses
+the first remaining row with the largest absolute value in each pivot
+column. Factorization uses a temporary buffer of six columns. Keep the
+factor to solve several systems with the same coefficients.
 
 | Call | Result |
 | --- | --- |

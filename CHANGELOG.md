@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pack six active columns together for pivot selection and elimination.
+  The [LU comparison](benches/workload-packed.md) shows timings and extra
+  workspace at five matrix sizes.
+
 - Handle a remaining block of 24 LU columns with a fixed loop bound.
   See the [forecast comparison](benches/workload-tail.md) at five sizes.
 

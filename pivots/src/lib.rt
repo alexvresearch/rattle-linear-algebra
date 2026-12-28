@@ -167,23 +167,74 @@ fn swap_rows(table: &mut [Float], width: usize, a: usize, b: usize)
     }
 }
 
-/// The row to swap with row `k`: the first with the largest cell in column `k`.
-fn pivot(work: &[Float], size: usize, k: usize) -> Result<usize, Error>
+/// Copy the active panel into consecutive columns.
+#[inline(always)]
+fn pack(work: &[Float], stash: &mut [Float], size: usize, start: usize, end: usize)
     requires square { length work.now ≡ size * size }
+    requires room { length stash.old ≡ 6 * size }
+    requires bounds { (start ≤ end) × (end ≤ size) × (end ≤ start + 6) }
+    ensures long { length stash.new ≡ length stash.old }
+    ensures loaded {
+        (i j : ℕ) → start ≤ i → i < size → start ≤ j → j < end →
+            tables.cells size stash.new (j - start) i ≡ tables.cells size work.now i j
+    }
+{
+    let mut i = start;
+    while i < size {
+        let mut d = 0usize;
+        while d < 6 && d < end - start {
+            stash[d * size + i] = work[i * size + start + d];
+            d += 1;
+        }
+        i += 1;
+    }
+}
+
+/// Copy the completed panel back into its rows.
+#[inline(always)]
+fn unpack(work: &mut [Float], stash: &[Float], size: usize, start: usize, end: usize)
+    requires square { length work.old ≡ size * size }
+    requires room { length stash.now ≡ 6 * size }
+    requires bounds { (start ≤ end) × (end ≤ size) × (end ≤ start + 6) }
+    ensures long { length work.new ≡ length work.old }
+    ensures stored {
+        (i j : ℕ) → start ≤ i → i < size → start ≤ j → j < end →
+            tables.cells size work.new i j ≡ tables.cells size stash.now (j - start) i
+    }
+    ensures rest {
+        (i j : ℕ) → i < size → j < size → ((i < start) ⊎ (j < start) ⊎ (end ≤ j)) →
+            tables.cells size work.new i j ≡ tables.cells size work.old i j
+    }
+{
+    let mut i = start;
+    while i < size {
+        let mut d = 0usize;
+        while d < 6 && d < end - start {
+            work[i * size + start + d] = stash[d * size + i];
+            d += 1;
+        }
+        i += 1;
+    }
+}
+
+/// The row to swap with row `k`: the first with the largest cell in column `k`.
+fn pivot(work: &[Float], size: usize, k: usize, col: usize) -> Result<usize, Error>
+    requires square { length work.now ≡ 6 * size }
     requires inside { k < size }
+    requires room { col < 6 }
     ensures {
         elim result [
-          | Err error ↦ (grid : tables.Grid) → tables.Agrees size size grid work.now → specs.Stuck size k grid error
+          | Err error ↦ (grid : tables.Grid) → ((i : ℕ) → k ≤ i → i < size → tables.cells size work.now col i ≡ grid i k) → specs.Stuck size k grid error
           | Ok p ↦ (k ≤ p) × (p < size)
-              × ((grid : tables.Grid) → tables.Agrees size size grid work.now → (p ≡ specs.chosen size k grid) × specs.Usable size k grid)
+              × ((grid : tables.Grid) → ((i : ℕ) → k ≤ i → i < size → tables.cells size work.now col i ≡ grid i k) → (p ≡ specs.chosen size k grid) × specs.Usable size k grid)
           ]
     }
 {
     let mut best = k;
-    let mut top = work[k * size + k];
+    let mut top = work[col * size + k];
     let mut i = k;
     while i < size {
-        let cell = work[i * size + k];
+        let cell = work[col * size + i];
         if !plain(cell).is_finite() {
             return Err(Error::NonFinite);
         }
@@ -193,50 +244,58 @@ fn pivot(work: &[Float], size: usize, k: usize) -> Result<usize, Error>
         }
         i += 1;
     }
-    if float(0.0) < work[best * size + k].abs() { Ok(best) } else { Err(Error::Singular) }
+    if float(0.0) < work[col * size + best].abs() { Ok(best) } else { Err(Error::Singular) }
 }
 
-/// At most five columns remain to the right of a pivot in its panel.
-/// A fixed loop bound lets the compiler unroll the short row updates.
-#[inline(always)]
-fn panel(work: &mut [Float], size: usize, i: usize, k: usize, by: Float, to: usize)
-    requires square { length work.old ≡ size * size }
-    requires rows { (k < i) × (i < size) }
-    requires part { (k < to) × (to ≤ size) × (to ≤ k + 6) }
-    ensures long { length work.new ≡ length work.old }
-    ensures reduced {
-        (m j : ℕ) → m < size → j < size →
-            tables.cells size work.new m j ≡ specs.trimmed i k by (k + 1) to (tables.cells size work.old) m j
+/// Exchange the two entries in each active column.
+fn swap_panel(stash: &mut [Float], size: usize, count: usize, k: usize, p: usize)
+    requires room { length stash.old ≡ 6 * size }
+    requires bounds { (k < p) × (p < size) × (count ≤ 6) }
+    ensures long { length stash.new ≡ length stash.old }
+    ensures swapped {
+        (i d : ℕ) → i < size → d < count →
+            tables.cells size stash.new d i ≡ tables.cells size stash.old d (specs.swapped k p i)
     }
 {
-    let mut d = 1usize;
-    while d < 6 {
-        if d < to - k {
-            let j = k + d;
-            work[i * size + j] = work[i * size + j] - by * work[k * size + j];
-        }
+    let mut d = 0usize;
+    while d < 6 && d < count {
+        let old = stash[d * size + k];
+        stash[d * size + k] = stash[d * size + p];
+        stash[d * size + p] = old;
         d += 1;
     }
 }
 
-/// Clear column `k` below the diagonal, and keep the factors in its place. Only
-/// the columns before `to` change.
-fn clear(work: &mut [Float], size: usize, k: usize, to: usize)
-    requires square { length work.old ≡ size * size }
-    requires inside { (k < to) × (to ≤ size) }
-    requires span { to ≤ k + 6 }
-    ensures long { length work.new ≡ length work.old }
+/// Divide the pivot column once, then apply its factors down the
+/// remaining columns in the panel.
+#[inline(always)]
+fn clear(stash: &mut [Float], size: usize, start: usize, k: usize, end: usize)
+    requires room { length stash.old ≡ 6 * size }
+    requires bounds { (start ≤ k) × (k < end) × (end ≤ size) × (end ≤ start + 6) }
+    ensures long { length stash.new ≡ length stash.old }
     ensures cleared {
-        (i j : ℕ) → i < size → j < size → tables.cells size work.new i j ≡ specs.swept k to (tables.cells size work.old) i j
+        (i j : ℕ) → i < size → start ≤ j → j < end →
+            tables.cells size stash.new (j - start) i ≡ specs.swept k end (λ r c. tables.cells size stash.old (c - start) r) i j
     }
 {
-    let diagonal = work[k * size + k];
+    let col = k - start;
+    let diagonal = stash[col * size + k];
     let mut i = k + 1;
     while i < size {
-        let by = work[i * size + k] / diagonal;
-        work[i * size + k] = by;
-        panel(work, size, i, k, by, to);
+        stash[col * size + i] = stash[col * size + i] / diagonal;
         i += 1;
+    }
+    let mut d = col + 1;
+    while d < 6 && d < end - start {
+        let by = stash[d * size + k];
+        let (before, rest) = stash.split_at_mut(d * size);
+        let factor = &before[col * size..col * size + size];
+        let mut r = k + 1;
+        while r < size {
+            rest[r] = rest[r] - factor[r] * by;
+            r += 1;
+        }
+        d += 1;
     }
 }
 
@@ -356,21 +415,29 @@ impl Lu {
         // Columns from `end` on still wait for the ones cleared since `start`.
         let mut start = 0usize;
         let mut end = if size < 6 { size } else { 6 };
+        let mut stash = vec![float(0.0); 6 * size];
         let mut k = 0usize;
         while k < size {
-            let p = match pivot(&work, size, k) {
+            if k == start {
+                pack(&work, &mut stash, size, start, end);
+            }
+            let p = match pivot(&stash, size, k, k - start) {
                 Ok(p) => p,
                 Err(error) => return Err(error),
             };
             if k < p {
                 swap_rows(&mut work, size, k, p);
+                swap_panel(&mut stash, size, end - start, k, p);
                 let held = order[k];
                 order[k] = order[p];
                 order[p] = held;
                 odd = !odd;
             }
-            clear(&mut work, size, k, end);
+            clear(&mut stash, size, start, k, end);
             k += 1;
+            if k == end {
+                unpack(&mut work, &stash, size, start, end);
+            }
             if k == end && k < size {
                 catch_up(&mut work, size, start);
                 start = k;

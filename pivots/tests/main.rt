@@ -118,6 +118,32 @@ fn main() {
         cells[(k + 3) * n + k + 1] = -1.7e308;
         assert_eq!(Lu::new(&Matrix::new(n, n, cells).unwrap()).unwrap_err(), Error::NonFinite);
     }
+    // Rotate a dominant diagonal so every pivot but the last swaps with
+    // the bottom row. Earlier factors must move with it, even when a short
+    // panel reuses the buffer that held a full one.
+    for n in [6usize, 7, 8, 9, 10, 11, 12, 17] {
+        let mut cells = Vec::new();
+        while cells.len() < n * n {
+            let at = cells.len();
+            let dominant = (at / n + 1) % n == at % n;
+            cells.push(if dominant { 64.0 } else { ((at * 13 + 3) % 29) as f64 / 16.0 - 1.0 });
+        }
+        let a = Matrix::new(n, n, cells).unwrap();
+        let lu = Lu::new(&a).unwrap();
+        let (reference, order) = plainly(n, a.data()).unwrap();
+        assert_eq!(lu.order(), &order[..]);
+        let mut i = 0usize;
+        while i < n {
+            assert_eq!(order[i], (i + n - 1) % n);
+            let mut j = 0usize;
+            while j < n {
+                let at = i * n + j;
+                assert_eq!(lu.data()[at].to_bits(), reference[at].to_bits());
+                j += 1;
+            }
+            i += 1;
+        }
+    }
     let x = factor.solve(&[-8.0, 0.0, 3.0]).unwrap();
     assert!(near(x[0], -4.0) && near(x[1], -5.0) && near(x[2], 2.0));
     assert!(near(factor.determinant(), 1.0));

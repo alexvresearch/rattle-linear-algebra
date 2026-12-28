@@ -1,6 +1,6 @@
 # Updating dense LU rows in blocks of 32 columns
 
-[Latest comparison · Handling short LU blocks in groups of 24 columns](workload-tail.md)
+[Latest comparison · Packing the active LU panel](workload-packed.md)
 
 The [LU solver](../pivots/src/lib.rt) subtracts six scaled pivot rows
 from each destination row. It now works through 32 adjacent columns
