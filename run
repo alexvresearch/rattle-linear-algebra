@@ -38,7 +38,7 @@ case "${1-example}" in
             prove_from_source $(for name in $names; do echo "//$name:$name"; done) //:linear_algebra
             exit
         fi
-        COPYFILE_DISABLE=1 tar -cf - MODULE.bazel BUILD.bazel crates.sh src $names |
+        COPYFILE_DISABLE=1 tar -cf - MODULE.bazel BUILD.bazel crates.sh src proofs $names |
             with_rattle sh -ec '
                 work=$(mktemp -d)
                 cd "$work"

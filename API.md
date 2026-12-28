@@ -29,6 +29,27 @@ Two functions work on slices. `dot(a, b)` adds the products from left to right
 and returns `Shape` if the lengths differ. `norm(values)` is the Euclidean
 length. Both can overflow for very large numbers.
 
+## Matrix views
+
+On `main` after 0.2.1, use a read-only `MatrixView` to inspect a rectangle
+without copying its cells. [The sensor example](examples/window.rt) reads
+each sensor across several times.
+
+| Call | Result |
+| --- | --- |
+| `MatrixView::new(&matrix)` | A view of the entire matrix. |
+| `slice(row, col, rows, cols)` | A rectangle starting at the given row and column of this view. Both sizes are counts. |
+| `transpose()` | A view with the two axes exchanged. |
+| `rows()`, `cols()` | The current dimensions. |
+| `get(row, col)` | The corresponding source value, or `None` outside the view. |
+
+`slice` returns `Error::Shape` if either extent runs past the current
+boundary, including when the sum of a start and a count would overflow.
+A zero count can start exactly at the end of its axis. Slicing after
+transposition uses the exchanged coordinates. For example, after
+`slice(1, 2, 3, 4)` and transposition, cell (2, 0) is source cell (1, 4).
+Use `Matrix::transpose` for an owned transpose of a whole matrix.
+
 ## Square systems
 
 `Lu` works for any square matrix that is not singular. It chooses

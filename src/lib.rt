@@ -9,3 +9,111 @@ pub use singular::Svd;
 pub use spectra::{Eigen, Hessenberg, schur_values, symmetric_sqrt};
 pub use squares::{Qr, Triangle, least_squares};
 pub use matrices::{dot, norm, Error, Matrix};
+
+ghost { from Prim.Native.Nat use ◌+◌, ◌≤◌, ◌<◌ };
+ghost { from Rattle.matrices.specs use cell_at, needs };
+ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
+ghost { from native.Bool use ltb };
+ghost { from std.Bool use cond, false, not, true, ◌&&◌ };
+ghost { from std.Logic use ◌⊎◌ };
+ghost { from std.Path use ◌≡◌ };
+
+/// A rectangle in logical coordinates. Transposition exchanges the axes,
+/// including the origin and the limits used to check subsequent slices.
+#[derive(Clone, Copy, Debug, Drop)]
+pub struct MatrixView<'a> {
+    matrix: &'a Matrix,
+    top: usize,
+    left: usize,
+    height: usize,
+    width: usize,
+    rows_limit: usize,
+    cols_limit: usize,
+    flipped: bool,
+    ghost vertical: { top + height ≤ rows_limit },
+    ghost horizontal: { left + width ≤ cols_limit },
+}
+
+impl<'a> MatrixView<'a> {
+    /// Start with the whole matrix.
+    pub fn new(matrix: &'a Matrix) -> Self
+        ensures {
+            (result.matrix.now ≡ matrix.now) × (result.top ≡ 0) × (result.left ≡ 0) × (result.flipped ≡ false)
+              × (result.height ≡ matrix.now.height) × (result.width ≡ matrix.now.width)
+              × (result.rows_limit ≡ matrix.now.height) × (result.cols_limit ≡ matrix.now.width)
+        }
+    {
+        let height = matrix.rows();
+        let width = matrix.cols();
+        Self { matrix, top: 0, left: 0, height, width, rows_limit: height, cols_limit: width, flipped: false }
+    }
+
+    pub fn rows(&self) -> usize
+        ensures { result ≡ self.now.height }
+    { self.height }
+
+    pub fn cols(&self) -> usize
+        ensures { result ≡ self.now.width }
+    { self.width }
+
+    /// Select a rectangle relative to this view. An empty extent may
+    /// start at the end of its axis.
+    pub fn slice(&self, row: usize, col: usize, rows: usize, cols: usize) -> Result<Self, Error>
+        ensures selected {
+            (it : _) → result ≡ Ok it
+              → (row + rows ≤ self.now.height) × (col + cols ≤ self.now.width)
+                × (it.matrix.now ≡ self.now.matrix.now) × (it.top ≡ self.now.top + row) × (it.left ≡ self.now.left + col)
+                × (it.height ≡ rows) × (it.width ≡ cols) × (it.flipped ≡ self.now.flipped)
+                × (it.rows_limit ≡ self.now.rows_limit) × (it.cols_limit ≡ self.now.cols_limit)
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → (needs false ≡ Some error) × ((self.now.height < row + rows) ⊎ (self.now.width < col + cols))
+        }
+    {
+        if row > self.height || col > self.width {
+            return Err(Error::Shape);
+        }
+        if rows > self.height - row || cols > self.width - col {
+            return Err(Error::Shape);
+        }
+        Ok(Self {
+            matrix: self.matrix, top: self.top + row, left: self.left + col, height: rows, width: cols,
+            rows_limit: self.rows_limit, cols_limit: self.cols_limit, flipped: self.flipped,
+        })
+    }
+
+    /// Exchange the axes without moving any cells.
+    pub fn transpose(&self) -> Self
+        ensures {
+            (result.matrix.now ≡ self.now.matrix.now) × (result.top ≡ self.now.left) × (result.left ≡ self.now.top)
+              × (result.height ≡ self.now.width) × (result.width ≡ self.now.height)
+              × (result.rows_limit ≡ self.now.cols_limit) × (result.cols_limit ≡ self.now.rows_limit)
+              × (result.flipped ≡ not self.now.flipped)
+        }
+    {
+        Self {
+            matrix: self.matrix, top: self.left, left: self.top, height: self.width, width: self.height,
+            rows_limit: self.cols_limit, cols_limit: self.rows_limit, flipped: !self.flipped,
+        }
+    }
+
+    /// Read a cell, or return None outside the view.
+    pub fn get(&self, row: usize, col: usize) -> Option<f64>
+        ensures {
+            result ≡ cond (ltb row self.now.height && ltb col self.now.width)
+              (cond self.now.flipped
+                (cell_at self.now.matrix.now (self.now.left + col) (self.now.top + row))
+                (cell_at self.now.matrix.now (self.now.top + row) (self.now.left + col)))
+              None
+        }
+    {
+        if row < self.height && col < self.width {
+            if self.flipped {
+                return self.matrix.get(self.left + col, self.top + row);
+            }
+            return self.matrix.get(self.top + row, self.left + col);
+        }
+        None
+    }
+}

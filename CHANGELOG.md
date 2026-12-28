@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add [`MatrixView`](API.md#matrix-views) to slice, transpose and read
+  rectangles without copying cells.
+
 - Add `pack_lower_band` and `pack_upper_band` to extract compact bands
   from square matrices for [solves with several targets](examples/triangular.rt).
 
