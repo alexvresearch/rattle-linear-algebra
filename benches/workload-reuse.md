@@ -1,5 +1,7 @@
 # Solving wider batches with reusable LU factors
 
+[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
+
 Both substitution passes in [the LU solver](../pivots/src/lib.rt)
 update every right-hand side, starting at column zero. The two private
 helpers now express that directly. They handle a 24-column row in

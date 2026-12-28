@@ -1,6 +1,6 @@
 # Updating dense LU rows in blocks of 32 columns
 
-[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
+[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
 
 The [LU solver](../pivots/src/lib.rt) subtracts six scaled pivot rows
 from each destination row. It now works through 32 adjacent columns

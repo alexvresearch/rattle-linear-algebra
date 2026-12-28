@@ -1,6 +1,6 @@
 # Forecasting production with dense LU
 
-[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
+[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
 
 [Previous comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
 

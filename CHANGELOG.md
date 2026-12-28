@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Specialize the row stride in 24-column LU solves. Reuse the same
+  substitution routine and keep the blocks used for wider batches.
+  [Repeated solves](benches/workload-batches.md#reusing-the-factors) compare five
+  widths against the two previous revisions.
+
 - Speed up wide solves with reusable LU factors and cache the largest
   magnitude during pivot selection. The public API and order of row
   operations stay the same.

@@ -1,6 +1,6 @@
 # Reusing the LU buffer for pivot rows
 
-[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
+[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
 
 [LU factorization](../pivots/src/lib.rt) uses a buffer for six columns
 while choosing pivots. Once it copies those columns back, it can use

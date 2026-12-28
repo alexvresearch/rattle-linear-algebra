@@ -1,6 +1,6 @@
 # Packing a final strip of pivot rows for LU factorization
 
-[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
+[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
 
 [LU factorization](../pivots/src/lib.rt) updates each row in blocks of
 36 columns. When 16 to 35 columns remain after the last full block,

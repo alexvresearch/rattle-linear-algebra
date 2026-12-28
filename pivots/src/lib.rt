@@ -685,6 +685,24 @@ fn solved(factor: &Lu, target: &[f64], width: usize) -> Vec<f64>
             (λ i. tables.number (tables.cells width target.now i j)) (λ i. tables.number (tables.cells width result i j))
     }
 {
+    // Give both substitution passes a fixed row stride for the 24-column
+    // band. Dispatch once here so the inner loops see a constant width.
+    if width == 24 {
+        return substituted(factor, target, 24);
+    }
+    substituted(factor, target, width)
+}
+
+#[inline(always)]
+fn substituted(factor: &Lu, target: &[f64], width: usize) -> Vec<f64>
+    requires paired { length target.now ≡ factor.now.size * width }
+    ensures long { length result ≡ factor.now.size * width }
+    ensures solved {
+        (j : ℕ) → j < width
+        → specs.Solves factor.now.size (specs.numbers factor.now.size factor.now.cells) (specs.place factor.now.order)
+            (λ i. tables.number (tables.cells width target.now i j)) (λ i. tables.number (tables.cells width result i j))
+    }
+{
     let mut table = arranged(target, &factor.order, width);
     forward(&factor.cells, factor.size, &mut table, width);
     backward(&factor.cells, factor.size, &mut table, width);

@@ -2070,8 +2070,8 @@ impl-Lu-inverse-returns-clause-solved known j j-in =
       (λ i i-in. ap₂ (λ a b. tables.number (tables.cells a b i j)) (sym kept.1) (sym kept.2))
       (known.solved.ensures.solved j j-in)
 
-pub solved-returns-clause-solved : goal.solved-returns-clause-solved-goal
-solved-returns-clause-solved known j j-in =
+pub substituted-returns-clause-solved : goal.substituted-returns-clause-solved-goal
+substituted-returns-clause-solved known j j-in =
     let args = known.args in
     let factor = args.factor.now in
     let size = factor.size in

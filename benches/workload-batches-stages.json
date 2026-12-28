@@ -1,0 +1,231 @@
+{
+  "samples_ns": [
+    {
+      "before": {
+        "factor": 16732100,
+        "solve": 1841919
+      },
+      "after": {
+        "factor": 16936351,
+        "solve": 1842127
+      }
+    },
+    {
+      "after": {
+        "factor": 16898643,
+        "solve": 1870002
+      },
+      "before": {
+        "factor": 17254768,
+        "solve": 1872543
+      }
+    },
+    {
+      "before": {
+        "factor": 17204685,
+        "solve": 1874752
+      },
+      "after": {
+        "factor": 17051518,
+        "solve": 1865877
+      }
+    },
+    {
+      "after": {
+        "factor": 17223851,
+        "solve": 2186128
+      },
+      "before": {
+        "factor": 16964226,
+        "solve": 1916210
+      }
+    },
+    {
+      "before": {
+        "factor": 17212893,
+        "solve": 1950086
+      },
+      "after": {
+        "factor": 16902101,
+        "solve": 1848669
+      }
+    },
+    {
+      "after": {
+        "factor": 17092184,
+        "solve": 1873335
+      },
+      "before": {
+        "factor": 16790892,
+        "solve": 1890168
+      }
+    },
+    {
+      "before": {
+        "factor": 16891934,
+        "solve": 1957919
+      },
+      "after": {
+        "factor": 17383518,
+        "solve": 2065168
+      }
+    },
+    {
+      "after": {
+        "factor": 16831643,
+        "solve": 1871419
+      },
+      "before": {
+        "factor": 17312559,
+        "solve": 1883711
+      }
+    },
+    {
+      "before": {
+        "factor": 16727726,
+        "solve": 1910877
+      },
+      "after": {
+        "factor": 16788475,
+        "solve": 1842335
+      }
+    },
+    {
+      "after": {
+        "factor": 16988309,
+        "solve": 2061711
+      },
+      "before": {
+        "factor": 17143351,
+        "solve": 1884335
+      }
+    },
+    {
+      "before": {
+        "factor": 17064685,
+        "solve": 1878460
+      },
+      "after": {
+        "factor": 17143226,
+        "solve": 1868002
+      }
+    },
+    {
+      "after": {
+        "factor": 17143726,
+        "solve": 1743918
+      },
+      "before": {
+        "factor": 16727725,
+        "solve": 1893210
+      }
+    },
+    {
+      "before": {
+        "factor": 16658893,
+        "solve": 1836127
+      },
+      "after": {
+        "factor": 17077184,
+        "solve": 1869668
+      }
+    },
+    {
+      "after": {
+        "factor": 17011267,
+        "solve": 1839835
+      },
+      "before": {
+        "factor": 16506559,
+        "solve": 2086502
+      }
+    },
+    {
+      "before": {
+        "factor": 17450477,
+        "solve": 1908544
+      },
+      "after": {
+        "factor": 17185893,
+        "solve": 1880210
+      }
+    },
+    {
+      "after": {
+        "factor": 17018101,
+        "solve": 1937586
+      },
+      "before": {
+        "factor": 17942601,
+        "solve": 2033294
+      }
+    },
+    {
+      "before": {
+        "factor": 17416310,
+        "solve": 1902794
+      },
+      "after": {
+        "factor": 17089060,
+        "solve": 1853044
+      }
+    },
+    {
+      "after": {
+        "factor": 16714809,
+        "solve": 1850252
+      },
+      "before": {
+        "factor": 16650392,
+        "solve": 1893752
+      }
+    },
+    {
+      "before": {
+        "factor": 16985268,
+        "solve": 1955127
+      },
+      "after": {
+        "factor": 16952643,
+        "solve": 1863794
+      }
+    },
+    {
+      "after": {
+        "factor": 16905726,
+        "solve": 1989211
+      },
+      "before": {
+        "factor": 16732725,
+        "solve": 1868502
+      }
+    },
+    {
+      "before": {
+        "factor": 16867101,
+        "solve": 1890752
+      },
+      "after": {
+        "factor": 16891643,
+        "solve": 1831460
+      }
+    }
+  ],
+  "medians_ms": {
+    "before": {
+      "factor": 16.964226,
+      "solve": 1.89321
+    },
+    "after": {
+      "factor": 17.011267,
+      "solve": 1.868002
+    }
+  },
+  "check": {
+    "values": 18432,
+    "max_abs_error": 6.821210263296962e-12,
+    "rattle_residual": 7.590149870672034e-15,
+    "scipy_residual": 5.887497834038062e-15
+  },
+  "output_sha256": "bd26ed5b2719844a55f67c240f29fec152c7ac842f223560ab8fb6566d077d16"
+}

@@ -49,6 +49,8 @@ fn check_substitution(lu: &Lu, b: &Matrix) {
     let a = lu.data();
     let width = b.cols();
     let answer = lu.solve_matrix(b).unwrap();
+    assert_eq!(answer.rows(), n);
+    assert_eq!(answer.cols(), width);
     let mut j = 0usize;
     while j < width {
         let mut col: Vec<f64> = Vec::new();
@@ -151,6 +153,15 @@ fn main() {
                 j += 1;
             }
             i += 1;
+        }
+        // Reuse the same row permutation across narrow and wide solves.
+        for width in [24usize, 48, 72, 24] {
+            let mut rhs = Vec::with_capacity(n * width);
+            while rhs.len() < n * width {
+                let at = rhs.len();
+                rhs.push(((at * 13 + 7) % 97) as f64 - 48.0);
+            }
+            check_substitution(&lu, &Matrix::new(n, width, rhs).unwrap());
         }
     }
     let x = factor.solve(&[-8.0, 0.0, 3.0]).unwrap();

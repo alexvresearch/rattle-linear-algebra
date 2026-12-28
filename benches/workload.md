@@ -1,6 +1,8 @@
 # Regional production forecast
 
-[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
+[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
+
+[Previous comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
 
 [Previous comparison · Packing a final strip of pivot rows for LU factorization](workload-pivot-strip.md)
 

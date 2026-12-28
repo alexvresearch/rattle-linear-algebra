@@ -1,6 +1,6 @@
 # Updating the trailing LU matrix
 
-[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
+[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
 
 [LU factorization](../pivots/src/lib.rt) applies six row updates at
 a time. It now works through 36 columns at a time in each trailing row,

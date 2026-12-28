@@ -1,6 +1,6 @@
 # Handling short LU blocks in groups of 24 columns
 
-[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
+[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
 
 The [factorization and solve](../pivots/src/lib.rt) subtract six
 scaled rows at a time. After each run of 32-column blocks, a remainder
