@@ -82,9 +82,9 @@ fn lessen_six(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Floa
     // A full block gives the compiler a fixed trip count. Leave shorter
     // suffixes to the same calculation with their actual upper bound.
     let mut j = from;
-    while j < width && width - j >= 32 {
-        band(line, rows, by, j, j + 32);
-        j += 32;
+    while j < width && width - j >= 36 {
+        band(line, rows, by, j, j + 36);
+        j += 36;
     }
     if j < width && width - j >= 24 {
         band(line, rows, by, j, j + 24);
@@ -218,6 +218,7 @@ fn unpack(work: &mut [Float], stash: &[Float], size: usize, start: usize, end: u
 }
 
 /// The row to swap with row `k`: the first with the largest cell in column `k`.
+#[inline(never)]
 fn pivot(work: &[Float], size: usize, k: usize, col: usize) -> Result<usize, Error>
     requires square { length work.now ≡ 6 * size }
     requires inside { k < size }

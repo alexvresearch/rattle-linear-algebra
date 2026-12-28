@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Update 36 columns at a time in the trailing LU matrix and keep pivot
+  selection in a separate function.
+  See the [forecast comparison](benches/workload-columns.md) for timing ranges
+  across five matrix sizes.
+
 - Pack six active columns together for pivot selection and elimination.
   The [LU comparison](benches/workload-packed.md) shows timings and extra
   workspace at five matrix sizes.

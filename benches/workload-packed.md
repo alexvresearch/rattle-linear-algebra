@@ -1,5 +1,7 @@
 # Packing the active LU panel
 
+[Latest comparison · Updating the trailing LU matrix](workload-columns.md)
+
 [LU factorization](../pivots/src/lib.rt) now copies the active columns
 into a temporary buffer, one column at a time in memory. Pivot selection
 reads adjacent values. A row exchange updates both the matrix and the

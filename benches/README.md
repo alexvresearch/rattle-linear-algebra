@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Latest comparison · Packing the active LU panel](workload-packed.md)
+[Latest comparison · Updating the trailing LU matrix](workload-columns.md)
+
+[Previous comparison · Packing the active LU panel](workload-packed.md)
 
 [Previous comparison · Handling short LU blocks in groups of 24 columns](workload-tail.md)
 

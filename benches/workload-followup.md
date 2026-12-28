@@ -1,6 +1,6 @@
 # Dense LU updates
 
-[Latest comparison · Packing the active LU panel](workload-packed.md)
+[Latest comparison · Updating the trailing LU matrix](workload-columns.md)
 
 [Previous comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
 
