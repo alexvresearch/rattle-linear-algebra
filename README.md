@@ -22,8 +22,8 @@ floats in [Rattle](https://github.com/anthropics/rattle).
 - **Banded systems** with row swaps and multiple targets using [`BandLu`](API.md#general-bands) on `main`
 - **Tridiagonal systems** stored as three slices with [`TridiagonalLu`](API.md#tridiagonal-systems) on `main`
 - **Symmetric, positive definite systems** with `Cholesky`
-- **Triangular systems** with [`solve_lower` and `solve_upper`](API.md#triangular-systems)
-  or [`solve_lower_band` and `solve_upper_band`](API.md#triangular-bands) on `main`
+- **Triangular systems** with one or more target columns using
+  [dense triangles](API.md#triangular-systems) or [compact bands](API.md#triangular-bands) on `main`
 - **Least squares**, all at once, one equation at a time, or reused across
   responses with [`Qr`](API.md#repeated-responses-with-the-same-design) on `main`
 - **Singular values**, rank and pseudo-inverse of any matrix, and least squares

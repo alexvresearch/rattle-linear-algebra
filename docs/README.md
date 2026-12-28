@@ -9,7 +9,7 @@
 | As many equations as unknowns | `Lu` |
 | Several diagonals on either side or a need for row swaps in a band (`main` after `0.2.1`) | [`BandLu`](../API.md#general-bands) |
 | Three adjacent diagonals and no need for row swaps (`main` after `0.2.1`) | `TridiagonalLu` |
-| A stored square triangular matrix and a target vector (`main` after `0.2.1`) | `solve_lower` or `solve_upper` |
+| A dense triangular system (`main` after `0.2.1`) | `solve_lower` or `solve_upper` for a vector, `solve_lower_matrix` or `solve_upper_matrix` for several columns |
 | A triangular band with one or more target columns (`main` after `0.2.1`) | `solve_lower_band` or `solve_upper_band` |
 | A symmetric, positive definite matrix | `Cholesky` |
 | More equations than unknowns, with noise | `least_squares` |
@@ -84,17 +84,17 @@ to recover the same counts. Run [both solves](../examples/triangular.rt)
 with `./run examples/triangular.rt` on `main`.
 
 For several shops, put a shop in each target column. On `main` after
-`0.2.1`, the same [example](../examples/triangular.rt) packs the full
-triangle and solves for both shops at once.
+`0.2.1`, the same [example](../examples/triangular.rt) solves both columns
+with the dense matrix you already have.
 
 ```rust
-let lower = pack_lower_band(&sums, sums.rows()).unwrap();
 let through = Matrix::new(3, 2, vec![12., 1., 31., 6., 46., 9.]).unwrap();
-let shops = solve_lower_band(&lower, &through).unwrap();
+let shops = solve_lower_matrix(&sums, &through).unwrap();
 ```
 
-The second shop took 1, 5 and 3 orders. Keep the packed matrix for
-later reports. For a shorter window, pack just the diagonals it spans.
+The second shop took 1, 5 and 3 orders. For totals measured from each
+week to the end, use `solve_upper_matrix`. For a shorter rolling window,
+you can [pack just the diagonals it spans](../API.md#triangular-bands).
 
 Each call reads the diagonal and its own side of the matrix. The other
 side can even contain NaN. For a Cholesky factor use `Cholesky::solve`.

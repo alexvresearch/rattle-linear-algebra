@@ -1,6 +1,55 @@
-use linear_algebra::{BandLu, Cholesky, Error, Lu, Matrix, TridiagonalLu, pack_lower_band, pack_upper_band, solve_lower, solve_lower_band, solve_upper, solve_upper_band};
+use linear_algebra::{BandLu, Cholesky, Error, Lu, Matrix, TridiagonalLu, pack_lower_band, pack_upper_band, solve_lower, solve_lower_band, solve_lower_matrix, solve_upper, solve_upper_band, solve_upper_matrix};
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-9 * (1.0 + b.abs()) }
+
+fn dense_triangles() {
+    // An asymmetric pair with NaNs on the side each solve must ignore.
+    let lower = Matrix::new(3, 3, vec![
+         2., f64::NAN, f64::NAN,
+        -1., -4., f64::NAN,
+         3., 1., 2.,
+    ]).unwrap();
+    let upper = lower.transpose();
+    let rhs = Matrix::new(3, 4, vec![4., 14., 1., -1., 2., 7., 1.3, 2., 11., 6., 4., -0.]).unwrap();
+    let forward = solve_lower_matrix(&lower, &rhs).unwrap();
+    let backward = solve_upper_matrix(&upper, &rhs).unwrap();
+    assert_eq!((forward.rows(), forward.cols()), (3, 4));
+    assert_eq!((backward.rows(), backward.cols()), (3, 4));
+    for j in 0..4 {
+        let b = [rhs.data()[j], rhs.data()[4 + j], rhs.data()[8 + j]];
+        let lo = solve_lower(&lower, &b).unwrap();
+        let hi = solve_upper(&upper, &b).unwrap();
+        for i in 0..3 {
+            assert_eq!(forward.data()[i * 4 + j].to_bits(), lo[i].to_bits());
+            assert_eq!(backward.data()[i * 4 + j].to_bits(), hi[i].to_bits());
+        }
+    }
+    let empty = Matrix::identity(0).unwrap();
+    let wide = Matrix::new(0, usize::MAX, vec![]).unwrap();
+    assert_eq!(solve_lower_matrix(&empty, &wide).unwrap(), wide);
+    assert_eq!(solve_upper_matrix(&empty, &wide).unwrap(), wide);
+    let none = Matrix::new(3, 0, vec![]).unwrap();
+    assert_eq!(solve_lower_matrix(&lower, &none).unwrap(), none);
+    assert_eq!(solve_upper_matrix(&upper, &none).unwrap(), none);
+    assert_eq!(solve_lower_matrix(&rhs, &rhs).unwrap_err(), Error::Shape);
+    assert_eq!(solve_upper_matrix(&rhs, &rhs).unwrap_err(), Error::Shape);
+
+    let zero = Matrix::new(2, 2, vec![-0., 1., 1., f64::NAN]).unwrap();
+    let bad = Matrix::new(2, 2, vec![f64::INFINITY, 1., 1., 0.]).unwrap();
+    let blank = Matrix::new(2, 0, vec![]).unwrap();
+    assert_eq!(solve_lower_matrix(&zero, &none).unwrap_err(), Error::Shape);
+    assert_eq!(solve_upper_matrix(&bad, &none).unwrap_err(), Error::Shape);
+    assert_eq!(solve_lower_matrix(&zero, &blank).unwrap_err(), Error::Singular);
+    assert_eq!(solve_upper_matrix(&zero, &blank).unwrap_err(), Error::Singular);
+    assert_eq!(solve_lower_matrix(&bad, &blank).unwrap_err(), Error::NonFinite);
+    assert_eq!(solve_upper_matrix(&bad, &blank).unwrap_err(), Error::NonFinite);
+    let half = Matrix::new(1, 1, vec![0.5]).unwrap();
+    for last in [1e308, f64::NAN, f64::INFINITY] {
+        let targets = Matrix::new(1, 2, vec![1., last]).unwrap();
+        assert_eq!(solve_lower_matrix(&half, &targets).unwrap_err(), Error::NonFinite);
+        assert_eq!(solve_upper_matrix(&half, &targets).unwrap_err(), Error::NonFinite);
+    }
+}
 
 fn triangular_solves() {
     // Both solves must use the stored diagonal. A NaN on the other side is harmless.
@@ -157,6 +206,7 @@ fn triangular_band_solves() {
          0.,  4., 2., 3.,
     ]).unwrap();
     let forward = dense.multiply(&answer).unwrap();
+    assert_eq!(solve_lower_matrix(&dense, &forward).unwrap(), answer);
     let backward = dense.transpose().multiply(&answer).unwrap();
     let packed = pack_lower_band(&dense, 3).unwrap();
     let transposed = pack_upper_band(&dense.transpose(), 3).unwrap();
@@ -460,6 +510,7 @@ fn main() {
     band_edges();
     compare_band_shapes();
     long_band();
+    dense_triangles();
     triangular_band_solves();
     pack_triangles();
     triangular_band_edges();

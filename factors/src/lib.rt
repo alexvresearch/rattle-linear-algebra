@@ -342,6 +342,91 @@ pub fn solve_upper(matrix: &Matrix, target: &[f64]) -> Result<Vec<f64>, Error>
     Ok(out)
 }
 
+fn read_column(target: &Matrix, j: usize) -> Vec<f64>
+    requires inside { j < target.now.width }
+    ensures { specs.Column target.now j result }
+{
+    let size = target.rows();
+    let width = target.cols();
+    let cells = target.data();
+    let mut rhs = Vec::with_capacity(size);
+    let mut i = 0usize;
+    while i < size {
+        rhs.push(cells[i * width + j]);
+        i += 1;
+    }
+    rhs
+}
+
+fn write_column(out: &mut [f64], width: usize, j: usize, line: &[f64])
+    requires inside { j < width }
+    requires paired { length out.old ≡ length line.now * width }
+    ensures long { length out.new ≡ length out.old }
+    ensures done { (i : ℕ) → i < length line.now → tables.cells width out.new i j ≡ tables.item line.now i }
+    ensures kept { (i k : ℕ) → k < j → tables.cells width out.new i k ≡ tables.cells width out.old i k }
+{
+    let mut i = 0usize;
+    while i < line.len() {
+        out[i * width + j] = line[i];
+        i += 1;
+    }
+}
+
+fn triangle_column(upper: bool, matrix: &Matrix, rhs: &[f64]) -> Vec<f64>
+    requires paired { specs.Paired matrix.now (length rhs.now) }
+    ensures long { length result ≡ matrix.now.width }
+    ensures steps { specs.TriangleSteps upper matrix.now rhs.now result }
+{
+    if upper { return backward(matrix.data(), matrix.cols(), rhs); }
+    down(matrix.data(), matrix.cols(), rhs)
+}
+
+/// Reuse the vector substitutions without packing the coefficient matrix.
+fn triangle_columns(upper: bool, matrix: &Matrix, target: &Matrix, out: &mut [f64])
+    requires paired { specs.Paired matrix.now target.now.height }
+    requires storage { length out.old ≡ length target.now.values }
+    ensures { specs.DenseSolution upper matrix.now target.now out.new }
+{
+    if target.rows() == 0 { return; }
+    let width = target.cols();
+    let mut j = 0usize;
+    while j < width {
+        let rhs = read_column(target, j);
+        let line = triangle_column(upper, matrix, &rhs);
+        write_column(out, width, j, &line);
+        j += 1;
+    }
+}
+
+fn solve_dense(upper: bool, matrix: &Matrix, target: &Matrix) -> Result<Matrix, Error>
+    ensures solved { (it : _) → result ≡ Ok it → specs.DenseResult upper matrix.now target.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.DenseFailure upper matrix.now target.now error }
+{
+    checked_size(matrix, target.rows())?;
+    let mut out = vec![0.0; target.data().len()];
+    triangle_columns(upper, matrix, target, &mut out);
+    if !all_finite(&out) {
+        return Err(Error::NonFinite);
+    }
+    Matrix::new(target.rows(), target.cols(), out)
+}
+
+/// Solve every target column using the dense lower triangle.
+pub fn solve_lower_matrix(matrix: &Matrix, target: &Matrix) -> Result<Matrix, Error>
+    ensures solved { (it : _) → result ≡ Ok it → specs.DenseResult false matrix.now target.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.DenseFailure false matrix.now target.now error }
+{
+    solve_dense(false, matrix, target)
+}
+
+/// Solve every target column using the dense upper triangle.
+pub fn solve_upper_matrix(matrix: &Matrix, target: &Matrix) -> Result<Matrix, Error>
+    ensures solved { (it : _) → result ≡ Ok it → specs.DenseResult true matrix.now target.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.DenseFailure true matrix.now target.now error }
+{
+    solve_dense(true, matrix, target)
+}
+
 /// Number of entries immediately below or above a diagonal of this length.
 fn span(size: usize) -> usize
     ensures { result ≡ size - 1 }

@@ -1,5 +1,5 @@
 //! Recover three weekly counts from running totals in either direction.
-use linear_algebra::{Matrix, pack_lower_band, pack_upper_band, solve_lower, solve_lower_band, solve_upper, solve_upper_band};
+use linear_algebra::{Matrix, solve_lower, solve_lower_matrix, solve_upper, solve_upper_matrix};
 
 fn main() {
     let sums = Matrix::new(3, 3, vec![
@@ -14,13 +14,11 @@ fn main() {
     let remaining = solve_upper(&sums.transpose(), &[46., 34., 15.]).unwrap();
     assert_eq!(weekly, vec![12., 19., 15.]);
     assert_eq!(weekly, remaining);
-    // For two shops at once, keep every diagonal in the triangle.
-    let lower = pack_lower_band(&sums, sums.rows()).unwrap();
-    let upper = pack_upper_band(&sums.transpose(), sums.rows()).unwrap();
+    // One target column per shop. Use the same dense coefficients.
     let through = Matrix::new(3, 2, vec![12., 1., 31., 6., 46., 9.]).unwrap();
     let from = Matrix::new(3, 2, vec![46., 9., 34., 8., 15., 3.]).unwrap();
-    let shops = solve_lower_band(&lower, &through).unwrap();
-    assert_eq!(shops, solve_upper_band(&upper, &from).unwrap());
+    let shops = solve_lower_matrix(&sums, &through).unwrap();
+    assert_eq!(shops, solve_upper_matrix(&sums.transpose(), &from).unwrap());
     assert_eq!(shops.data(), &[12., 1., 19., 5., 15., 3.][..]);
     println!("weekly counts  {:.0}  {:.0}  {:.0}", weekly[0], weekly[1], weekly[2]);
 }

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `solve_lower_matrix` and `solve_upper_matrix` for [several target
+  columns](examples/triangular.rt) with one dense triangular matrix.
+
 - Multiply a borrowed rectangle or transpose by a vector with
   `MatrixView::apply`. Use `MatrixView::to_matrix` for an owned copy.
   See the [sensor example](examples/window.rt).
@@ -10,7 +13,7 @@
   rectangles without copying cells.
 
 - Add `pack_lower_band` and `pack_upper_band` to extract compact bands
-  from square matrices for [solves with several targets](examples/triangular.rt).
+  from square matrices for [band solves with several targets](API.md#triangular-bands).
 
 - Add `Lu::solve_finite` and `Lu::solve_matrix_finite`. Both return
   `Error::NonFinite` for an infinite or NaN answer. The original solves

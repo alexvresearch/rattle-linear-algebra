@@ -196,18 +196,29 @@ They are separate from `Cholesky::solve` and from `Triangle` for least squares.
 | `solve_lower(&matrix, &target)` | Solves using the diagonal and the cells below it. Ignores the cells above the diagonal. |
 | `solve_upper(&matrix, &target)` | Solves using the diagonal and the cells above it. Ignores the cells below the diagonal. |
 
-Both functions accept a 0 × 0 matrix with an empty target slice and return an
-empty vector. Both validate in the same order.
+For several right-hand sides, put each one in a column of a target
+`Matrix`. Use `solve_lower_matrix(&matrix, &target)` or
+`solve_upper_matrix(&matrix, &target)` to solve all columns directly from
+the dense coefficients. The result has the target's dimensions. Each
+column follows the corresponding vector solve. The solver checks the
+diagonal once and uses two temporary vectors of the system's size at a
+time. There is no need to pack a full-width band.
 
-1. `Shape` if `matrix.rows() != matrix.cols()` or `target.len() != matrix.cols()`.
-2. Diagonal entries in row order from index `0`, including in `solve_upper`.
+All four functions accept an empty system with a matching target. They
+validate in the same order.
+
+1. Return `Shape` unless the coefficients are square and the target length
+   or row count matches the system size.
+2. Check the diagonal from row zero, even for an upper triangle or a
+   target with zero columns.
    The first bad entry decides the error, returning `NonFinite` if it is
    infinite or NaN and `Singular` if it is `0.0` or `-0.0`.
 3. Forward or backward substitution in `f64`, subtracting each product from the target
    entry in increasing column order before dividing by the diagonal entry.
    `NonFinite` if any entry of the computed solution is infinite or NaN.
 
-The unused triangle can contain NaN or infinite values. Both calls return
+One nonfinite entry rejects the entire batch. The unused triangle can
+contain NaN or infinite values. All four calls return
 only finite entries on `Ok`. `Cholesky::solve` checks the target length
 and can return nonfinite entries.
 

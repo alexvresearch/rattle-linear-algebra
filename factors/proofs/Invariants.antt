@@ -311,3 +311,31 @@ pack_band = record {
         (specs.packed now.upper now.input.now now.width now.i) now.d;
   };
 }
+
+abbrev pub read_column : goal.read_column-given {0}
+read_column = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.target.now.height;
+    long : length now.rhs ≡ now.i;
+    done : (k : ℕ) → k < now.i → tables.item now.rhs k ≡ tables.cell now.target.now k now.j;
+  };
+}
+
+abbrev pub write_column : goal.write_column-given {0}
+write_column = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.line.now;
+    long : length now.out.old ≡ length now.args.out.old;
+    done : (k : ℕ) → k < now.i → tables.cells now.width now.out.old k now.j ≡ tables.item now.line.now k;
+    kept : (i k : ℕ) → k < now.j → tables.cells now.width now.out.old i k ≡ tables.cells now.width now.args.out.old i k;
+  };
+}
+
+abbrev pub triangle_columns : goal.triangle_columns-given {0}
+triangle_columns = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ now.target.now.width;
+    long : length now.out.old ≡ length now.target.now.values;
+    done : specs.SolvedColumns now.upper now.matrix.now now.target.now now.out.old now.j;
+  };
+}

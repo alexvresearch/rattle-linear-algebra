@@ -331,3 +331,34 @@ PackedBand upper input width out =
 abbrev pub PackFailure : Matrix → ℕ → Error → Type 0
 PackFailure input width error =
     (error ≡ Shape) × ((input.height ≢ input.width) ⊎ (input.height < width) ⊎ ((width ≡ 0) × (0 < input.height)))
+
+-- Every target and answer column obey the same recurrence as the vector solve.
+abbrev pub TriangleSteps : Bool → Matrix → List Float → List Float → Type 0
+TriangleSteps upper matrix rhs line =
+    cond upper (Upper matrix.width (cell matrix) rhs line) (Down matrix.width (cell matrix) rhs line)
+
+abbrev pub Column : Matrix → ℕ → List Float → Type 0
+Column target j rhs =
+    (length rhs ≡ target.height) × ((i : ℕ) → i < target.height → item rhs i ≡ cell target i j)
+
+abbrev pub SolvedColumns : Bool → Matrix → Matrix → List Float → ℕ → Type 0
+SolvedColumns upper matrix target out count =
+    (j : ℕ) → j < count
+      → (rhs : List Float) × (line : List Float) × Column target j rhs × TriangleSteps upper matrix rhs line
+        × ((i : ℕ) → i < target.height → cells target.width out i j ≡ item line i)
+
+abbrev pub DenseSolution : Bool → Matrix → Matrix → List Float → Type 0
+DenseSolution upper matrix target out =
+    (length out ≡ length target.values)
+      × (0 < target.height → SolvedColumns upper matrix target out target.width)
+
+abbrev pub DenseResult : Bool → Matrix → Matrix → Matrix → Type 0
+DenseResult upper matrix target answer =
+    Ready matrix target.height × (answer.height ≡ target.height) × (answer.width ≡ target.width)
+      × DenseSolution upper matrix target answer.values × Finite answer.values
+
+abbrev pub DenseFailure : Bool → Matrix → Matrix → Error → Type 0
+DenseFailure upper matrix target error =
+    Blocked matrix target.height error
+      ⊎ ((error ≡ NonFinite) × Ready matrix target.height
+        × ((out : List Float) × DenseSolution upper matrix target out × Broken out))

@@ -1472,3 +1472,84 @@ impl-BandLu-solve-returns-then-not-all_finite-clause-told known error is =
     let copied = known.deref_mut-2.ensures.after ∙ sym known.deref-4.ensures.value in
     let upper = subst (specs.BandSolution true factor.upper middle) copied known.band_sweep.ensures.value in
     inr (grind only is, same, (out, (middle, forward, upper), known.all_finite.ensures.no known.if-not-all_finite.is))
+
+pub read_column-loop-i-preserved : goal.read_column-loop-i-preserved-goal
+read_column-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let target = known.args.target.now in
+    let i = known.loop-i.i in
+    let j = known.args.j in
+    let next = known.i.is in
+    let test = known.loop-i-test.is in
+    let found = sym (read known.data-cells.result.now (i * known.cols-width.result + j) known.element-cells.value known.element-cells.is)
+      ∙ ap₂ (λ w list. tables.cells w list i j) known.cols-width.ensures.value known.data-cells.ensures.value in
+    let more = longer-by tables.nought (λ k x. x ≡ tables.cell target k j) known.loop-i.rhs known.borrow-push.new known.element-cells.value
+      i known.i.result next known.push.ensures.value old.long old.done found in
+    record { inside = omega only (test, next, known.rows-size.ensures.value); long = more.0; done = more.1; }
+
+pub write_column-loop-i-preserved : goal.write_column-loop-i-preserved-goal
+write_column-loop-i-preserved known =
+    let args = known.args in
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let width = args.width in
+    let j = args.j in
+    let out = known.loop-i.out in
+    let pos = i * width + j in
+    let value = known.element-line.value in
+    let next = known.i.is in
+    let inside = at_bound args.line.now i known.element-line.is in
+    let stored = get_or-set_same out pos value tables.nought (at_bound out pos known.element-out.is) in
+    record {
+      inside = omega only (inside, next);
+      long = length-set out pos value ∙ old.long;
+      done = λ k less. elim (new-or-old k i (omega only (less, next))) [
+        | inl under ↦
+            let earlier = earlier-row width k j i known.requires.inside under in
+            get_or-set-ne out pos (k * width + j) value tables.nought (omega only earlier) ∙ old.done k under
+        | inr same ↦
+            subst (λ t. tables.cells width (set out pos value) t j ≡ tables.item args.line.now t) (sym same)
+              (stored ∙ sym (read args.line.now i value known.element-line.is))
+        ];
+      kept = λ r k less.
+        get_or-set-ne out pos (r * width + k) value tables.nought
+          (λ same. let both = same-place width i j r k known.requires.inside (omega only (less, known.requires.inside)) same in
+             absurd (omega only (both.1, less)))
+          ∙ old.kept r k less;
+    }
+
+pub triangle_columns-loop-j-preserved : goal.triangle_columns-loop-j-preserved-goal
+triangle_columns-loop-j-preserved known =
+    let args = known.args in
+    let target = args.target.now in
+    let old = known.loop-j.invariant in
+    let j = known.loop-j.j in
+    let next = known.j.is in
+    let width = known.cols-width.ensures.value in
+    let out = known.borrow-write_column.new in
+    let line = known.deref-2.result.now in
+    let rhs = known.deref.result.now in
+    let collected = subst (specs.Column target j) (sym known.deref.ensures.value) known.read_column-rhs.ensures.value in
+    let solved = subst (specs.TriangleSteps args.upper args.matrix.now rhs) (sym known.deref-2.ensures.value)
+      known.triangle_column-line.ensures.steps in
+    let long = ap length known.deref-2.ensures.value ∙ known.triangle_column-line.ensures.long ∙ sym known.requires.paired.1 in
+    let Answer : ℕ → Type 0 = λ k.
+      (b : List Float) × (x : List Float) × specs.Column target k b × specs.TriangleSteps args.upper args.matrix.now b x
+        × ((i : ℕ) → i < target.height → tables.cells target.width out i k ≡ tables.item x i) in
+    record {
+      inside = omega only (known.loop-j-test.is, width, next);
+      long = known.write_column.ensures.long ∙ old.long;
+      done = λ k less. elim (new-or-old k j (omega only (less, next))) [
+        | inl under ↦
+            let prior = old.done k under in
+            (prior.0, prior.1, prior.2, prior.3, λ i row.
+              ap (λ w. tables.cells w out i k) (sym width)
+                ∙ known.write_column.ensures.kept i k under
+                ∙ ap (λ w. tables.cells w known.loop-j.out i k) width
+                ∙ prior.4 i row)
+        | inr same ↦ subst Answer (sym same)
+            (rhs, line, collected, solved, λ i row.
+              ap (λ w. tables.cells w out i j) (sym width)
+                ∙ known.write_column.ensures.done i (omega only (long, row)))
+        ];
+    }
