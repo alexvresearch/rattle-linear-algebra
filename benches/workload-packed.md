@@ -1,6 +1,6 @@
 # Packing the active LU panel
 
-[Latest comparison · Reusing the LU buffer for pivot rows](workload-pivot-rows.md)
+[Latest comparison · Packing a final strip of pivot rows for LU factorization](workload-pivot-strip.md)
 
 [LU factorization](../pivots/src/lib.rt) now copies the active columns
 into a temporary buffer, one column at a time in memory. Pivot selection

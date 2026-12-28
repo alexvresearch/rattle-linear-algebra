@@ -1,0 +1,1035 @@
+{
+  "first": {
+    "12": {
+      "samples_ns": [
+        {
+          "before": {
+            "solve": 1668911
+          },
+          "after": {
+            "solve": 1666739
+          }
+        },
+        {
+          "after": {
+            "solve": 1656481
+          },
+          "before": {
+            "solve": 1659096
+          }
+        },
+        {
+          "before": {
+            "solve": 1668143
+          },
+          "after": {
+            "solve": 1840076
+          }
+        },
+        {
+          "after": {
+            "solve": 1654703
+          },
+          "before": {
+            "solve": 1684411
+          }
+        },
+        {
+          "before": {
+            "solve": 1735169
+          },
+          "after": {
+            "solve": 1662890
+          }
+        },
+        {
+          "after": {
+            "solve": 1678424
+          },
+          "before": {
+            "solve": 1670539
+          }
+        },
+        {
+          "before": {
+            "solve": 1671033
+          },
+          "after": {
+            "solve": 1674664
+          }
+        }
+      ],
+      "medians_ms": {
+        "before": {
+          "solve": 1.670539
+        },
+        "after": {
+          "solve": 1.666739
+        }
+      },
+      "check": {
+        "values": 9216,
+        "max_abs_error": 5.9117155615240335e-12,
+        "rattle_residual": 6.699566500801932e-15,
+        "scipy_residual": 5.887497834038062e-15
+      },
+      "output_sha256": "e5516878e3af7c90e1ceea8620c60cb550f8134f865c2609c29bbf3a3d2b5b54"
+    },
+    "24": {
+      "samples_ns": [
+        {
+          "before": {
+            "solve": 1894743
+          },
+          "after": {
+            "solve": 1873849
+          }
+        },
+        {
+          "after": {
+            "solve": 1882425
+          },
+          "before": {
+            "solve": 1878151
+          }
+        },
+        {
+          "before": {
+            "solve": 1901341
+          },
+          "after": {
+            "solve": 1876789
+          }
+        },
+        {
+          "after": {
+            "solve": 1891308
+          },
+          "before": {
+            "solve": 1890657
+          }
+        },
+        {
+          "before": {
+            "solve": 1893349
+          },
+          "after": {
+            "solve": 2042095
+          }
+        },
+        {
+          "after": {
+            "solve": 1873995
+          },
+          "before": {
+            "solve": 1912289
+          }
+        },
+        {
+          "before": {
+            "solve": 1892664
+          },
+          "after": {
+            "solve": 1892597
+          }
+        },
+        {
+          "after": {
+            "solve": 1897167
+          },
+          "before": {
+            "solve": 1886482
+          }
+        },
+        {
+          "before": {
+            "solve": 1873779
+          },
+          "after": {
+            "solve": 1890396
+          }
+        },
+        {
+          "after": {
+            "solve": 1881920
+          },
+          "before": {
+            "solve": 1893440
+          }
+        },
+        {
+          "before": {
+            "solve": 1890610
+          },
+          "after": {
+            "solve": 1891042
+          }
+        },
+        {
+          "after": {
+            "solve": 1880305
+          },
+          "before": {
+            "solve": 1880982
+          }
+        },
+        {
+          "before": {
+            "solve": 1883352
+          },
+          "after": {
+            "solve": 1890826
+          }
+        },
+        {
+          "after": {
+            "solve": 1891341
+          },
+          "before": {
+            "solve": 1891305
+          }
+        },
+        {
+          "before": {
+            "solve": 1893341
+          },
+          "after": {
+            "solve": 1883297
+          }
+        },
+        {
+          "after": {
+            "solve": 1878412
+          },
+          "before": {
+            "solve": 2023949
+          }
+        },
+        {
+          "before": {
+            "solve": 1893992
+          },
+          "after": {
+            "solve": 1868729
+          }
+        },
+        {
+          "after": {
+            "solve": 1887026
+          },
+          "before": {
+            "solve": 1894144
+          }
+        },
+        {
+          "before": {
+            "solve": 1951553
+          },
+          "after": {
+            "solve": 1880482
+          }
+        },
+        {
+          "after": {
+            "solve": 1883380
+          },
+          "before": {
+            "solve": 1884604
+          }
+        },
+        {
+          "before": {
+            "solve": 1899357
+          },
+          "after": {
+            "solve": 1892948
+          }
+        },
+        {
+          "after": {
+            "solve": 1891078
+          },
+          "before": {
+            "solve": 1892815
+          }
+        },
+        {
+          "before": {
+            "solve": 1891933
+          },
+          "after": {
+            "solve": 1871271
+          }
+        },
+        {
+          "after": {
+            "solve": 1869625
+          },
+          "before": {
+            "solve": 1894261
+          }
+        },
+        {
+          "before": {
+            "solve": 1898099
+          },
+          "after": {
+            "solve": 1893776
+          }
+        },
+        {
+          "after": {
+            "solve": 1882276
+          },
+          "before": {
+            "solve": 1895115
+          }
+        },
+        {
+          "before": {
+            "solve": 1886039
+          },
+          "after": {
+            "solve": 2018433
+          }
+        },
+        {
+          "after": {
+            "solve": 1867516
+          },
+          "before": {
+            "solve": 1883857
+          }
+        },
+        {
+          "before": {
+            "solve": 1896542
+          },
+          "after": {
+            "solve": 1883878
+          }
+        },
+        {
+          "after": {
+            "solve": 1865240
+          },
+          "before": {
+            "solve": 1890131
+          }
+        },
+        {
+          "before": {
+            "solve": 1921175
+          },
+          "after": {
+            "solve": 1855630
+          }
+        },
+        {
+          "after": {
+            "solve": 1882430
+          },
+          "before": {
+            "solve": 1879748
+          }
+        },
+        {
+          "before": {
+            "solve": 1896862
+          },
+          "after": {
+            "solve": 1902430
+          }
+        },
+        {
+          "after": {
+            "solve": 1907396
+          },
+          "before": {
+            "solve": 1893464
+          }
+        },
+        {
+          "before": {
+            "solve": 1887503
+          },
+          "after": {
+            "solve": 1881503
+          }
+        },
+        {
+          "after": {
+            "solve": 1878188
+          },
+          "before": {
+            "solve": 1900222
+          }
+        },
+        {
+          "before": {
+            "solve": 1893597
+          },
+          "after": {
+            "solve": 1894115
+          }
+        },
+        {
+          "after": {
+            "solve": 1877469
+          },
+          "before": {
+            "solve": 1889013
+          }
+        },
+        {
+          "before": {
+            "solve": 1892617
+          },
+          "after": {
+            "solve": 1867617
+          }
+        },
+        {
+          "after": {
+            "solve": 1880479
+          },
+          "before": {
+            "solve": 1890990
+          }
+        },
+        {
+          "before": {
+            "solve": 1909610
+          },
+          "after": {
+            "solve": 1876495
+          }
+        },
+        {
+          "after": {
+            "solve": 1869323
+          },
+          "before": {
+            "solve": 1888276
+          }
+        }
+      ],
+      "medians_ms": {
+        "before": {
+          "solve": 1.893078
+        },
+        "after": {
+          "solve": 1.8823505
+        }
+      },
+      "check": {
+        "values": 18432,
+        "max_abs_error": 6.821210263296962e-12,
+        "rattle_residual": 7.590149870672034e-15,
+        "scipy_residual": 5.887497834038062e-15
+      },
+      "output_sha256": "bd26ed5b2719844a55f67c240f29fec152c7ac842f223560ab8fb6566d077d16"
+    },
+    "36": {
+      "samples_ns": [
+        {
+          "before": {
+            "solve": 2882787
+          },
+          "after": {
+            "solve": 2846644
+          }
+        },
+        {
+          "after": {
+            "solve": 2844808
+          },
+          "before": {
+            "solve": 2884368
+          }
+        },
+        {
+          "before": {
+            "solve": 2882183
+          },
+          "after": {
+            "solve": 2853714
+          }
+        },
+        {
+          "after": {
+            "solve": 2842576
+          },
+          "before": {
+            "solve": 2865027
+          }
+        },
+        {
+          "before": {
+            "solve": 2871399
+          },
+          "after": {
+            "solve": 2826891
+          }
+        },
+        {
+          "after": {
+            "solve": 2850186
+          },
+          "before": {
+            "solve": 2874058
+          }
+        },
+        {
+          "before": {
+            "solve": 2874157
+          },
+          "after": {
+            "solve": 2845787
+          }
+        }
+      ],
+      "medians_ms": {
+        "before": {
+          "solve": 2.874157
+        },
+        "after": {
+          "solve": 2.845787
+        }
+      },
+      "check": {
+        "values": 27648,
+        "max_abs_error": 6.821210263296962e-12,
+        "rattle_residual": 7.590149870672034e-15,
+        "scipy_residual": 5.887497834038062e-15
+      },
+      "output_sha256": "27e219fae6ac4eeb734e6632df5f9e6dcf0cf9cf9ac59e48d81cc366134ad885"
+    },
+    "48": {
+      "samples_ns": [
+        {
+          "before": {
+            "solve": 4311156
+          },
+          "after": {
+            "solve": 4361969
+          }
+        },
+        {
+          "after": {
+            "solve": 4345459
+          },
+          "before": {
+            "solve": 4302182
+          }
+        },
+        {
+          "before": {
+            "solve": 4302628
+          },
+          "after": {
+            "solve": 4347761
+          }
+        },
+        {
+          "after": {
+            "solve": 4382787
+          },
+          "before": {
+            "solve": 4295385
+          }
+        },
+        {
+          "before": {
+            "solve": 4307550
+          },
+          "after": {
+            "solve": 4368758
+          }
+        },
+        {
+          "after": {
+            "solve": 4347081
+          },
+          "before": {
+            "solve": 4287948
+          }
+        },
+        {
+          "before": {
+            "solve": 4310141
+          },
+          "after": {
+            "solve": 4371474
+          }
+        }
+      ],
+      "medians_ms": {
+        "before": {
+          "solve": 4.302628
+        },
+        "after": {
+          "solve": 4.361969
+        }
+      },
+      "check": {
+        "values": 36864,
+        "max_abs_error": 6.821210263296962e-12,
+        "rattle_residual": 7.590149870672034e-15,
+        "scipy_residual": 5.887497834038062e-15
+      },
+      "output_sha256": "9cf66d8de92fa8fffc24c23df570d90cc302d02fc0a4ef9e25b347d7b54cb31b"
+    },
+    "72": {
+      "samples_ns": [
+        {
+          "before": {
+            "solve": 5696517
+          },
+          "after": {
+            "solve": 5808773
+          }
+        },
+        {
+          "after": {
+            "solve": 5793044
+          },
+          "before": {
+            "solve": 5670275
+          }
+        },
+        {
+          "before": {
+            "solve": 5697752
+          },
+          "after": {
+            "solve": 5795007
+          }
+        },
+        {
+          "after": {
+            "solve": 5847049
+          },
+          "before": {
+            "solve": 5653903
+          }
+        },
+        {
+          "before": {
+            "solve": 5686392
+          },
+          "after": {
+            "solve": 5781828
+          }
+        },
+        {
+          "after": {
+            "solve": 5804531
+          },
+          "before": {
+            "solve": 5668265
+          }
+        },
+        {
+          "before": {
+            "solve": 5662710
+          },
+          "after": {
+            "solve": 5789520
+          }
+        }
+      ],
+      "medians_ms": {
+        "before": {
+          "solve": 5.670275
+        },
+        "after": {
+          "solve": 5.795007
+        }
+      },
+      "check": {
+        "values": 55296,
+        "max_abs_error": 8.185452315956354e-12,
+        "rattle_residual": 7.590149870672034e-15,
+        "scipy_residual": 5.887497834038062e-15
+      },
+      "output_sha256": "75e731063f7f6e55153ee65533470b44bacd316b870d8b349b87d0908abb265a"
+    }
+  },
+  "confirmation": {
+    "48": {
+      "samples_ns": [
+        {
+          "before": {
+            "solve": 4286055
+          },
+          "after": {
+            "solve": 4379016
+          }
+        },
+        {
+          "after": {
+            "solve": 4367675
+          },
+          "before": {
+            "solve": 4292599
+          }
+        },
+        {
+          "before": {
+            "solve": 4321680
+          },
+          "after": {
+            "solve": 4365396
+          }
+        },
+        {
+          "after": {
+            "solve": 4345518
+          },
+          "before": {
+            "solve": 4374318
+          }
+        },
+        {
+          "before": {
+            "solve": 4300635
+          },
+          "after": {
+            "solve": 4358956
+          }
+        },
+        {
+          "after": {
+            "solve": 4346724
+          },
+          "before": {
+            "solve": 4286305
+          }
+        },
+        {
+          "before": {
+            "solve": 4291935
+          },
+          "after": {
+            "solve": 4353573
+          }
+        },
+        {
+          "after": {
+            "solve": 4348833
+          },
+          "before": {
+            "solve": 4317737
+          }
+        },
+        {
+          "before": {
+            "solve": 4308195
+          },
+          "after": {
+            "solve": 4345375
+          }
+        },
+        {
+          "after": {
+            "solve": 4572746
+          },
+          "before": {
+            "solve": 4284484
+          }
+        },
+        {
+          "before": {
+            "solve": 4285771
+          },
+          "after": {
+            "solve": 4351573
+          }
+        },
+        {
+          "after": {
+            "solve": 4360857
+          },
+          "before": {
+            "solve": 4301377
+          }
+        },
+        {
+          "before": {
+            "solve": 4287471
+          },
+          "after": {
+            "solve": 4389742
+          }
+        },
+        {
+          "after": {
+            "solve": 4361662
+          },
+          "before": {
+            "solve": 4316865
+          }
+        },
+        {
+          "before": {
+            "solve": 4280258
+          },
+          "after": {
+            "solve": 4329203
+          }
+        },
+        {
+          "after": {
+            "solve": 4363208
+          },
+          "before": {
+            "solve": 4280174
+          }
+        },
+        {
+          "before": {
+            "solve": 4296023
+          },
+          "after": {
+            "solve": 4358297
+          }
+        },
+        {
+          "after": {
+            "solve": 4336487
+          },
+          "before": {
+            "solve": 4303568
+          }
+        },
+        {
+          "before": {
+            "solve": 4310760
+          },
+          "after": {
+            "solve": 4374516
+          }
+        },
+        {
+          "after": {
+            "solve": 4718540
+          },
+          "before": {
+            "solve": 4351159
+          }
+        },
+        {
+          "before": {
+            "solve": 4310476
+          },
+          "after": {
+            "solve": 4420875
+          }
+        }
+      ],
+      "medians_ms": {
+        "before": {
+          "solve": 4.300635
+        },
+        "after": {
+          "solve": 4.360857
+        }
+      },
+      "check": {
+        "values": 36864,
+        "max_abs_error": 6.821210263296962e-12,
+        "rattle_residual": 7.590149870672034e-15,
+        "scipy_residual": 5.887497834038062e-15
+      },
+      "output_sha256": "9cf66d8de92fa8fffc24c23df570d90cc302d02fc0a4ef9e25b347d7b54cb31b"
+    },
+    "72": {
+      "samples_ns": [
+        {
+          "before": {
+            "solve": 5673994
+          },
+          "after": {
+            "solve": 5824580
+          }
+        },
+        {
+          "after": {
+            "solve": 5814453
+          },
+          "before": {
+            "solve": 5720515
+          }
+        },
+        {
+          "before": {
+            "solve": 5706697
+          },
+          "after": {
+            "solve": 5770450
+          }
+        },
+        {
+          "after": {
+            "solve": 5770596
+          },
+          "before": {
+            "solve": 5685825
+          }
+        },
+        {
+          "before": {
+            "solve": 5706861
+          },
+          "after": {
+            "solve": 5775005
+          }
+        },
+        {
+          "after": {
+            "solve": 5794749
+          },
+          "before": {
+            "solve": 5654158
+          }
+        },
+        {
+          "before": {
+            "solve": 5673707
+          },
+          "after": {
+            "solve": 5800442
+          }
+        },
+        {
+          "after": {
+            "solve": 5778286
+          },
+          "before": {
+            "solve": 5652054
+          }
+        },
+        {
+          "before": {
+            "solve": 5667504
+          },
+          "after": {
+            "solve": 5787645
+          }
+        },
+        {
+          "after": {
+            "solve": 5819890
+          },
+          "before": {
+            "solve": 5748632
+          }
+        },
+        {
+          "before": {
+            "solve": 5682187
+          },
+          "after": {
+            "solve": 5807557
+          }
+        },
+        {
+          "after": {
+            "solve": 5801221
+          },
+          "before": {
+            "solve": 5694465
+          }
+        },
+        {
+          "before": {
+            "solve": 5671611
+          },
+          "after": {
+            "solve": 5813742
+          }
+        },
+        {
+          "after": {
+            "solve": 5787257
+          },
+          "before": {
+            "solve": 5673244
+          }
+        },
+        {
+          "before": {
+            "solve": 5638410
+          },
+          "after": {
+            "solve": 5806229
+          }
+        },
+        {
+          "after": {
+            "solve": 5740788
+          },
+          "before": {
+            "solve": 5702059
+          }
+        },
+        {
+          "before": {
+            "solve": 5677351
+          },
+          "after": {
+            "solve": 5776926
+          }
+        },
+        {
+          "after": {
+            "solve": 5809236
+          },
+          "before": {
+            "solve": 5657067
+          }
+        },
+        {
+          "before": {
+            "solve": 5712450
+          },
+          "after": {
+            "solve": 5779838
+          }
+        },
+        {
+          "after": {
+            "solve": 5804979
+          },
+          "before": {
+            "solve": 5680043
+          }
+        },
+        {
+          "before": {
+            "solve": 5655936
+          },
+          "after": {
+            "solve": 5817856
+          }
+        }
+      ],
+      "medians_ms": {
+        "before": {
+          "solve": 5.677351
+        },
+        "after": {
+          "solve": 5.800442
+        }
+      },
+      "check": {
+        "values": 55296,
+        "max_abs_error": 8.185452315956354e-12,
+        "rattle_residual": 7.590149870672034e-15,
+        "scipy_residual": 5.887497834038062e-15
+      },
+      "output_sha256": "75e731063f7f6e55153ee65533470b44bacd316b870d8b349b87d0908abb265a"
+    }
+  }
+}

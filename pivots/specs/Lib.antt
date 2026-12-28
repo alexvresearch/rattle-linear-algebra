@@ -197,3 +197,9 @@ abbrev pub Packed : (from to : ℕ) → List Float → Grid → Type 0
 Packed from to stash rows =
     (n m c : ℕ) → from + n * 36 + 36 ≤ to → m < 6 → c < 36
     → item stash (n * 216 + m * 36 + c) ≡ rows m (from + n * 36 + c)
+
+-- A final strip directly after all complete blocks.
+abbrev pub Tail : (from to : ℕ) → List Float → Grid → Type 0
+Tail from to stash rows =
+    (n m c : ℕ) → from + n * 36 + 16 ≤ to → to < from + n * 36 + 36 → m < 6 → c < 16
+    → item stash (n * 216 + m * 16 + c) ≡ rows m (from + n * 36 + c)

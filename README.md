@@ -101,12 +101,13 @@ helps to choose a method.
 
 ## Benchmarks
 
-For a [24-month production forecast](benches/workload-pivot-rows.md), Rattle
-factored a 768-row system and solved for all 24 months in 19.29–19.35 ms.
-SciPy took 16.36–16.74 ms. These ranges span the medians of three seven-round
+For a [24-month production forecast](benches/workload-pivot-strip.md), Rattle
+factored a 768-row system and solved for all 24 months in 18.94–19.03 ms.
+SciPy took 16.37–16.53 ms. These ranges span the medians of three seven-round
 runs. At 1,024 rows Rattle finished ahead of SciPy on both runs.
-See the [measurements at five sizes](benches/workload-pivot-rows.md#other-matrix-sizes)
-for the full results.
+See the [measurements at five sizes](benches/workload-pivot-strip.md#other-matrix-sizes)
+and [repeated solves](benches/workload-pivot-strip.md#reusing-the-factors) for the full
+results, including slower cases.
 
 The earlier comparisons below use **milliseconds** on one core. NumPy calls OpenBLAS,
 which is tuned by hand for each processor.

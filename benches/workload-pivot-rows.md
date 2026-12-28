@@ -1,5 +1,7 @@
 # Reusing the LU buffer for pivot rows
 
+[Latest comparison · Packing a final strip of pivot rows for LU factorization](workload-pivot-strip.md)
+
 [LU factorization](../pivots/src/lib.rt) uses a buffer for six columns
 while choosing pivots. Once it copies those columns back, it can use
 the same space to bring together parts of the six pivot rows.

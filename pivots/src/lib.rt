@@ -81,6 +81,10 @@ fn lessen_six(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Floa
     let width = line.len();
     // A full block gives the compiler a fixed trip count. Leave shorter
     // suffixes to the same calculation with their actual upper bound.
+    if width == 36 && from == 0 {
+        band(line, rows, by, 0, width);
+        return;
+    }
     let mut j = from;
     while j < width && width - j >= 36 {
         band(line, rows, by, j, j + 36);
@@ -301,7 +305,8 @@ fn clear(stash: &mut [Float], size: usize, start: usize, k: usize, end: usize)
 }
 
 /// Reuse the panel buffer for the six pivot rows. Keep the six pieces
-/// needed by each 36-column update together. Short tails stay in work.
+/// needed by each 36-column update together, then pack one more group
+/// of 16 columns if it fits.
 #[inline(always)]
 fn pack_suffix(work: &[Float], stash: &mut [Float], size: usize, start: usize)
     requires square { length work.now ≡ size * size }
@@ -309,6 +314,7 @@ fn pack_suffix(work: &[Float], stash: &mut [Float], size: usize, start: usize)
     requires room { length stash.old ≡ 6 * size }
     ensures long { length stash.new ≡ length stash.old }
     ensures packed { specs.Packed (start + 6) size stash.new (λ m j. tables.cells size work.now (start + m) j) }
+    ensures tail { specs.Tail (start + 6) size stash.new (λ m j. tables.cells size work.now (start + m) j) }
 {
     let end = start + 6;
     let mut j = end;
@@ -326,15 +332,29 @@ fn pack_suffix(work: &[Float], stash: &mut [Float], size: usize, start: usize)
         }
         j += 36;
     }
+    if size - j >= 16 {
+        let mut r = 0usize;
+        while r < 6 {
+            let dest = (j - end) * 6 + r * 16;
+            let source = (start + r) * size + j;
+            let mut t = 0usize;
+            while t < 16 {
+                stash[dest + t] = work[source + t];
+                t += 1;
+            }
+            r += 1;
+        }
+    }
 }
 
-/// Update one row from packed blocks, then read the tail from the pivot rows.
+/// Update one row from packed blocks, then read any remainder from the pivot rows.
 #[inline(always)]
 fn lessen_packed(line: &mut [Float], rows: &[Float], stash: &[Float], by: (Float, Float, Float, Float, Float, Float), from: usize)
     requires paired { length rows.now ≡ 6 * length line.old }
     requires inside { from ≤ length line.old }
     requires room { length stash.now ≡ 6 * length line.old }
     requires packed { specs.Packed from (length line.old) stash.now (tables.cells (length line.old) rows.now) }
+    requires tail { specs.Tail from (length line.old) stash.now (tables.cells (length line.old) rows.now) }
     ensures long { length line.new ≡ length line.old }
     ensures cells {
         (j : ℕ) → j < length line.old
@@ -354,6 +374,17 @@ fn lessen_packed(line: &mut [Float], rows: &[Float], stash: &[Float], by: (Float
         }
         j += 36;
     }
+    if width - j >= 16 {
+        let offset = (j - from) * 6;
+        let mut t = 0usize;
+        while t < 16 {
+            line[j + t] = line[j + t] - by.0 * stash[offset + 0 + t] - by.1 * stash[offset + 16 + t]
+                - by.2 * stash[offset + 32 + t] - by.3 * stash[offset + 48 + t]
+                - by.4 * stash[offset + 64 + t] - by.5 * stash[offset + 80 + t];
+            t += 1;
+        }
+        j += 16;
+    }
     if j < width {
         band(line, rows, by, j, width);
     }
@@ -366,6 +397,7 @@ fn reduce_packed(table: &mut [Float], stash: &[Float], width: usize, into: usize
     requires inside { from ≤ width }
     requires space { length stash.now ≡ 6 * width }
     requires packed { specs.Packed from width stash.now (λ m j. tables.cells width table.old (first + m) j) }
+    requires tail { specs.Tail from width stash.now (λ m j. tables.cells width table.old (first + m) j) }
     ensures long { length table.new ≡ length table.old }
     ensures drawn {
         ((j : ℕ) → j < width

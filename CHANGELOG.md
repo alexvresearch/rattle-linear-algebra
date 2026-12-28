@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pack a final group of 16 columns when updating the trailing LU matrix.
+  [Measurements across five sizes](benches/workload-pivot-strip.md) include separate
+  timings for factorization and solve.
+
 - Reuse the LU panel buffer to group pivot rows for 36-column updates.
   [Measurements across five sizes](benches/workload-pivot-rows.md) include separate
   timings for factorization and solve.

@@ -182,6 +182,18 @@ pack_suffix = record {
     done : (n m c : ℕ) → m < 6 → c < 36 → n * 216 + m * 36 + c < (now.j - now.end) * 6 + now.m * 36 + now.col
       → tables.item now.stash.old (n * 216 + m * 36 + c) ≡ tables.cells now.size now.work.now (now.start + m) (now.end + n * 36 + c);
   };
+  loop-r = λ now. record {
+    long : length now.stash.old ≡ length now.args.stash.old;
+    full : specs.Packed now.end now.size now.stash.old (λ m j. tables.cells now.size now.work.now (now.start + m) j);
+    done : (m c : ℕ) → m < 6 → c < 16 → m * 16 + c < now.r * 16
+      → tables.item now.stash.old ((now.j - now.end) * 6 + m * 16 + c) ≡ tables.cells now.size now.work.now (now.start + m) (now.j + c);
+  };
+  loop-t = λ now. record {
+    long : length now.stash.old ≡ length now.args.stash.old;
+    full : specs.Packed now.end now.size now.stash.old (λ m j. tables.cells now.size now.work.now (now.start + m) j);
+    done : (m c : ℕ) → m < 6 → c < 16 → m * 16 + c < now.r * 16 + now.t
+      → tables.item now.stash.old ((now.j - now.end) * 6 + m * 16 + c) ≡ tables.cells now.size now.work.now (now.start + m) (now.j + c);
+  };
 }
 
 abbrev pub lessen_packed : goal.lessen_packed-given {0}
@@ -202,6 +214,14 @@ lessen_packed = record {
     done : (j : ℕ) → j < (now.j + now.col) → j < length now.args.line.old → tables.item now.line.old j
       ≡ specs.drawn now.args.from now.by (tables.item now.args.line.old j) (λ m. tables.cells (length now.args.line.old) now.rows.now m j) j;
     rest : (j : ℕ) → (now.j + now.col) ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+  loop-t = λ now. record {
+    upto : now.t ≤ 16;
+    from : now.args.from ≤ (now.j + now.t);
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → j < (now.j + now.t) → j < length now.args.line.old → tables.item now.line.old j
+      ≡ specs.drawn now.args.from now.by (tables.item now.args.line.old j) (λ m. tables.cells (length now.args.line.old) now.rows.now m j) j;
+    rest : (j : ℕ) → (now.j + now.t) ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
   };
 }
 
@@ -234,6 +254,7 @@ catch_up = record {
     inside : now.i ≤ now.size;
     long : length now.work.old ≡ length now.args.work.old;
     packed : specs.Packed (now.start + 6) now.size now.stash.old (λ m j. tables.cells now.size now.work.old (now.start + m) j);
+    tail : specs.Tail (now.start + 6) now.size now.stash.old (λ m j. tables.cells now.size now.work.old (now.start + m) j);
     done : Caught now.size now.start now.i now.args.work.old now.work.old;
     rest : (m j : ℕ) → now.i ≤ m → m < now.size → j < now.size
       → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
