@@ -21,7 +21,7 @@ from native.Bool use eqb, ltb, ltb-eq-false_iff, ltb-eq-true_iff
 from native.List use
     get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-set-ne, get_or-set_same, length,
     length-append, length-set, set
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
@@ -84,26 +84,24 @@ bend-returns-clause-bent known pair agree =
             way.aim-way.ensures.value ∙ ap₂ specs.aim x-is z-is in
           let one = way.turn.ensures in
           let two = way.turn-then-not-abs-float.ensures in
-          let three = way.turn-then-not-abs-float-2.ensures in
           let first = columns-agree size p q c s pair.0 args.work.old way.borrow-turn.new p-in q-in agree.0 (one.firsts, one.seconds, one.rest) in
           let move : (old new : List Float) → Turned known.up.result known.down.result 1 size c s old new → Turned (p * size) (q * size) 1 size c s old new =
             λ old new it. subst (λ a. Turned a (q * size) 1 size c s old new) up (subst (λ b. Turned known.up.result b 1 size c s old new) down it) in
           let second = rows-agree size size p q c s (specs.columns p q c s pair.0) way.borrow-turn.new way.borrow-turn-then-not-abs-float.new p-in q-in first
             (move way.borrow-turn.new way.borrow-turn-then-not-abs-float.new (two.firsts, two.seconds, two.rest)) in
-          let third = rows-agree size size p q c s pair.1 args.turns.old way.borrow-turn-then-not-abs-float-2.new p-in q-in agree.1
-            (move args.turns.old way.borrow-turn-then-not-abs-float-2.new (three.firsts, three.seconds, three.rest)) in
+          let third = way.record_turn.ensures.recorded pair.1 agree.1 in
           let work-is : way.borrow-turn-then-not-abs-float.new ≡ args.work.new = sym (known.end-work ∙ way.work-is) in
-          let turns-is : way.borrow-turn-then-not-abs-float-2.new ≡ args.turns.new = sym (known.end-turns ∙ way.turns-is) in
+          let turns-is : way.borrow-record_turn.new ≡ args.turns.new = sym (known.end-turns ∙ way.turns-is) in
           let grid-is : specs.turned p q way.aim-way.result pair ≡ specs.bent p q pair =
             ap (λ it. specs.turned p q it pair) aim-is ∙ pick test pair turned (sym test-is ∙ way.if-not-abs-float.is) in
-          subst (λ it. specs.Agree size it args.work.new args.turns.new) grid-is
+          subst (λ it. specs.Agree size args.stored it args.work.new args.turns.new) grid-is
             ( subst (λ it. tables.Agrees size size (specs.turned p q way.aim-way.result pair).0 it) work-is second
-            , subst (λ it. tables.Agrees size size (specs.turned p q way.aim-way.result pair).1 it) turns-is third )
+            , subst (λ it. tables.Agrees args.stored args.stored (specs.turned p q way.aim-way.result pair).1 it) turns-is third )
       | inr way ↦
           let same : pair ≡ specs.bent p q pair = keep test pair turned (sym test-is ∙ way.if-not-abs-float.is) in
-          subst (λ it. specs.Agree size it args.work.new args.turns.new) same
+          subst (λ it. specs.Agree size args.stored it args.work.new args.turns.new) same
             ( subst (λ it. tables.Agrees size size pair.0 it) (sym (known.end-work ∙ way.work-is)) agree.0
-            , subst (λ it. tables.Agrees size size pair.1 it) (sym (known.end-turns ∙ way.turns-is)) agree.1 )
+            , subst (λ it. tables.Agrees args.stored args.stored pair.1 it) (sym (known.end-turns ∙ way.turns-is)) agree.1 )
       ]
 
 pub straighten-loop-q-preserved : goal.straighten-loop-q-preserved-goal
@@ -128,7 +126,7 @@ straighten-loop-q-preserved known =
         let so-far = specs.across p (q - suc p) start in
         let same : specs.bent p q so-far ≡ specs.across p (known.q-2.result - suc p) start =
           sym (ap (λ it. specs.across p it start) count ∙ ap (λ it. specs.bent p it so-far) place) in
-        subst (λ it. specs.Agree args.size it known.borrow-bend-2.new known.borrow-bend.new) same
+        subst (λ it. specs.Agree args.size args.stored it known.borrow-bend-2.new known.borrow-bend.new) same
           (known.bend.ensures.bent so-far (old.done pair agree));
     }
 
@@ -308,14 +306,12 @@ link-returns-clause-linked known line follows =
       ∙ ap (λ it. set (set d k (specs.high c s a b g)) it (specs.low c s a b g)) next in
     let e-is : args.e.new ≡ set e (suc k) (specs.between c s a b g) =
       known.end-e ∙ ap (set e known.next.result) (ap₂ (specs.more c s) one two) ∙ ap (λ it. set e it (specs.between c s a b g)) next in
-    let turn = known.turn.ensures in
-    let turned : Turned (k * size) (suc k * size) 1 size c s args.turns.old known.borrow-turn.new =
-      subst (λ it. Turned (k * size) (it * size) 1 size c s args.turns.old known.borrow-turn.new) next (turn.firsts, turn.seconds, turn.rest) in
-    let rows = rows-agree size size k (suc k) c s line.2 args.turns.old known.borrow-turn.new k-in known.requires.inside follows.2 turned in
-    let all : specs.Follows size (specs.linked k b c s (d, e, line.2)) args.d.new args.e.new args.turns.new =
-      (d-is, e-is, subst (tables.Agrees size size (specs.rows k (suc k) c s line.2)) (sym known.end-turns) rows) in
-    subst (λ it. specs.Follows size (specs.linked k b c s (it, line.1, line.2)) args.d.new args.e.new args.turns.new) follows.0
-      (subst (λ it. specs.Follows size (specs.linked k b c s (d, it, line.2)) args.d.new args.e.new args.turns.new) follows.1 all)
+    let rows = subst (λ i. tables.Agrees args.stored args.stored (specs.rows k i c s line.2) known.borrow-record_turn.new)
+      next (known.record_turn.ensures.recorded line.2 follows.2) in
+    let all : specs.Follows known.args.stored (specs.linked k b c s (d, e, line.2)) args.d.new args.e.new args.turns.new =
+      (d-is, e-is, subst (tables.Agrees known.args.stored known.args.stored (specs.rows k (suc k) c s line.2)) (sym known.end-turns) rows) in
+    subst (λ it. specs.Follows known.args.stored (specs.linked k b c s (it, line.1, line.2)) args.d.new args.e.new args.turns.new) follows.0
+      (subst (λ it. specs.Follows known.args.stored (specs.linked k b c s (d, it, line.2)) args.d.new args.e.new args.turns.new) follows.1 all)
 
 -- Where a step is, and the rotation it made last.
 abbrev Along : ℕ → specs.Chase → (d e turns : List Float) → (c s : Float) → Type 0
@@ -358,15 +354,15 @@ pass-loop-k-init known =
       done = λ line follows.
         let grid = line.2 in
         let linked = known.link.ensures.linked (d, set e lo known.float-e.result, grid) (refl, refl, follows.2) in
-        let opened : Along size (specs.opened lo hi (d, e, grid)) new-d new-e new-t way.0 way.1 =
-          subst (λ it. Along size (specs.started lo it (d, e, grid)) new-d new-e new-t way.0 way.1) way-is
-            ( subst (λ it. specs.Follows size (specs.linked lo it way.0 way.1 (d, set e lo tables.nought, grid)) new-d new-e new-t) first-is
-                (subst (λ it. specs.Follows size (specs.linked lo known.element-e-2.value way.0 way.1 (d, set e lo it, grid)) new-d new-e new-t)
+        let opened : Along known.args.stored (specs.opened lo hi (d, e, grid)) new-d new-e new-t way.0 way.1 =
+          subst (λ it. Along known.args.stored (specs.started lo it (d, e, grid)) new-d new-e new-t way.0 way.1) way-is
+            ( subst (λ it. specs.Follows known.args.stored (specs.linked lo it way.0 way.1 (d, set e lo tables.nought, grid)) new-d new-e new-t) first-is
+                (subst (λ it. specs.Follows known.args.stored (specs.linked lo known.element-e-2.value way.0 way.1 (d, set e lo it, grid)) new-d new-e new-t)
                   known.float-e.ensures.value linked)
             , refl, refl ) in
-        subst (λ n. Along size (specs.chased lo hi n line) new-d new-e new-t way.0 way.1) (sym none)
-          (subst (λ it. Along size (specs.opened lo hi (it, line.1, grid)) new-d new-e new-t way.0 way.1) follows.0
-            (subst (λ it. Along size (specs.opened lo hi (d, it, grid)) new-d new-e new-t way.0 way.1) follows.1 opened));
+        subst (λ n. Along known.args.stored (specs.chased lo hi n line) new-d new-e new-t way.0 way.1) (sym none)
+          (subst (λ it. Along known.args.stored (specs.opened lo hi (it, line.1, grid)) new-d new-e new-t way.0 way.1) follows.0
+            (subst (λ it. Along known.args.stored (specs.opened lo hi (d, it, grid)) new-d new-e new-t way.0 way.1) follows.1 opened));
     }
 
 pub pass-loop-k-preserved : goal.pass-loop-k-preserved-goal
@@ -407,13 +403,13 @@ pass-loop-k-preserved known =
         let z-is : z ≡ specs.spill chase k = known.z.is ∙ ap₂ (λ a b. tables.number (neg (mul binary64 a b))) so-far.2 far-is in
         let b-is : mul binary64 known.loop-k.c far ≡ mul binary64 chase.1.0 (tables.item chase.0.1 (suc k)) = ap₂ (mul binary64) so-far.1 far-is in
         let way-is : way ≡ specs.aim (tables.item chase.0.1 k) (specs.spill chase k) = known.aim-way-2.ensures.value ∙ ap₂ specs.aim x-is z-is in
-        let linked = subst (λ it. specs.Follows size (specs.linked k it way.0 way.1 chase.0) new-d known.borrow-link-5.new new-t) b-is
+        let linked = subst (λ it. specs.Follows known.args.stored (specs.linked k it way.0 way.1 chase.0) new-d known.borrow-link-5.new new-t) b-is
           (known.link-2.ensures.linked chase.0 so-far.0) in
-        let moved : Along size (specs.moved k way chase) new-d new-e new-t way.0 way.1 =
+        let moved : Along known.args.stored (specs.moved k way chase) new-d new-e new-t way.0 way.1 =
           ((linked.0, ap₂ (λ l v. set l k v) linked.1 (ap₂ (specs.less way.0 way.1) x-is z-is), linked.2), refl, refl) in
-        let aimed = subst (λ it. Along size (specs.moved k it chase) new-d new-e new-t way.0 way.1) way-is moved in
-        subst (λ it. Along size (specs.chased lo hi it line) new-d new-e new-t way.0 way.1) (sym more)
-          (subst (λ it. Along size (specs.moved it (specs.aim (tables.item chase.0.1 it) (specs.spill chase it)) chase) new-d new-e new-t way.0 way.1) at aimed);
+        let aimed = subst (λ it. Along known.args.stored (specs.moved k it chase) new-d new-e new-t way.0 way.1) way-is moved in
+        subst (λ it. Along known.args.stored (specs.chased lo hi it line) new-d new-e new-t way.0 way.1) (sym more)
+          (subst (λ it. Along known.args.stored (specs.moved it (specs.aim (tables.item chase.0.1 it) (specs.spill chase it)) chase) new-d new-e new-t way.0 way.1) at aimed);
     }
 
 stage-yes : (small : Float) (stage : specs.Stage) → specs.loose small stage ≡ true → (stage.0, stage.1 - 1, 0) ≡ specs.next_stage small stage
@@ -470,8 +466,8 @@ free-loop-left-preserved known =
               let next : (stage.0, stage.1 - 1, 0) ≡ specs.next_stage small stage = stage-yes small stage loose in
               let went : specs.Goes small stage = (subst (λ n. 1 < n) (sym it.2) test, inl loose) in
               (suc count
-              , subst (λ s. specs.Follows size s.0 known.if-tiny.d known.if-tiny.e known.if-tiny.turns) next
-                  (way.d-is ∙ it.1.0, way.e-is ∙ it.1.1, subst (tables.Agrees size size stage.0.2) (sym way.turns-is) it.1.2)
+              , subst (λ s. specs.Follows known.args.stored s.0 known.if-tiny.d known.if-tiny.e known.if-tiny.turns) next
+                  (way.d-is ∙ it.1.0, way.e-is ∙ it.1.1, subst (tables.Agrees known.args.stored known.args.stored stage.0.2) (sym way.turns-is) it.1.2)
               , sym (ap (λ (s : specs.Stage). s.1) next) ∙ ap (λ n. n - 1) it.2 ∙ sym hi-is ∙ sym left-is
               , sym (ap (λ (s : specs.Stage). s.2) next) ∙ sym tries-is
               , went-on small size line count it.4 went);
@@ -498,12 +494,12 @@ free-loop-left-preserved known =
                   ∙ ap (λ n. specs.origin small stage.0.1 (n - 1)) hi-at in
               let next = stage-no small stage loose in
               let went : specs.Goes small stage = (subst (λ n. 1 < n) (sym it.2) test, inr (λ same. more (sym it.3 ∙ same))) in
-              let passed = subst (λ s. specs.Follows size s way.borrow-pass-else-tiny.new way.borrow-pass-else-tiny-2.new way.borrow-pass.new)
+              let passed = subst (λ s. specs.Follows known.args.stored s way.borrow-pass-else-tiny.new way.borrow-pass-else-tiny-2.new way.borrow-pass.new)
                 (ap₂ (λ a b. specs.passed a b stage.0) lo-at hi-at) (way.pass.ensures.passed stage.0 it.1) in
               (suc count
-              , subst (λ s. specs.Follows size s.0 known.if-tiny.d known.if-tiny.e known.if-tiny.turns) next
+              , subst (λ s. specs.Follows known.args.stored s.0 known.if-tiny.d known.if-tiny.e known.if-tiny.turns) next
                   (way.d-is ∙ passed.0, way.e-is ∙ passed.1
-                  , subst (tables.Agrees size size (specs.passed (specs.origin small stage.0.1 (stage.1 - 1 - 1)) (stage.1 - 1) stage.0).2) (sym way.turns-is) passed.2)
+                  , subst (tables.Agrees known.args.stored known.args.stored (specs.passed (specs.origin small stage.0.1 (stage.1 - 1 - 1)) (stage.1 - 1) stage.0).2) (sym way.turns-is) passed.2)
               , sym (ap (λ (s : specs.Stage). s.1) next) ∙ it.2 ∙ sym left-is
               , sym (ap (λ (s : specs.Stage). s.2) next) ∙ ap suc it.3 ∙ (omega only (step, tries-is))
               , went-on small size line count it.4 went);
@@ -635,15 +631,15 @@ largest-is : (list now : List Float) (found : Option Float) (top : Float) → no
 largest-is list now found top same is told = (subst (λ it. Largest it (Some top)) same (subst (Largest now) is told)).0
 
 -- What the constructor has once the matrix is straight.
-prepared : (matrix : Matrix) (size : ℕ) (held full ones work turns d e : List Float) → size ≡ matrix.height → size ≡ matrix.width
+prepared : (stored : ℕ) (matrix : Matrix) (size : ℕ) (held full ones work turns d e : List Float) → size ≡ matrix.height → size ≡ matrix.width
     → held ≡ matrix.values
-    → tables.Agrees size size (specs.mirrored (tables.cells size held)) full → tables.Agrees size size tables.unit ones
-    → ((pair : specs.Pair) → specs.Agree size pair full ones → specs.Agree size (specs.straight size pair) work turns)
+    → tables.Agrees size size (specs.mirrored (tables.cells size held)) full → tables.Agrees stored stored tables.unit ones
+    → ((pair : specs.Pair) → specs.Agree size stored pair full ones → specs.Agree size stored (specs.straight size pair) work turns)
     → specs.Lists size (λ i. tables.cells size work i i) d → specs.Lists size (specs.left (tables.cells size work)) e
-    → specs.Start matrix d e × tables.Agrees matrix.height matrix.height (specs.straightened matrix).1 turns
-prepared matrix size held full ones work turns d e tall wide held-is full-is ones-is straight d-is e-is =
+    → specs.Start matrix d e × tables.Agrees stored stored (specs.straightened matrix).1 turns
+prepared stored matrix size held full ones work turns d e tall wide held-is full-is ones-is straight d-is e-is =
     subst (λ s. (specs.Lists s (λ i. (specs.straight s begun).0 i i) d × specs.Lists s (specs.left (specs.straight s begun).0) e)
-        × tables.Agrees s s (specs.straight s begun).1 turns) tall
+        × tables.Agrees stored stored (specs.straight s begun).1 turns) tall
       ( ( (d-is.0, λ i i-in. d-is.1 i i-in ∙ all.0 i i i-in i-in)
         , (e-is.0, λ i i-in. e-is.1 i i-in ∙ ap (cond (eqb i 0) tables.nought) (all.0 i (i - 1) i-in (omega only i-in))) )
       , all.1 )
@@ -653,94 +649,96 @@ prepared matrix size held full ones work turns d e tall wide held-is full-is one
     first : tables.Agrees size size (specs.mirrored (tables.cell matrix)) full
     first = subst (λ it. tables.Agrees size size (specs.mirrored (tables.cells it matrix.values)) full) wide
       (subst (λ it. tables.Agrees size size (specs.mirrored (tables.cells size it)) full) held-is full-is)
-    all : specs.Agree size (specs.straight size begun) work turns
+    all : specs.Agree size stored (specs.straight size begun) work turns
     all = straight begun (first, ones-is)
 
 -- What the QR steps leave, said with the matrix's own height.
-freed : (matrix : Matrix) (small : Float) (size : ℕ) (d e d-new e-new turns-new : List Float) (done : Bool) → small ≡ specs.least d e → size ≡ matrix.height
-    → ((count : ℕ) × specs.Follows size (specs.stages small size (d, e, (specs.straightened matrix).1) count).0 d-new e-new turns-new
+freed : (stored : ℕ) (matrix : Matrix) (small : Float) (size : ℕ) (d e d-new e-new turns-new : List Float) (done : Bool) → small ≡ specs.least d e → size ≡ matrix.height
+    → ((count : ℕ) × specs.Follows stored (specs.stages small size (d, e, (specs.straightened matrix).1) count).0 d-new e-new turns-new
         × specs.Went small size (d, e, (specs.straightened matrix).1) count
         × specs.Stopped small (specs.stages small size (d, e, (specs.straightened matrix).1) count) done)
-    → (count : ℕ) × specs.Follows matrix.height (specs.after matrix d e count).0 d-new e-new turns-new
+    → (count : ℕ) × specs.Follows stored (specs.after matrix d e count).0 d-new e-new turns-new
         × specs.Went (specs.least d e) matrix.height (d, e, (specs.straightened matrix).1) count
         × specs.Stopped (specs.least d e) (specs.after matrix d e count) done
-freed matrix small size d e d-new e-new turns-new done small-is tall it =
-    subst (λ t. (count : ℕ) × specs.Follows matrix.height (specs.stages t matrix.height (d, e, (specs.straightened matrix).1) count).0 d-new e-new turns-new
+freed stored matrix small size d e d-new e-new turns-new done small-is tall it =
+    subst (λ t. (count : ℕ) × specs.Follows stored (specs.stages t matrix.height (d, e, (specs.straightened matrix).1) count).0 d-new e-new turns-new
         × specs.Went t matrix.height (d, e, (specs.straightened matrix).1) count
         × specs.Stopped t (specs.stages t matrix.height (d, e, (specs.straightened matrix).1) count) done) small-is
-      (subst (λ s. (count : ℕ) × specs.Follows s (specs.stages small s (d, e, (specs.straightened matrix).1) count).0 d-new e-new turns-new
+      (subst (λ s. (count : ℕ) × specs.Follows stored (specs.stages small s (d, e, (specs.straightened matrix).1) count).0 d-new e-new turns-new
         × specs.Went small s (d, e, (specs.straightened matrix).1) count
         × specs.Stopped small (specs.stages small s (d, e, (specs.straightened matrix).1) count) done) tall it)
 
-ordered-moved : (size : ℕ) (d d' turns : List Float) (grid : tables.Grid) (values : List Float) (vectors : Matrix) → d ≡ d'
-    → tables.Agrees size size grid turns → specs.Ordered size (tables.item d) (tables.cells size turns) values vectors
-    → specs.Ordered size (tables.item d') grid values vectors
-ordered-moved size d d' turns grid values vectors same agree it =
-    let whole : specs.Ordered size (tables.item d) grid values vectors =
-      (it.0, it.1, it.2, it.3, it.4, it.5, λ i j i-in j-in. it.6 i j i-in j-in ∙ agree (specs.place it.0 j) i (it.1.1 j j-in) i-in) in
-    subst (λ l. specs.Ordered size (tables.item l) grid values vectors) same whole
+ordered-moved : (size stored : ℕ) (d d' turns : List Float) (grid : tables.Grid) (values : List Float) (vectors : Matrix) → ((stored ≡ 0) ⊎ (stored ≡ size)) → d ≡ d'
+    → tables.Agrees stored stored grid turns → specs.Ordered size stored (tables.item d) (tables.cells stored turns) values vectors
+    → specs.Ordered size stored (tables.item d') grid values vectors
+ordered-moved size stored d d' turns grid values vectors mode same agree it =
+    let whole : specs.Ordered size stored (tables.item d) grid values vectors =
+      (it.0, it.1, it.2, it.3, it.4, it.5, λ i j i-in j-in.
+        let inside = it.1.1 j (omega only (mode, j-in)) in
+        it.6 i j i-in j-in ∙ agree (specs.place it.0 j) i (omega only (mode, j-in, inside)) i-in) in
+    subst (λ l. specs.Ordered size stored (tables.item l) grid values vectors) same whole
 
-pub impl-Eigen-new-returns-else-largest-clause-told : goal.impl-Eigen-new-returns-else-largest-clause-told-goal
-impl-Eigen-new-returns-else-largest-clause-told known =
+pub decompose-returns-else-largest-clause-told : goal.decompose-returns-else-largest-clause-told-goal
+decompose-returns-else-largest-clause-told known =
     let matrix = known.args.matrix.now in
     let size = known.rows-size.result in
     let d = known.middle-d.result in
     let e = known.beside-e.result in
     let tall : size ≡ matrix.height = known.rows-size.ensures.value in
     let wide : size ≡ matrix.width = known.if-size-cols.is ∙ known.cols.ensures.value in
-    let start = prepared matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
+    let start = prepared known.args.stored matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
       known.borrow-deref_mut.new known.borrow-deref_mut-2.new d e tall wide known.data.ensures.value
       known.mirrored-work.ensures.cells known.unturned-turns.ensures.cells
       (λ pair agree.
         let out = known.straighten.ensures.straight pair
           ( subst (tables.Agrees size size pair.0) (sym known.deref_mut.ensures.before) agree.0
-          , subst (tables.Agrees size size pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
+          , subst (tables.Agrees known.args.stored known.args.stored pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
         ( subst (tables.Agrees size size (specs.straight size pair).0) known.deref_mut.ensures.after out.0
-        , subst (tables.Agrees size size (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
+        , subst (tables.Agrees known.args.stored known.args.stored (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
       (subst (λ it. specs.Lists size (λ i. tables.cells size it i i) d) known.deref-2.ensures.value known.middle-d.ensures.value)
       (subst (λ it. specs.Lists size (specs.left (tables.cells size it)) e) known.deref-3.ensures.value known.beside-e.ensures.value) in
     let broken = subst specs.Broken known.deref-4.ensures.value (subst (Largest known.deref-4.result.now) known.in-None.is known.largest-top.ensures.value) in
     inr (inr (inl (refl, sym tall ∙ wide, (known.middle-d.result, known.beside-e.result, start.0, inl broken))))
 
-pub impl-Eigen-new-returns-else-largest-2-clause-told : goal.impl-Eigen-new-returns-else-largest-2-clause-told-goal
-impl-Eigen-new-returns-else-largest-2-clause-told known =
+pub decompose-returns-else-largest-2-clause-told : goal.decompose-returns-else-largest-2-clause-told-goal
+decompose-returns-else-largest-2-clause-told known =
     let matrix = known.args.matrix.now in
     let size = known.rows-size.result in
     let d = known.middle-d.result in
     let e = known.beside-e.result in
     let tall : size ≡ matrix.height = known.rows-size.ensures.value in
     let wide : size ≡ matrix.width = known.if-size-cols.is ∙ known.cols.ensures.value in
-    let start = prepared matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
+    let start = prepared known.args.stored matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
       known.borrow-deref_mut.new known.borrow-deref_mut-2.new d e tall wide known.data.ensures.value
       known.mirrored-work.ensures.cells known.unturned-turns.ensures.cells
       (λ pair agree.
         let out = known.straighten.ensures.straight pair
           ( subst (tables.Agrees size size pair.0) (sym known.deref_mut.ensures.before) agree.0
-          , subst (tables.Agrees size size pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
+          , subst (tables.Agrees known.args.stored known.args.stored pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
         ( subst (tables.Agrees size size (specs.straight size pair).0) known.deref_mut.ensures.after out.0
-        , subst (tables.Agrees size size (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
+        , subst (tables.Agrees known.args.stored known.args.stored (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
       (subst (λ it. specs.Lists size (λ i. tables.cells size it i i) d) known.deref-2.ensures.value known.middle-d.ensures.value)
       (subst (λ it. specs.Lists size (specs.left (tables.cells size it)) e) known.deref-3.ensures.value known.beside-e.ensures.value) in
     let broken = subst specs.Broken known.deref-5.ensures.value (subst (Largest known.deref-5.result.now) known.in-None-largest.is known.largest-side.ensures.value) in
     inr (inr (inl (refl, sym tall ∙ wide, (known.middle-d.result, known.beside-e.result, start.0, inr broken))))
 
-pub impl-Eigen-new-returns-then-not-free-clause-told : goal.impl-Eigen-new-returns-then-not-free-clause-told-goal
-impl-Eigen-new-returns-then-not-free-clause-told known =
+pub decompose-returns-then-not-free-clause-told : goal.decompose-returns-then-not-free-clause-told-goal
+decompose-returns-then-not-free-clause-told known =
     let matrix = known.args.matrix.now in
     let size = known.rows-size.result in
     let d = known.middle-d.result in
     let e = known.beside-e.result in
     let tall : size ≡ matrix.height = known.rows-size.ensures.value in
     let wide : size ≡ matrix.width = known.if-size-cols.is ∙ known.cols.ensures.value in
-    let start = prepared matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
+    let start = prepared known.args.stored matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
       known.borrow-deref_mut.new known.borrow-deref_mut-2.new d e tall wide known.data.ensures.value
       known.mirrored-work.ensures.cells known.unturned-turns.ensures.cells
       (λ pair agree.
         let out = known.straighten.ensures.straight pair
           ( subst (tables.Agrees size size pair.0) (sym known.deref_mut.ensures.before) agree.0
-          , subst (tables.Agrees size size pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
+          , subst (tables.Agrees known.args.stored known.args.stored pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
         ( subst (tables.Agrees size size (specs.straight size pair).0) known.deref_mut.ensures.after out.0
-        , subst (tables.Agrees size size (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
+        , subst (tables.Agrees known.args.stored known.args.stored (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
       (subst (λ it. specs.Lists size (λ i. tables.cells size it i i) d) known.deref-2.ensures.value known.middle-d.ensures.value)
       (subst (λ it. specs.Lists size (specs.left (tables.cells size it)) e) known.deref-3.ensures.value known.beside-e.ensures.value) in
     let small-is : known.small.result ≡ specs.least d e =
@@ -748,34 +746,31 @@ impl-Eigen-new-returns-then-not-free-clause-told known =
         (known.max.ensures.value ∙ ap₂ greatest
           (largest-is d known.deref-4.result.now known.largest-top.result known.in-Some.field-0 known.deref-4.ensures.value known.in-Some.is known.largest-top.ensures.value)
           (largest-is e known.deref-5.result.now known.largest-side.result known.in-Some-largest.field-0 known.deref-5.ensures.value known.in-Some-largest.is known.largest-side.ensures.value)) in
-    let gone = freed matrix known.small.result size d e known.deref_mut-3.result.new known.deref_mut-4.result.new known.deref_mut-5.result.new known.free.result small-is tall
+    let gone = freed known.args.stored matrix known.small.result size d e known.deref_mut-3.result.new known.deref_mut-4.result.new known.deref_mut-5.result.new known.free.result small-is tall
       (known.free.ensures.done (d, e, (specs.straightened matrix).1)
         ( known.deref_mut-3.ensures.before, known.deref_mut-4.ensures.before
-        , subst (λ s. tables.Agrees s s (specs.straightened matrix).1 known.deref_mut-5.result.old) (sym tall)
-            (subst (tables.Agrees matrix.height matrix.height (specs.straightened matrix).1) (sym known.deref_mut-5.ensures.before) start.1) )) in
+        , subst (λ s. tables.Agrees known.args.stored known.args.stored (specs.straightened matrix).1 known.deref_mut-5.result.old) (sym tall)
+            (subst (tables.Agrees known.args.stored known.args.stored (specs.straightened matrix).1) (sym known.deref_mut-5.ensures.before) start.1) )) in
     let stuck = subst (specs.Stopped (specs.least d e) (specs.after matrix d e gone.0)) known.if-not-free.is gone.3 in
     inr (inr (inr (inl (refl, sym tall ∙ wide, (d, e, gone.0, (start.0, gone.2), stuck)))))
 
-abbrev Outcome : Matrix → Result Eigen Error → Type 0
-Outcome matrix result = elim result [ Err _ ↦ ℕ | Ok it ↦ specs.Found matrix it.values it.vectors ]
-
-pub impl-Eigen-new-returns-clause-found : goal.impl-Eigen-new-returns-clause-found-goal
-impl-Eigen-new-returns-clause-found known it same =
+pub decompose-returns-clause-found : goal.decompose-returns-clause-found-goal
+decompose-returns-clause-found known it same =
     let matrix = known.args.matrix.now in
     let size = known.rows-size.result in
     let d = known.middle-d.result in
     let e = known.beside-e.result in
     let tall : size ≡ matrix.height = known.rows-size.ensures.value in
     let wide : size ≡ matrix.width = known.if-size-cols.is ∙ known.cols.ensures.value in
-    let start = prepared matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
+    let start = prepared known.args.stored matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
       known.borrow-deref_mut.new known.borrow-deref_mut-2.new d e tall wide known.data.ensures.value
       known.mirrored-work.ensures.cells known.unturned-turns.ensures.cells
       (λ pair agree.
         let out = known.straighten.ensures.straight pair
           ( subst (tables.Agrees size size pair.0) (sym known.deref_mut.ensures.before) agree.0
-          , subst (tables.Agrees size size pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
+          , subst (tables.Agrees known.args.stored known.args.stored pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
         ( subst (tables.Agrees size size (specs.straight size pair).0) known.deref_mut.ensures.after out.0
-        , subst (tables.Agrees size size (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
+        , subst (tables.Agrees known.args.stored known.args.stored (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
       (subst (λ it. specs.Lists size (λ i. tables.cells size it i i) d) known.deref-2.ensures.value known.middle-d.ensures.value)
       (subst (λ it. specs.Lists size (specs.left (tables.cells size it)) e) known.deref-3.ensures.value known.beside-e.ensures.value) in
     let small-is : known.small.result ≡ specs.least d e =
@@ -783,51 +778,54 @@ impl-Eigen-new-returns-clause-found known it same =
         (known.max.ensures.value ∙ ap₂ greatest
           (largest-is d known.deref-4.result.now known.largest-top.result known.in-Some.field-0 known.deref-4.ensures.value known.in-Some.is known.largest-top.ensures.value)
           (largest-is e known.deref-5.result.now known.largest-side.result known.in-Some-largest.field-0 known.deref-5.ensures.value known.in-Some-largest.is known.largest-side.ensures.value)) in
-    let gone = freed matrix known.small.result size d e known.deref_mut-3.result.new known.deref_mut-4.result.new known.deref_mut-5.result.new known.free.result small-is tall
+    let gone = freed known.args.stored matrix known.small.result size d e known.deref_mut-3.result.new known.deref_mut-4.result.new known.deref_mut-5.result.new known.free.result small-is tall
       (known.free.ensures.done (d, e, (specs.straightened matrix).1)
         ( known.deref_mut-3.ensures.before, known.deref_mut-4.ensures.before
-        , subst (λ s. tables.Agrees s s (specs.straightened matrix).1 known.deref_mut-5.result.old) (sym tall)
-            (subst (tables.Agrees matrix.height matrix.height (specs.straightened matrix).1) (sym known.deref_mut-5.ensures.before) start.1) )) in
+        , subst (λ s. tables.Agrees known.args.stored known.args.stored (specs.straightened matrix).1 known.deref_mut-5.result.old) (sym tall)
+            (subst (tables.Agrees known.args.stored known.args.stored (specs.straightened matrix).1) (sym known.deref_mut-5.ensures.before) start.1) )) in
     let ended = subst (specs.Stopped (specs.least d e) (specs.after matrix d e gone.0)) known.if-not-free.is gone.3 in
     let stage = specs.after matrix d e gone.0 in
     let found = known.finish.ensures.found it same in
-    let at-height : specs.Ordered matrix.height (tables.item known.deref-6.result.now) (tables.cells matrix.height known.deref-7.result.now) it.values it.vectors =
-      subst (λ s. specs.Ordered s (tables.item known.deref-6.result.now) (tables.cells s known.deref-7.result.now) it.values it.vectors) tall found in
+    let at-height : specs.Ordered matrix.height known.args.stored (tables.item known.deref-6.result.now) (tables.cells known.args.stored known.deref-7.result.now) it.0 it.1 =
+      subst (λ s. specs.Ordered s known.args.stored (tables.item known.deref-6.result.now) (tables.cells known.args.stored known.deref-7.result.now) it.0 it.1) tall found in
     (d, e, gone.0, (start.0, gone.2), ended,
-      ordered-moved matrix.height known.deref-6.result.now stage.0.0 known.deref-7.result.now stage.0.2 it.values it.vectors
+      ordered-moved matrix.height known.args.stored known.deref-6.result.now stage.0.0 known.deref-7.result.now stage.0.2 it.0 it.1 known.requires.mode
         (known.deref-6.ensures.value ∙ sym known.deref_mut-3.ensures.after ∙ gone.1.0)
-        (subst (tables.Agrees matrix.height matrix.height stage.0.2)
+        (subst (tables.Agrees known.args.stored known.args.stored stage.0.2)
           (known.deref_mut-5.ensures.after ∙ sym known.deref-7.ensures.value) gone.1.2)
         at-height)
 
 abbrev Told : Matrix → Result Eigen Error → Type 0
 Told matrix result = elim result [ Err error ↦ specs.Refused matrix error | Ok _ ↦ matrix.height ≡ matrix.width ]
 
-abbrev Finished : List Float → ℕ → Result Eigen Error → Type 0
+abbrev DecomposedResult : Matrix → Result (List Float × Matrix) Error → Type 0
+DecomposedResult matrix result = elim result [ Err error ↦ specs.Refused matrix error | Ok _ ↦ matrix.height ≡ matrix.width ]
+
+abbrev Finished : List Float → ℕ → Result (List Float × Matrix) Error → Type 0
 Finished d size result = elim result [ Err error ↦ specs.Overflowed error d | Ok _ ↦ size ≡ size ]
 
-told : (matrix : Matrix) (d : List Float) (size : ℕ) (result : Result Eigen Error) → matrix.height ≡ matrix.width
-    → ((error : Error) → specs.Overflowed error d → specs.Refused matrix error) → Finished d size result → Told matrix result
+told : (matrix : Matrix) (d : List Float) (size : ℕ) (result : Result (List Float × Matrix) Error) → matrix.height ≡ matrix.width
+    → ((error : Error) → specs.Overflowed error d → specs.Refused matrix error) → Finished d size result → DecomposedResult matrix result
 told matrix d size (Err error) square refuse it = refuse error it
 told matrix d size (Ok _) square refuse it = square
 
-pub impl-Eigen-new-returns-clause-told : goal.impl-Eigen-new-returns-clause-told-goal
-impl-Eigen-new-returns-clause-told known =
+pub decompose-returns-clause-told : goal.decompose-returns-clause-told-goal
+decompose-returns-clause-told known =
     let matrix = known.args.matrix.now in
     let size = known.rows-size.result in
     let d = known.middle-d.result in
     let e = known.beside-e.result in
     let tall : size ≡ matrix.height = known.rows-size.ensures.value in
     let wide : size ≡ matrix.width = known.if-size-cols.is ∙ known.cols.ensures.value in
-    let start = prepared matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
+    let start = prepared known.args.stored matrix size known.data.result.now known.mirrored-work.result known.unturned-turns.result
       known.borrow-deref_mut.new known.borrow-deref_mut-2.new d e tall wide known.data.ensures.value
       known.mirrored-work.ensures.cells known.unturned-turns.ensures.cells
       (λ pair agree.
         let out = known.straighten.ensures.straight pair
           ( subst (tables.Agrees size size pair.0) (sym known.deref_mut.ensures.before) agree.0
-          , subst (tables.Agrees size size pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
+          , subst (tables.Agrees known.args.stored known.args.stored pair.1) (sym known.deref_mut-2.ensures.before) agree.1 ) in
         ( subst (tables.Agrees size size (specs.straight size pair).0) known.deref_mut.ensures.after out.0
-        , subst (tables.Agrees size size (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
+        , subst (tables.Agrees known.args.stored known.args.stored (specs.straight size pair).1) known.deref_mut-2.ensures.after out.1 ))
       (subst (λ it. specs.Lists size (λ i. tables.cells size it i i) d) known.deref-2.ensures.value known.middle-d.ensures.value)
       (subst (λ it. specs.Lists size (specs.left (tables.cells size it)) e) known.deref-3.ensures.value known.beside-e.ensures.value) in
     let small-is : known.small.result ≡ specs.least d e =
@@ -835,11 +833,11 @@ impl-Eigen-new-returns-clause-told known =
         (known.max.ensures.value ∙ ap₂ greatest
           (largest-is d known.deref-4.result.now known.largest-top.result known.in-Some.field-0 known.deref-4.ensures.value known.in-Some.is known.largest-top.ensures.value)
           (largest-is e known.deref-5.result.now known.largest-side.result known.in-Some-largest.field-0 known.deref-5.ensures.value known.in-Some-largest.is known.largest-side.ensures.value)) in
-    let gone = freed matrix known.small.result size d e known.deref_mut-3.result.new known.deref_mut-4.result.new known.deref_mut-5.result.new known.free.result small-is tall
+    let gone = freed known.args.stored matrix known.small.result size d e known.deref_mut-3.result.new known.deref_mut-4.result.new known.deref_mut-5.result.new known.free.result small-is tall
       (known.free.ensures.done (d, e, (specs.straightened matrix).1)
         ( known.deref_mut-3.ensures.before, known.deref_mut-4.ensures.before
-        , subst (λ s. tables.Agrees s s (specs.straightened matrix).1 known.deref_mut-5.result.old) (sym tall)
-            (subst (tables.Agrees matrix.height matrix.height (specs.straightened matrix).1) (sym known.deref_mut-5.ensures.before) start.1) )) in
+        , subst (λ s. tables.Agrees known.args.stored known.args.stored (specs.straightened matrix).1 known.deref_mut-5.result.old) (sym tall)
+            (subst (tables.Agrees known.args.stored known.args.stored (specs.straightened matrix).1) (sym known.deref_mut-5.ensures.before) start.1) )) in
     let ended = subst (specs.Stopped (specs.least d e) (specs.after matrix d e gone.0)) known.if-not-free.is gone.3 in
     let same = known.deref-6.ensures.value ∙ sym known.deref_mut-3.ensures.after ∙ gone.1.0 in
     told matrix known.deref-6.result.now size known.finish.result (sym tall ∙ wide)
@@ -1234,4 +1232,42 @@ clear_row-loop-j-preserved known =
     record {
       inside = omega only (known.loop-j-test.is, next);
       done = done ∙ ap (specs.cleared grid i) (sym next);
+    }
+
+pub record_turn-returns-clause-recorded : goal.record_turn-returns-clause-recorded-goal
+record_turn-returns-clause-recorded known grid agree =
+    let args = known.args in
+    let n = args.stored in
+    let turn = known.turn.ensures in
+    let rows = rows-agree n n args.p args.q args.c args.s grid args.turns.old known.borrow-turn.new
+      (omega) (omega) agree (turn.firsts, turn.seconds, turn.rest) in
+    subst (tables.Agrees n n (specs.rows args.p args.q args.c args.s grid)) (sym known.end-turns) rows
+
+pub select-loop-i-preserved : goal.select-loop-i-preserved-goal
+select-loop-i-preserved known =
+    let args = known.args in
+    let i = known.loop-i.i in
+    let out = known.loop-i.out in
+    let x = known.element-values.value in
+    let cell = read args.values.now i x tables.nought known.element-values.is in
+    let after = known.after-if-low-value in
+    let before = known.loop-i.invariant.done in
+    let step = known.i.is in
+    let next : known.i.result ≡ suc i = omega only step in
+    let extend : List Float → Float → List Float =
+      λ list value. cond (lt args.low value && le value args.high) (list ++ value ∷ []) list in
+    let choose : Bool → List Float = λ test. cond test (out ++ x ∷ []) out in
+    let moved : after.out ≡ extend out x = elim after.branch [
+      | inl way ↦ way.out-is ∙ way.push.ensures.value
+          ∙ sym (ap choose (ap₂ (λ a b. a && b) way.if-low-value.is way.if-value-high.is))
+      | inr way ↦
+          let skip : (lt args.low x && le x args.high) ≡ false = elim way.not-then-low-value.branch [
+            | inl lower ↦ ap (λ a. a && le x args.high) lower.if-low-value.is
+            | inr upper ↦ ap₂ (λ a b. a && b) upper.if-low-value.is upper.if-value-high.is
+            ] in
+          way.out-is ∙ sym (ap choose skip)
+      ] in
+    record {
+      inside = omega only (known.loop-i-test.is, known.len.ensures.value, step);
+      done = moved ∙ ap₂ extend before (sym cell) ∙ ap (specs.selected args.values.now args.low args.high) (sym next);
     }

@@ -18,17 +18,17 @@ straighten = record {
     after : 0 < now.p;
     inside : now.p - 1 ≤ now.size - 1;
     work : length now.work.old ≡ now.size * now.size;
-    turns : length now.turns.old ≡ now.size * now.size;
-    done : (pair : specs.Pair) → specs.Agree now.size pair now.args.work.old now.args.turns.old
-      → specs.Agree now.size (specs.swept now.size (now.p - 1) pair) now.work.old now.turns.old;
+    turns : length now.turns.old ≡ now.stored * now.stored;
+    done : (pair : specs.Pair) → specs.Agree now.size now.stored pair now.args.work.old now.args.turns.old
+      → specs.Agree now.size now.stored (specs.swept now.size (now.p - 1) pair) now.work.old now.turns.old;
   };
   loop-q = λ now. record {
     after : now.p < now.q;
     inside : now.q ≤ now.size;
     work : length now.work.old ≡ now.size * now.size;
-    turns : length now.turns.old ≡ now.size * now.size;
-    done : (pair : specs.Pair) → specs.Agree now.size pair now.args.work.old now.args.turns.old
-      → specs.Agree now.size (specs.across now.p (now.q - suc now.p) (specs.swept now.size (now.p - 1) pair)) now.work.old now.turns.old;
+    turns : length now.turns.old ≡ now.stored * now.stored;
+    done : (pair : specs.Pair) → specs.Agree now.size now.stored pair now.args.work.old now.args.turns.old
+      → specs.Agree now.size now.stored (specs.across now.p (now.q - suc now.p) (specs.swept now.size (now.p - 1) pair)) now.work.old now.turns.old;
   };
 }
 
@@ -61,9 +61,9 @@ pass = record {
   loop-k = λ now. record {
     after : now.lo < now.k;
     inside : now.k ≤ now.hi;
-    long : (length now.d.old ≡ now.size) × (length now.e.old ≡ now.size) × (length now.turns.old ≡ now.size * now.size);
-    done : (line : specs.Line) → specs.Follows now.size line now.args.d.old now.args.e.old now.args.turns.old
-      → specs.Follows now.size (specs.chased now.lo now.hi (now.k - suc now.lo) line).0 now.d.old now.e.old now.turns.old
+    long : (length now.d.old ≡ now.size) × (length now.e.old ≡ now.size) × (length now.turns.old ≡ now.stored * now.stored);
+    done : (line : specs.Line) → specs.Follows now.stored line now.args.d.old now.args.e.old now.args.turns.old
+      → specs.Follows now.stored (specs.chased now.lo now.hi (now.k - suc now.lo) line).0 now.d.old now.e.old now.turns.old
         × (now.c ≡ (specs.chased now.lo now.hi (now.k - suc now.lo) line).1.0)
         × (now.s ≡ (specs.chased now.lo now.hi (now.k - suc now.lo) line).1.1);
   };
@@ -74,9 +74,9 @@ free = record {
   loop-left = λ now. record {
     inside : now.left ≤ now.size;
     few : now.tries ≤ 30;
-    long : (length now.d.old ≡ now.size) × (length now.e.old ≡ now.size) × (length now.turns.old ≡ now.size * now.size);
-    done : (line : specs.Line) → specs.Follows now.size line now.args.d.old now.args.e.old now.args.turns.old
-      → (count : ℕ) × specs.Follows now.size (specs.stages now.small now.size line count).0 now.d.old now.e.old now.turns.old
+    long : (length now.d.old ≡ now.size) × (length now.e.old ≡ now.size) × (length now.turns.old ≡ now.stored * now.stored);
+    done : (line : specs.Line) → specs.Follows now.stored line now.args.d.old now.args.e.old now.args.turns.old
+      → (count : ℕ) × specs.Follows now.stored (specs.stages now.small now.size line count).0 now.d.old now.e.old now.turns.old
         × ((specs.stages now.small now.size line count).1 ≡ now.left) × ((specs.stages now.small now.size line count).2 ≡ now.tries)
         × specs.Went now.small now.size line count;
   };
@@ -217,5 +217,13 @@ clear_row = record {
   loop-j = λ now. record {
     inside : now.j ≤ now.i - 1;
     done : now.clear ≡ specs.cleared (tables.cells now.size now.values.now) now.i now.j;
+  };
+}
+
+abbrev pub select : goal.select-given {0}
+select = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.values.now;
+    done : now.out ≡ specs.selected now.values.now now.low now.high now.i;
   };
 }

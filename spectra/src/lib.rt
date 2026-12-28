@@ -15,7 +15,7 @@ ghost { use Rattle.matrices.specs as tables };
 ghost { from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌ };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
-ghost { from RattleIeee.Compare use lt };
+ghost { from RattleIeee.Compare use le, lt };
 ghost { from native.List use length };
 ghost { from std.Bool use false, true };
 ghost { from std.Logic use ◌⊎◌, ◌≢◌ };
@@ -44,16 +44,33 @@ fn aim(x: Float, z: Float) -> (Float, Float)
     }
 }
 
+/// A values-only solve has no rotation table.
+fn record_turn(turns: &mut [Float], stored: usize, p: usize, q: usize, c: Float, s: Float)
+    requires square { length turns.old ≡ stored * stored }
+    requires inside { (p < q) × ((stored ≡ 0) ⊎ (q < stored)) }
+    ensures long { length turns.new ≡ length turns.old }
+    ensures recorded {
+        (grid : tables.Grid) → tables.Agrees stored stored grid turns.old
+        → tables.Agrees stored stored (specs.rows p q c s grid) turns.new
+    }
+{
+    if stored == 0 {
+        return;
+    }
+    turn(turns, p * stored, q * stored, 1, stored, c, s);
+}
+
 /// One rotation of rows and columns `p` and `q` that clears cell `q` of the
 /// row above `p`.
-fn bend(work: &mut [Float], turns: &mut [Float], size: usize, p: usize, q: usize)
+fn bend(work: &mut [Float], turns: &mut [Float], size: usize, stored: usize, p: usize, q: usize)
     requires inside { (0 < p) × (p < q) × (q < size) }
-    requires square { (length work.old ≡ size * size) × (length turns.old ≡ size * size) }
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ stored * stored) }
     requires room { (p * size + size ≤ size * size) × (q * size + size ≤ size * size) }
     ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
     ensures bent {
-        (pair : specs.Pair) → specs.Agree size pair work.old turns.old
-        → specs.Agree size (specs.bent p q pair) work.new turns.new
+        (pair : specs.Pair) → specs.Agree size stored pair work.old turns.old
+        → specs.Agree size stored (specs.bent p q pair) work.new turns.new
     }
 {
     let up = p * size;
@@ -64,24 +81,25 @@ fn bend(work: &mut [Float], turns: &mut [Float], size: usize, p: usize, q: usize
         let way = aim(work[above + p], z);
         turn(work, p, q, size, size, way.0, way.1);
         turn(work, up, down, 1, size, way.0, way.1);
-        turn(turns, up, down, 1, size, way.0, way.1);
+        record_turn(turns, stored, p, q, way.0, way.1);
     }
 }
 
 /// Clear every cell off the three middle diagonals.
-fn straighten(work: &mut [Float], turns: &mut [Float], size: usize)
-    requires square { (length work.old ≡ size * size) × (length turns.old ≡ size * size) }
+fn straighten(work: &mut [Float], turns: &mut [Float], size: usize, stored: usize)
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ stored * stored) }
     ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
     ensures straight {
-        (pair : specs.Pair) → specs.Agree size pair work.old turns.old
-        → specs.Agree size (specs.straight size pair) work.new turns.new
+        (pair : specs.Pair) → specs.Agree size stored pair work.old turns.old
+        → specs.Agree size stored (specs.straight size pair) work.new turns.new
     }
 {
     let mut p = 1usize;
     while p < size {
         let mut q = p + 1;
         while q < size {
-            bend(work, turns, size, p, q);
+            bend(work, turns, size, stored, p, q);
             q += 1;
         }
         p += 1;
@@ -136,14 +154,15 @@ fn origin(e: &[Float], last: usize, small: Float) -> usize
 }
 
 /// Rotate values `k` and `k + 1`, which `b` links.
-fn link(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, k: usize, b: Float, c: Float, s: Float)
+fn link(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, stored: usize, k: usize, b: Float, c: Float, s: Float)
     requires inside { suc k < size }
-    requires long { (length d.old ≡ size) × (length e.old ≡ size) × (length turns.old ≡ size * size) }
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires long { (length d.old ≡ size) × (length e.old ≡ size) × (length turns.old ≡ stored * stored) }
     requires room { (k * size + size ≤ size * size) × (suc k * size + size ≤ size * size) }
-    ensures long { (length d.new ≡ size) × (length e.new ≡ size) × (length turns.new ≡ size * size) }
+    ensures long { (length d.new ≡ size) × (length e.new ≡ size) × (length turns.new ≡ stored * stored) }
     ensures linked {
-        (line : specs.Line) → specs.Follows size line d.old e.old turns.old
-        → specs.Follows size (specs.linked k b c s line) d.new e.new turns.new
+        (line : specs.Line) → specs.Follows stored line d.old e.old turns.old
+        → specs.Follows stored (specs.linked k b c s line) d.new e.new turns.new
     }
 {
     let next = k + 1;
@@ -156,17 +175,18 @@ fn link(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, k: u
     d[k] = c * one - s * two;
     d[next] = s * three + c * four;
     e[next] = s * one + c * two;
-    turn(turns, k * size, next * size, 1, size, c, s);
+    record_turn(turns, stored, k, next, c, s);
 }
 
 /// One QR step on the linked run from value `lo` to value `hi`.
-fn pass(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, lo: usize, hi: usize)
+fn pass(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, stored: usize, lo: usize, hi: usize)
     requires inside { (lo < hi) × (hi < size) }
-    requires long { (length d.old ≡ size) × (length e.old ≡ size) × (length turns.old ≡ size * size) }
-    ensures long { (length d.new ≡ size) × (length e.new ≡ size) × (length turns.new ≡ size * size) }
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires long { (length d.old ≡ size) × (length e.old ≡ size) × (length turns.old ≡ stored * stored) }
+    ensures long { (length d.new ≡ size) × (length e.new ≡ size) × (length turns.new ≡ stored * stored) }
     ensures passed {
-        (line : specs.Line) → specs.Follows size line d.old e.old turns.old
-        → specs.Follows size (specs.passed lo hi line) d.new e.new turns.new
+        (line : specs.Line) → specs.Follows stored line d.old e.old turns.old
+        → specs.Follows stored (specs.passed lo hi line) d.new e.new turns.new
     }
 {
     let shift = d[hi] + tangent(d[hi - 1], d[hi], e[hi]) * e[hi];
@@ -175,14 +195,14 @@ fn pass(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, lo: 
     let mut c = way.0;
     let mut s = way.1;
     e[lo] = float(0.0);
-    link(d, e, turns, size, lo, first, c, s);
+    link(d, e, turns, size, stored, lo, first, c, s);
     let mut k = lo + 1;
     while k < hi {
         let x = e[k];
         let far = e[k + 1];
         let z = -(s * far);
         let way = aim(x, z);
-        link(d, e, turns, size, k, c * far, way.0, way.1);
+        link(d, e, turns, size, stored, k, c * far, way.0, way.1);
         e[k] = way.0 * x - way.1 * z;
         c = way.0;
         s = way.1;
@@ -191,12 +211,13 @@ fn pass(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, lo: 
 }
 
 /// QR steps until no link is left. False if 30 steps don't free a value.
-fn free(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, small: Float) -> bool
-    requires long { (length d.old ≡ size) × (length e.old ≡ size) × (length turns.old ≡ size * size) }
-    ensures long { (length d.new ≡ size) × (length e.new ≡ size) × (length turns.new ≡ size * size) }
+fn free(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, stored: usize, small: Float) -> bool
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires long { (length d.old ≡ size) × (length e.old ≡ size) × (length turns.old ≡ stored * stored) }
+    ensures long { (length d.new ≡ size) × (length e.new ≡ size) × (length turns.new ≡ stored * stored) }
     ensures done {
-        (line : specs.Line) → specs.Follows size line d.old e.old turns.old
-        → (count : ℕ) × specs.Follows size (specs.stages small size line count).0 d.new e.new turns.new
+        (line : specs.Line) → specs.Follows stored line d.old e.old turns.old
+        → (count : ℕ) × specs.Follows stored (specs.stages small size line count).0 d.new e.new turns.new
           × specs.Went small size line count × specs.Stopped small (specs.stages small size line count) result
     }
 {
@@ -212,7 +233,7 @@ fn free(d: &mut [Float], e: &mut [Float], turns: &mut [Float], size: usize, smal
                 return false;
             }
             let lo = origin(e, hi - 1, small);
-            pass(d, e, turns, size, lo, hi);
+            pass(d, e, turns, size, stored, lo, hi);
             tries += 1;
         }
     }
@@ -293,29 +314,8 @@ impl Eigen {
         ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < matrix.now.height → is_finite (tables.item it.values k) ≡ true }
         ensures told { elim result [ Err error ↦ specs.Refused matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
     {
-        let size = matrix.rows();
-        if size != matrix.cols() {
-            return Err(Error::Shape);
-        }
-        let mut work = mirrored(matrix.data(), size);
-        if !all_finite(&work) {
-            return Err(Error::NonFinite);
-        }
-        let mut turns = unturned(size, work.len());
-        straighten(&mut work, &mut turns, size);
-        let mut d = middle(&work, size);
-        let mut e = beside(&work, size);
-        let Some(top) = largest(&d) else {
-            return Err(Error::NonFinite);
-        };
-        let Some(side) = largest(&e) else {
-            return Err(Error::NonFinite);
-        };
-        let small = float(f64::EPSILON) * top.max(side);
-        if !free(&mut d, &mut e, &mut turns, size, small) {
-            return Err(Error::NoConvergence);
-        }
-        finish(&d, &turns, size)
+        let (values, vectors) = decompose(matrix, matrix.rows())?;
+        Ok(Self { values, vectors })
     }
 
     /// The eigenvalues, smallest first.
@@ -329,18 +329,99 @@ impl Eigen {
     { &self.vectors }
 }
 
+fn decompose(matrix: &Matrix, stored: usize) -> Result<(Vec<f64>, Matrix), Error>
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ matrix.now.height) }
+    ensures found { (it : _) → result ≡ Ok it → specs.Decomposed matrix.now stored it.0 it.1 }
+    ensures sorted {
+        (it : _) → result ≡ Ok it → (j k : ℕ) → j < k → k < matrix.now.height
+        → lt (tables.item it.0 k) (tables.item it.0 j) ≡ false
+    }
+    ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < matrix.now.height → is_finite (tables.item it.0 k) ≡ true }
+    ensures told { elim result [ Err error ↦ specs.Refused matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
+{
+    let size = matrix.rows();
+    if size != matrix.cols() {
+        return Err(Error::Shape);
+    }
+    let mut work = mirrored(matrix.data(), size);
+    if !all_finite(&work) {
+        return Err(Error::NonFinite);
+    }
+    let mut turns = unturned(stored, stored * stored);
+    straighten(&mut work, &mut turns, size, stored);
+    let mut d = middle(&work, size);
+    let mut e = beside(&work, size);
+    let Some(top) = largest(&d) else {
+        return Err(Error::NonFinite);
+    };
+    let Some(side) = largest(&e) else {
+        return Err(Error::NonFinite);
+    };
+    let small = float(f64::EPSILON) * top.max(side);
+    if !free(&mut d, &mut e, &mut turns, size, stored, small) {
+        return Err(Error::NoConvergence);
+    }
+    finish(&d, &turns, size, stored)
+}
+
+/// Sorted eigenvalues from the lower triangle, without accumulating vectors.
+pub fn symmetric_values(matrix: &Matrix) -> Result<Vec<f64>, Error>
+    ensures found { (it : _) → result ≡ Ok it → specs.Spectrum matrix.now it }
+    ensures told { elim result [ Err error ↦ specs.Refused matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.width ] }
+{
+    let (values, _) = decompose(matrix, 0)?;
+    Ok(values)
+}
+
+fn select(values: &[f64], low: f64, high: f64) -> Vec<f64>
+    ensures { result ≡ specs.selected values.now low high (length values.now) }
+{
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < values.len() {
+        let value = values[i];
+        if low < value && value <= high {
+            out.push(value);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Keep every computed value in (low, high]. Reject reversed or unordered
+/// endpoints before reading the matrix. Equal endpoints select no values.
+pub fn symmetric_values_in(matrix: &Matrix, low: f64, high: f64) -> Result<Vec<f64>, Error>
+    ensures found {
+        (it : _) → result ≡ Ok it → (le low high ≡ true) × specs.Selected matrix.now low high it
+    }
+    ensures told {
+        elim result [
+        | Err error ↦ ((le low high ≡ false) × (tables.needs false ≡ Some error))
+            ⊎ ((le low high ≡ true) × specs.Refused matrix.now error)
+        | Ok _ ↦ matrix.now.height ≡ matrix.now.width
+        ]
+    }
+{
+    if !(low <= high) {
+        return Err(Error::Shape);
+    }
+    let values = symmetric_values(matrix)?;
+    Ok(select(&values, low, high))
+}
+
 /// The values from the smallest to the largest, each with its rotations.
-fn finish(d: &[Float], turns: &[Float], size: usize) -> Result<Eigen, Error>
-    requires long { (length d.now ≡ size) × (length turns.now ≡ size * size) }
+fn finish(d: &[Float], turns: &[Float], size: usize, stored: usize) -> Result<(Vec<f64>, Matrix), Error>
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires long { (length d.now ≡ size) × (length turns.now ≡ stored * stored) }
     ensures found {
         (it : _) → result ≡ Ok it
-        → specs.Ordered size (tables.item d.now) (tables.cells size turns.now) it.values it.vectors
+        → specs.Ordered size stored (tables.item d.now) (tables.cells stored turns.now) it.0 it.1
     }
     ensures sorted {
         (it : _) → result ≡ Ok it → (j k : ℕ) → j < k → k < size
-        → lt (tables.item it.values k) (tables.item it.values j) ≡ false
+        → lt (tables.item it.0 k) (tables.item it.0 j) ≡ false
     }
-    ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < size → is_finite (tables.item it.values k) ≡ true }
+    ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < size → is_finite (tables.item it.0 k) ≡ true }
     ensures told { elim result [ Err error ↦ specs.Overflowed error d.now | Ok _ ↦ size ≡ size ] }
 {
     let mut diagonal: Vec<f64> = Vec::with_capacity(size);
@@ -360,14 +441,14 @@ fn finish(d: &[Float], turns: &[Float], size: usize) -> Result<Eigen, Error>
         values.push(diagonal[order[i]]);
         i += 1;
     }
-    let vectors = gathered(turns, &order, size);
-    Ok(Eigen { values, vectors: Matrix::new(size, size, vectors)? })
+    let vectors = gathered(turns, &order, stored);
+    Ok((values, Matrix::new(stored, stored, vectors)?))
 }
 
 /// Column `j` is row `order[j]` of the collected rotations.
 fn gathered(turns: &[Float], order: &[usize], size: usize) -> Vec<f64>
     requires square { length turns.now ≡ size * size }
-    requires paired { length order.now ≡ size }
+    requires paired { size ≤ length order.now }
     requires inside { (k : ℕ) → k < size → specs.place order.now k < size }
     ensures long { length result ≡ size * size }
     ensures cells {
@@ -550,7 +631,7 @@ impl Hessenberg {
             return Err(Error::NonFinite);
         }
         let mut turns = unturned(size, work.len());
-        straighten(&mut work, &mut turns, size);
+        straighten(&mut work, &mut turns, size, size);
         if !finite_pair(&work, &turns) {
             return Err(Error::NonFinite);
         }

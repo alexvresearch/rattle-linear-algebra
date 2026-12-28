@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `symmetric_values` and `symmetric_values_in` for [all or selected
+  symmetric eigenvalues](API.md#eigenvalues) without computing eigenvectors.
+
 - Fit a [line from borrowed columns](examples/fit_view.rt) with
   `MatrixView::least_squares`. The design and response can share a table.
 

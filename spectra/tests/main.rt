@@ -1,4 +1,4 @@
-use linear_algebra::{Eigen, Error, Hessenberg, Matrix, schur_values, symmetric_sqrt};
+use linear_algebra::{Eigen, Error, Hessenberg, Matrix, schur_values, symmetric_sqrt, symmetric_values, symmetric_values_in};
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-9 * (1.0 + b.abs()) }
 
@@ -8,6 +8,7 @@ fn at(matrix: &Matrix, i: usize, j: usize) -> f64 { matrix.get(i, j).unwrap() }
 /// vectors are at right angles and of length one.
 fn check(a: &Matrix, found: &Eigen) {
     let size = a.rows();
+    assert_eq!(&symmetric_values(a).unwrap()[..], found.values());
     let v = found.vectors();
     let left = a.multiply(v).unwrap();
     let square = v.transpose().multiply(v).unwrap();
@@ -214,7 +215,56 @@ fn schur() {
     }
 }
 
+fn values_only() {
+    let repeated = Matrix::new(3, 3, vec![
+        2., f64::NAN, f64::NAN,
+        0., 1., f64::NAN,
+        0., 0., 2.,
+    ]).unwrap();
+    assert_eq!(symmetric_values(&repeated).unwrap(), vec![1., 2., 2.]);
+    assert_eq!(symmetric_values_in(&repeated, 1., 2.).unwrap(), vec![2., 2.]);
+    assert_eq!(symmetric_values_in(&repeated, 2., 2.).unwrap().len(), 0);
+    assert_eq!(symmetric_values_in(&repeated, 2., 3.).unwrap().len(), 0);
+    assert_eq!(symmetric_values_in(&repeated, -f64::INFINITY, 1.).unwrap(), vec![1.]);
+    assert_eq!(symmetric_values_in(&repeated, 1., f64::INFINITY).unwrap(), vec![2., 2.]);
+    assert_eq!(symmetric_values_in(&repeated, 2., 1.).unwrap_err(), Error::Shape);
+    assert_eq!(symmetric_values_in(&repeated, f64::NAN, 1.).unwrap_err(), Error::Shape);
+    assert_eq!(symmetric_values_in(&repeated, 1., f64::NAN).unwrap_err(), Error::Shape);
+
+    let empty = Matrix::identity(0).unwrap();
+    assert_eq!(symmetric_values(&empty).unwrap().len(), 0);
+    assert_eq!(symmetric_values_in(&empty, -1., 1.).unwrap().len(), 0);
+    let wide = Matrix::new(1, 2, vec![0., 1.]).unwrap();
+    assert_eq!(symmetric_values(&wide).unwrap_err(), Error::Shape);
+    let bad = Matrix::new(2, 2, vec![1., 0., f64::NAN, 2.]).unwrap();
+    assert_eq!(symmetric_values(&bad).unwrap_err(), Error::NonFinite);
+    assert_eq!(symmetric_values_in(&bad, 1., 1.).unwrap_err(), Error::NonFinite);
+    assert_eq!(symmetric_values_in(&bad, 2., 1.).unwrap_err(), Error::Shape);
+    let tiny = Matrix::new(2, 2, vec![-1e-30, f64::NAN, 0., 3.]).unwrap();
+    assert_eq!(symmetric_values_in(&tiny, -1., 0.).unwrap(), vec![-1e-30]);
+    assert_eq!(symmetric_sqrt(&tiny).unwrap_err(), Error::NotPositive);
+
+    // Compare both the full spectrum and a window to scipy.linalg.eigvalsh.
+    let a = Matrix::new(4, 4, vec![
+         4., f64::NAN, f64::NAN, f64::NAN,
+        -1.,  2.,      f64::NAN, f64::NAN,
+         2.,  0.,      3.,       f64::NAN,
+         1., -1.,      2.,       -2.,
+    ]).unwrap();
+    let values = symmetric_values(&a).unwrap();
+    assert_eq!(&values[..], Eigen::new(&a).unwrap().values());
+    assert!(near(values[0], -2.8864146963754056));
+    assert!(near(values[1], 1.304552541624289));
+    assert!(near(values[2], 2.273188050486987));
+    assert!(near(values[3], 6.308674104264132));
+    let selected = symmetric_values_in(&a, 1., 2.).unwrap();
+    assert_eq!(selected.len(), 1);
+    assert!(near(selected[0], 1.30455254162429));
+    assert_eq!(symmetric_values_in(&a, values[0], values[2]).unwrap(), vec![values[1], values[2]]);
+}
+
 fn main() {
+    values_only();
     schur();
     square_root();
     hessenberg();

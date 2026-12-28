@@ -20,7 +20,7 @@ under Rosetta on an Apple M4 Pro.
 | Singular values | Any matrix, with rank, condition number and pseudo-inverse | Computing the values and vectors took 4.0 times as long as NumPy. |
 | [Hessenberg reduction](API.md#hessenberg-reduction) | Upper Hessenberg form and the orthogonal change of basis for any real square matrix | Stores both factors as dense matrices. |
 | [Real Schur eigenvalues](API.md#real-schur-eigenvalues) | Real values and conjugate pairs in block order | Requires a matrix already in standard real Schur form. |
-| Eigenvalues | Symmetric matrices | Always computes all values and vectors. This took 3.4 times as long as NumPy. |
+| Eigenvalues | [Symmetric matrices](API.md#eigenvalues), with optional vectors or a value interval | Interval queries still compute the full spectrum. This took 3.4 times as long as NumPy. |
 | [Matrix square roots](API.md#symmetric-square-root) | Principal root of a real symmetric positive semidefinite matrix | Rejects any negative computed eigenvalue, including small negatives from rounding. |
 
 ## Later

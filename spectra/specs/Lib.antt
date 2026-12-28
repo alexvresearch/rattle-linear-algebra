@@ -12,8 +12,8 @@ from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, neg
 from native.Bool use eqb, ltb
 from native.List use get_or, length, set
-from std.Bool use Bool, cond, false, true
-from std.List use List
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
 
@@ -22,8 +22,8 @@ from std.Path use ◌≡◌
 abbrev pub Pair : Type 0
 Pair = Grid × Grid
 
-abbrev pub Agree : ℕ → Pair → List Float → List Float → Type 0
-Agree size pair work turns = Agrees size size pair.0 work × Agrees size size pair.1 turns
+abbrev pub Agree : ℕ → ℕ → Pair → List Float → List Float → Type 0
+Agree size stored pair work turns = Agrees size size pair.0 work × Agrees stored stored pair.1 turns
 
 -- The cosine and sine that turn `x` and `z` into a number and zero.
 abbrev pub aim : (x z : Float) → Float × Float
@@ -176,12 +176,12 @@ abbrev pub Overflowed : Error → List Float → Type 0
 Overflowed error list = (error ≡ NonFinite) × Broken list
 
 -- Values from the smallest to the largest, each with its row of rotations.
-abbrev pub Ordered : ℕ → (ℕ → Float) → Grid → List Float → Matrix → Type 0
-Ordered size value turns values vectors =
+abbrev pub Ordered : ℕ → ℕ → (ℕ → Float) → Grid → List Float → Matrix → Type 0
+Ordered size stored value turns values vectors =
     (order : List ℕ) × Arranged size value order
-      × (length values ≡ size) × (vectors.height ≡ size) × (vectors.width ≡ size)
+      × (length values ≡ size) × (vectors.height ≡ stored) × (vectors.width ≡ stored)
       × ((j : ℕ) → j < size → number (item values j) ≡ value (place order j))
-      × ((i j : ℕ) → i < size → j < size → number (cell vectors i j) ≡ turns (place order j) i)
+      × ((i j : ℕ) → i < stored → j < stored → number (cell vectors i j) ≡ turns (place order j) i)
 
 -- The matrix with nothing left off its three middle diagonals, and the
 -- rotations that did it.
@@ -199,11 +199,14 @@ after matrix d e count = stages (least d e) matrix.height (d, e, (straightened m
 abbrev pub Reached : Matrix → (d e : List Float) → ℕ → Type 0
 Reached matrix d e count = Start matrix d e × Went (least d e) matrix.height (d, e, (straightened matrix).1) count
 
-abbrev pub Found : Matrix → List Float → Matrix → Type 0
-Found matrix values vectors =
+abbrev pub Decomposed : Matrix → ℕ → List Float → Matrix → Type 0
+Decomposed matrix stored values vectors =
     (d : List Float) × (e : List Float) × (count : ℕ) × Reached matrix d e count
       × ((after matrix d e count).1 ≤ 1)
-      × Ordered matrix.height (item (after matrix d e count).0.0) (after matrix d e count).0.2 values vectors
+      × Ordered matrix.height stored (item (after matrix d e count).0.0) (after matrix d e count).0.2 values vectors
+
+abbrev pub Found : Matrix → List Float → Matrix → Type 0
+Found matrix values vectors = Decomposed matrix matrix.height values vectors
 
 abbrev pub Refused : Matrix → Error → Type 0
 Refused matrix error =
@@ -362,3 +365,23 @@ SchurFault matrix error =
       ⊎ ((error ≡ Shape) × (matrix.height ≡ matrix.width) × Finite matrix.values
         × ((i : ℕ) × (i < matrix.height) × ((cleared (cell matrix) i (i - 1) ≡ false)
           ⊎ ((schur_row (cell matrix) matrix.height i).0 ≡ false))))
+
+-- The zero-column rotation grid carries no entries. The diagonal follows
+-- the same QR stages and permutation as a full eigendecomposition.
+abbrev pub Spectrum : Matrix → List Float → Type 0
+Spectrum matrix values =
+    ((empty : Matrix) × Decomposed matrix 0 values empty)
+    × (length values ≡ matrix.height)
+    × ((j k : ℕ) → j < k → k < matrix.height → lt (item values k) (item values j) ≡ false)
+    × ((k : ℕ) → k < matrix.height → is_finite (item values k) ≡ true)
+
+abbrev pub selected : List Float → Float → Float → ℕ → List Float
+selected values low high zero = []
+selected values low high (suc i) =
+    let before = selected values low high i in
+    let value = item values i in
+    cond (lt low value && le value high) (before ++ value ∷ []) before
+
+abbrev pub Selected : Matrix → Float → Float → List Float → Type 0
+Selected matrix low high result =
+    (values : List Float) × Spectrum matrix values × (result ≡ selected values low high (length values))

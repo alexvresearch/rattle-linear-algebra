@@ -422,12 +422,26 @@ to Schur form remains separate work.
 
 | Call | Result |
 | --- | --- |
+| `symmetric_values(&matrix)` | All computed eigenvalues in ascending order, including repeats. |
+| `symmetric_values_in(&matrix, low, high)` | Every computed value `x` with `low < x && x <= high`, in the same order. |
 | `Eigen::new(&matrix)` | Eigenvalues and eigenvectors of a symmetric matrix. Only the lower triangle is read. |
 | `values()` | The eigenvalues, smallest first. |
 | `vectors()` | A matrix whose column `j` belongs to value `j`. Each has length one, and its sign can be either. |
 
-`Shape` means that the matrix is not square, `NonFinite` that a cell is or
-becomes infinite or NaN, and `NoConvergence` that 30 QR steps did not separate the next eigenvalue.
+Both values-only functions read the diagonal and lower triangle.
+They skip the rotation table and eigenvector updates. The reduction still
+uses a dense square workspace. Interval selection runs the full QR iteration
+and sorts all values before filtering. Bounds apply to rounded values, so
+near an endpoint rounding can affect which values are included.
+
+For example, if the values are `[1, 2, 2]`, the interval `(1, 2]` returns
+`[2, 2]`. Infinite bounds are allowed. Equal bounds select no values but
+still run the solver. Reversed bounds or a NaN bound return `Shape` before
+the matrix is examined.
+
+All three solvers report `Shape` for a nonsquare matrix and `NonFinite`
+if a lower-triangle cell or a computed value is infinite or NaN.
+`NoConvergence` means that 30 QR steps did not separate the next eigenvalue.
 
 ## Symmetric square root
 
