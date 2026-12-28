@@ -957,6 +957,48 @@ fn band_value(values: &[f64], i: usize) -> f64
     values[i]
 }
 
+// Native slot k and source row r satisfy k + r = lower + upper.
+// Check the implied source column before indexing either padded edge.
+fn scipy_slot(input: &Matrix, lower: usize, i: usize, k: usize) -> f64
+    requires inside { (i < input.now.width) × (k < input.now.height) }
+    ensures { result ≡ specs.scipy_slot input.now lower i k }
+{
+    let size = input.cols();
+    let row = input.rows() - 1 - k;
+    if k < lower {
+        let distance = lower - k;
+        if i < distance { return 0.; }
+        return band_value(input.data(), row * size + (i - distance));
+    }
+    let distance = k - lower;
+    if distance >= size - i { return 0.; }
+    band_value(input.data(), row * size + (i + distance))
+}
+
+/// Convert SciPy's solve_banded table to compact coefficient rows.
+/// Copy active entries, and replace every unused slot with positive zero.
+pub fn pack_scipy_banded(input: &Matrix, lower: usize, upper: usize) -> Result<Matrix, Error>
+    ensures packed { (it : _) → result ≡ Ok it → specs.Imported input.now lower upper it }
+    ensures told { (error : _) → result ≡ Err error → specs.ImportFault input.now lower upper error }
+{
+    let width = input.rows();
+    if lower >= width || upper != width - lower - 1 {
+        return Err(Error::Shape);
+    }
+    let size = input.cols();
+    let mut out = Vec::with_capacity(input.data().len());
+    let mut i = 0usize;
+    while i < size {
+        let mut k = 0usize;
+        while k < width {
+            out.push(scipy_slot(input, lower, i, k));
+            k += 1;
+        }
+        i += 1;
+    }
+    Matrix::new(size, width, out)
+}
+
 /// Form three slots per row, leaving space for a second upper diagonal
 /// after exchanges. No dense coefficient matrix is needed.
 fn three_bands(lower: &[f64], diagonal: &[f64], upper: &[f64]) -> Result<Matrix, Error>
@@ -997,6 +1039,22 @@ pub struct BandLu {
 }
 
 impl BandLu {
+    /// Factor a solve_banded table with A[i, j] in input[upper + i - j, j].
+    /// Neither the input padding nor any dense expansion is needed.
+    pub fn from_scipy_banded(input: &Matrix, lower: usize, upper: usize) -> Result<Self, Error>
+        ensures factored {
+            (it : _) → result ≡ Ok it → (it.lower ≡ lower)
+              × (it.upper.height ≡ input.now.width) × (it.upper.width ≡ input.now.height)
+              × specs.Finite it.upper.values
+              × ((bands : _) × specs.Imported input.now lower upper bands
+                  × window.Factored bands lower it.upper it.by it.order)
+        }
+        ensures told { (error : _) → result ≡ Err error → specs.ImportFailure input.now lower upper error }
+    {
+        let bands = pack_scipy_banded(input, lower, upper)?;
+        Self::new(&bands, lower)
+    }
+
     /// Factor a tridiagonal system with adjacent row pivoting. Each outer
     /// slice has one fewer entry than the diagonal, or none for size zero.
     pub fn from_tridiagonal(lower: &[f64], diagonal: &[f64], upper: &[f64]) -> Result<Self, Error>

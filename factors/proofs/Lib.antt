@@ -16,6 +16,7 @@ from Rattle.factors.crate.proofs.Triangles use
     partly-wider, read, same-place, same-positive, taken-same
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
+from Rattle.matrices.specs.Cells use Filled, filled-cell
 from Rattle.matrices.types use Error, Matrix
 from RattleGenerated.Prelude use Err, Ok, Result
 from RattleIeee.Arithmetic use div, mul, sqrt, sub
@@ -1593,3 +1594,64 @@ impl-BandLu-from_tridiagonal-returns-clause-factored known it is =
      storage.0 ∙ ap₂ (λ n w. n * w) input.1 input.2,
      omega only (storage.1, input.1), storage.2 ∙ input.1, result.2,
      (bands, input, result.1))
+
+pub pack_scipy_banded-loop-k-preserved : goal.pack_scipy_banded-loop-k-preserved-goal
+pack_scipy_banded-loop-k-preserved known =
+    let grid = specs.scipy_slot known.args.input.now known.args.lower in
+    let width = known.rows-width.result in
+    let i = known.loop-i.i in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let test = known.loop-k-test.is in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. Filled width (λ x. x) grid i it known.borrow-push.new) (sym next)
+        (subst (Filled width (λ x. x) grid i (suc k)) (sym known.push.ensures.value)
+          (filled-cell width (λ x. x) grid i k known.loop-k.out known.scipy_slot.result test
+            known.loop-k.invariant.done known.scipy_slot.ensures.value));
+    }
+
+-- In the original coordinates the two offsets cancel.
+diagonal-coordinate : (input : Matrix) (lower upper i j : ℕ)
+    → input.height ≡ lower + 1 + upper → i < input.width → j < input.width
+    → i ≤ lower + j → j ≤ upper + i
+    → specs.scipy_slot input lower i (lower + j - i) ≡ tables.cell input (upper + i - j) j
+diagonal-coordinate input lower upper i j width row col left right =
+    let k = lower + j - i in
+    let r = input.height - 1 - k in
+    let low = cond (ltb i (lower - k)) tables.nought (tables.cell input r (i - (lower - k))) in
+    let high = cond (ltb (k - lower) (input.width - i)) (tables.cell input r (i + (k - lower))) tables.nought in
+    let row-is : r ≡ upper + i - j = omega only (width, left, right) in
+    elim (side k lower) [
+      | inl below ↦
+          ap (λ test. cond test low high) (is-below k lower below)
+            ∙ ap (λ test. cond test tables.nought (tables.cell input r (i - (lower - k))))
+                (not-below i (lower - k) (omega only (left, below)))
+            ∙ ap₂ (tables.cell input) row-is (omega only (left, below))
+      | inr above ↦
+          ap (λ test. cond test low high) (not-below k lower above)
+            ∙ ap (λ test. cond test (tables.cell input r (i + (k - lower))) tables.nought)
+                (is-below (k - lower) (input.width - i) (omega only (left, above, col)))
+            ∙ ap₂ (tables.cell input) row-is (omega only (left, above))
+      ]
+  where
+    side : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
+    side a b = omega
+
+pub pack_scipy_banded-returns-clause-packed : goal.pack_scipy_banded-returns-clause-packed-goal
+pack_scipy_banded-returns-clause-packed known it is =
+    let input = known.args.input.now in
+    let lower = known.args.lower in
+    let upper = known.args.upper in
+    let width : input.height ≡ lower + 1 + upper = omega in
+    let held : tables.Holds input.width input.height (λ x. x) (specs.scipy_slot input lower) it = grind auto in
+    (width, held, λ i j row col left right.
+      held.2 i (lower + j - i) row (omega only (width, left, right))
+        ∙ diagonal-coordinate input lower upper i j width row col left right)
+
+pub impl-BandLu-from_scipy_banded-returns-clause-factored : goal.impl-BandLu-from_scipy_banded-returns-clause-factored-goal
+impl-BandLu-from_scipy_banded-returns-clause-factored known it is =
+    let bands = known.in_ok-bands.field-0 in
+    let packed = known.pack_scipy_banded-bands.ensures.packed bands known.in_ok-bands.is in
+    let result = known.new.ensures.factored it is in
+    (result.0, result.1.1 ∙ packed.1.0, result.1.2 ∙ packed.1.1, result.2, (bands, packed, result.1))

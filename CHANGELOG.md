@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Import [SciPy band tables](API.md#import-a-scipy-band-table) with
+  `BandLu::from_scipy_banded` or convert them with `pack_scipy_banded`.
+
 - Add [`SingularValues`](API.md#singular-values) for singular values and
   numerical rank without building the Gram matrix or singular vectors.
 

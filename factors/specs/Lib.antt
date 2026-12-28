@@ -1,7 +1,7 @@
 pub mod Window
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from Rattle.matrices.specs use Grid, cell, cells, item, nought, number, size_fault
+from Rattle.matrices.specs use Grid, Holds, cell, cells, item, nought, number, size_fault
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NonFinite, NotPositive, Shape, Singular
 from RattleGenerated.Prelude use Some
@@ -391,3 +391,27 @@ PivotFailure lower diagonal upper error =
 abbrev pub Adjacent : List ℕ → ℕ → Type 0
 Adjacent order size =
     (k : ℕ) → k < size → (k ≤ Window.place order k) × (Window.place order k ≤ k + 1) × (Window.place order k < size)
+
+-- Moving right through a native row moves up through the diagonal table.
+-- An implied column outside [0, input.width) is padding.
+abbrev pub scipy_slot : Matrix → ℕ → Grid
+scipy_slot input lower i k =
+    let row = input.height - 1 - k in
+    cond (ltb k lower)
+      (cond (ltb i (lower - k)) nought (cell input row (i - (lower - k))))
+      (cond (ltb (k - lower) (input.width - i)) (cell input row (i + (k - lower))) nought)
+
+abbrev pub Imported : Matrix → ℕ → ℕ → Matrix → Type 0
+Imported input lower upper bands =
+    (input.height ≡ lower + 1 + upper)
+      × Holds input.width input.height (λ x. x) (scipy_slot input lower) bands
+      × ((i j : ℕ) → i < input.width → j < input.width → i ≤ lower + j → j ≤ upper + i
+          → cell bands i (lower + j - i) ≡ cell input (upper + i - j) j)
+
+abbrev pub ImportFault : Matrix → ℕ → ℕ → Error → Type 0
+ImportFault input lower upper error = (error ≡ Shape) × (input.height ≢ lower + 1 + upper)
+
+abbrev pub ImportFailure : Matrix → ℕ → ℕ → Error → Type 0
+ImportFailure input lower upper error =
+    ImportFault input lower upper error
+      ⊎ ((bands : Matrix) × Imported input lower upper bands × WindowFailure bands lower error)

@@ -180,6 +180,8 @@ solves a five-diagonal system for two columns of edge temperatures.
 | Call | Result |
 | --- | --- |
 | `BandLu::new(&bands, lower)` | Reusable factors with partial pivoting inside the band. |
+| `BandLu::from_scipy_banded(&ab, lower, upper)` | Import a SciPy `solve_banded` table and factor it for repeated solves. |
+| `pack_scipy_banded(&ab, lower, upper)` | Convert the diagonal table into native rows without factoring. |
 | `BandLu::from_tridiagonal(&lower, &diagonal, &upper)` | Factor three unpadded slices with adjacent row exchanges. |
 | `pivot_rows()` | Zero-based row selected at each step in the current row order, before that swap. |
 | `upper_band()` | Borrow the upper factor in [upper band layout](#triangular-bands), with its diagonal at offset zero. |
@@ -219,6 +221,51 @@ rounds to `f64`.
 Factorization takes `O(n * w * (lower + 1))` work and `O(n * w)` space.
 For `r > 0` target columns, a solve takes `O(n * w * r)` work and
 `O(n * r)` extra space.
+
+### Import a SciPy band table
+
+For `scipy.linalg.solve_banded((lower, upper), ab, b)`, pass the same
+`ab` rows to `Matrix::new`. The table has `lower + 1 + upper` rows and
+`n` columns. Its diagonal is row `upper`. Each coefficient `A[i, j]` is
+in `ab[upper + i - j, j]`. For the four-row system above the input is
+
+```text
+  -   a01  a12  a23
+ a00  a11  a22  a33
+ a10  a21  a32   -
+ a20  a31   -    -
+```
+
+For example, this five-equation system has a zero first diagonal entry.
+The first pivot comes from row 2. Both target columns use the same swaps.
+
+```rust
+use linear_algebra::{BandLu, Matrix};
+
+fn main() {
+    let ab = Matrix::new(4, 5, vec![
+        f64::NAN, 2., 1., 1., 1.,
+        0., 3., 5., 6., 7.,
+        1., 1., 1., 1., f64::INFINITY,
+        4., 2., 1., f64::NAN, f64::NAN,
+    ]).unwrap();
+    let b = Matrix::new(5, 2, vec![1., 0., 2., 3., 4., -2., -1., 5., 6., 1.]).unwrap();
+    let factor = BandLu::from_scipy_banded(&ab, 2, 1).unwrap();
+    assert_eq!(factor.pivot_rows()[0], 2);
+    let answer = factor.solve(&b).unwrap();
+    assert!((answer.data()[2] - 0.5).abs() < 1e-9);
+}
+```
+
+Both import calls return `Shape` if the row count differs from the required
+sum, including when that sum would overflow. Zero columns describe an
+empty system. The diagonal row is required even for an empty system.
+A bandwidth can extend past the edge of the matrix. Unused slots are
+never read. The packer puts positive zero
+in the corresponding native padding and copies active entries unchanged.
+The constructor passes the packed rows to `BandLu::new`, with the same
+pivot and error rules. Packing uses one compact table of the same size as
+`ab`, with no dense expansion.
 
 ## Symmetric, positive definite systems
 
