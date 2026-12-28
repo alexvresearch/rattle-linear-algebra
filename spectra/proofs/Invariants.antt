@@ -9,6 +9,7 @@ from Rattle.matrices.specs.Cells use Filled
 from RattleIeee.Compare use lt
 from native.List use length
 from std.Bool use false, true
+from std.Logic use ◌⊎◌
 from std.Logic use ◌≢◌
 from std.Path use ◌≡◌
 
@@ -233,5 +234,47 @@ hessenberg_values = record {
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : specs.Terminals (tables.cells now.size now.values.now) now.size now.i now.out;
+  };
+}
+
+abbrev pub active_block : goal.active_block-given {0}
+active_block = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    start : now.start ≤ now.i;
+    bounds : (now.lo ≡ now.hi) ⊎ ((now.lo + 1 < now.hi) × (now.hi < now.i));
+    done : (now.start, now.lo, now.hi) ≡ specs.scan (tables.cells now.size now.values.now) now.size now.i;
+  };
+}
+
+abbrev pub qr_sweep : goal.qr_sweep-given {0}
+qr_sweep = record {
+  loop-p = λ now. record {
+    after : now.lo < now.p;
+    inside : now.p ≤ now.hi;
+    long : length now.work.old ≡ now.size * now.size;
+    done : (grid : tables.Grid) → tables.Agrees now.size now.size grid now.args.work.old
+      → tables.Agrees now.size now.size (specs.sweeping now.lo now.hi (now.p - (now.lo + 1)) grid) now.work.old;
+  };
+}
+
+abbrev pub qr_matrix : goal.qr_matrix-given {0}
+qr_matrix = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : Filled now.size tables.number (specs.qr_cell now.lo now.hi (tables.cells now.size now.work.now)) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size tables.number (specs.qr_cell now.lo now.hi (tables.cells now.size now.work.now)) now.i now.j now.out;
+  };
+}
+
+abbrev pub impl-Hessenberg-2-eigenvalues : goal.impl-Hessenberg-2-eigenvalues-given {0}
+impl-Hessenberg-2-eigenvalues = record {
+  loop-steps = λ now. record {
+    inside : now.steps ≤ now.budget;
+    square : now.current.height ≡ now.current.width;
+    done : specs.Trajectory now.args.self.h now.steps now.current;
   };
 }

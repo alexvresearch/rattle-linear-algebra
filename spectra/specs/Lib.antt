@@ -10,7 +10,7 @@ from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, neg
-from native.Bool use eqb, ltb
+from native.Bool use eqb, leb, ltb
 from native.List use get_or, length, set
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -452,3 +452,78 @@ DeflationFault matrix error =
     ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width) × Broken matrix.values)
     ⊎ ((matrix.height ≡ matrix.width) × Finite matrix.values ×
         ((i : ℕ) × (i < matrix.height) × TerminalFault (cell matrix) matrix.height i error))
+
+-- Current run start, and inclusive endpoints of the last run of length ≥ 3.
+abbrev pub scan : Grid → ℕ → ℕ → ℕ × ℕ × ℕ
+scan grid size zero = (0, 0, 0)
+scan grid size (suc i) =
+    let prev = scan grid size i in
+    cond (connected grid size i)
+      (cond (ltb 1 (i - prev.0)) (prev.0, prev.0, i) prev)
+      (i, prev.1, prev.2)
+
+abbrev pub Active : Matrix → ℕ → ℕ → Type 0
+Active h lo hi =
+    let block = scan (cell h) h.height h.height in
+    (lo ≡ block.1) × (hi ≡ block.2) × ((lo ≡ hi) ⊎ ((lo + 1 < hi) × (hi < h.height)))
+
+abbrev pub kick : ℕ → ℕ → Grid → Grid
+kick lo hi grid =
+    let way = aim (sub binary64 (grid lo lo) (grid hi hi)) (grid lo (lo + 1)) in
+    rows lo (lo + 1) way.0 way.1 (columns lo (lo + 1) way.0 way.1 grid)
+
+abbrev pub sweeping : ℕ → ℕ → ℕ → Grid → Grid
+sweeping lo hi zero grid = kick lo hi grid
+sweeping lo hi (suc count) grid =
+    let p = lo + 1 + count in
+    (bent p (p + 1) (sweeping lo hi count grid, unit)).0
+
+abbrev pub deflate : Float → Float → Float → Float → Float
+deflate a b c d =
+    let scale = greatest (abs a) (abs d) in
+    cond (le (abs c) (mul binary64 epsilon scale))
+      (cond (le (mul binary64 (sqrt binary64 (abs b)) (sqrt binary64 (abs c)))
+        (mul binary64 (sqrt binary64 epsilon) scale)) nought c) c
+
+abbrev pub qr_cell : ℕ → ℕ → Grid → Grid
+qr_cell lo hi work i j =
+    cond (eqb i (j + 1) && leb lo j && leb i hi)
+      (deflate (work j j) (work i j) (work j i) (work i i))
+      (restored true work i j)
+
+abbrev pub Swept : Matrix → ℕ → ℕ → List Float → Type 0
+Swept h lo hi work =
+    (length work ≡ h.height * h.height)
+      × Agrees h.height h.height (sweeping lo hi (hi - (lo + 1)) (transposed (cell h))) work
+
+abbrev pub QrStep : Matrix → ℕ → ℕ → Matrix → Type 0
+QrStep h lo hi result =
+    (result.height ≡ h.height) × (result.width ≡ h.height)
+      × ((work : List Float) × Swept h lo hi work × Finite work
+          × Holds h.height h.height number (qr_cell lo hi (cells h.height work)) result)
+
+abbrev pub QrOverflow : Matrix → ℕ → ℕ → Error → Type 0
+QrOverflow h lo hi error =
+    (error ≡ NonFinite) × ((work : List Float) × Swept h lo hi work × Broken work)
+
+-- A trace carries exactly one checked similarity sweep per consumed step.
+abbrev pub Trajectory : Matrix → ℕ → Matrix → Type 0
+Trajectory input zero h = input ≡ h
+Trajectory input (suc count) h =
+    (prev : Matrix) × (lo hi : ℕ) × Trajectory input count prev
+      × Active prev lo hi × (lo < hi) × QrStep prev lo hi h
+
+abbrev pub Stop : Matrix → ℕ → ℕ → Matrix → Type 0
+Stop input budget steps h =
+    Trajectory input steps h × (steps ≤ budget)
+      × ((steps ≡ budget) ⊎ ((k : ℕ) × Active h k k))
+
+abbrev pub QrValues : Matrix → ℕ → Values → Type 0
+QrValues input budget values =
+    (steps : ℕ) × (h : Matrix) × Stop input budget steps h × Deflated h values
+
+abbrev pub QrFailure : Matrix → ℕ → Error → Type 0
+QrFailure input budget error =
+    ((steps : ℕ) × (h : Matrix) × Stop input budget steps h × DeflationFault h error)
+      ⊎ ((steps lo hi : ℕ) × (h : Matrix) × (steps < budget) × Trajectory input steps h
+          × Active h lo hi × (lo < hi) × QrOverflow h lo hi error)

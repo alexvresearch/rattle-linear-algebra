@@ -459,6 +459,35 @@ input or either table after the sweep gives `NonFinite`. For an n × n
 matrix, the reduction uses O(n³) work and O(n²) storage. It stops at
 Hessenberg form. The diagonal need not contain the eigenvalues.
 
+### Bounded nonsymmetric eigenvalues
+
+Use `let modes = Hessenberg::new(&flow)?.eigenvalues(80)?;` to allow up to
+80 real single-shift QR sweeps across the entire matrix. The method consumes
+the reduction and returns one `(real, imaginary)` pair per row in final
+block order. The [tank example](examples/hessenberg.rt) has multipliers
+near 1, 0.637 and 0.463. The unit multiplier corresponds to conserved volume.
+
+Exact subdiagonal zeros separate blocks. A sweep targets the last block
+with at least three rows, shifts by its last diagonal entry and chases
+the bulge with Givens rotations. Within that block, consider adjacent
+rows with diagonal entries `a`, `d`, upper entry `b` and lower entry `c`.
+Set `s = max(|a|, |d|)` and let `ε` be binary64 machine epsilon. A sweep
+sets `c` to zero only when both of the following inequalities hold.
+
+- `|c| ≤ ε s`
+- `sqrt(|b|) sqrt(|c|) ≤ sqrt(ε) s`
+
+The second test guards against splitting a strongly coupled pair when
+`b` is large. Each sweep costs O(n²) time and O(n²) scratch space.
+No Schur basis or eigenvectors are returned. The iteration can stall,
+for example on a three-cycle permutation with zero diagonal. The budget
+bounds work and gives no accuracy guarantee for ill-conditioned roots.
+
+A nonfinite sweep output gives `NonFinite`. When no large block remains
+or the budget runs out, the [block reader](#isolated-hessenberg-blocks)
+returns the roots or its first error, including `NoConvergence` for an
+unresolved block. A zero budget goes straight to that reader.
+
 ### Isolated Hessenberg blocks
 
 Use `hessenberg_values(&h)` for an upper Hessenberg matrix whose diagonal

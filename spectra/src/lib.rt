@@ -870,3 +870,154 @@ pub fn hessenberg_values(matrix: &Matrix) -> Result<Vec<(f64, f64)>, Error>
     }
     Ok(out)
 }
+
+// Scan the exact splits. Retain the most recent run of at least three rows.
+fn active_block(h: &Matrix) -> (usize, usize)
+    requires square { h.now.height ≡ h.now.width }
+    ensures found { specs.Active h.now result.0 result.1 }
+{
+    let size = h.rows();
+    let values = h.data();
+    let mut start = 0usize;
+    let mut lo = 0usize;
+    let mut hi = 0usize;
+    let mut i = 0usize;
+    while i < size {
+        if connected(values, size, i) {
+            if i - start > 1 {
+                lo = start;
+                hi = i;
+            }
+        } else {
+            start = i;
+        }
+        i += 1;
+    }
+    (lo, hi)
+}
+
+// Work holds the transpose of H. Start a real single-shift QR step.
+fn kick(work: &mut [Float], size: usize, lo: usize, hi: usize)
+    requires square { length work.old ≡ size * size }
+    requires inside { (lo < hi) × (hi < size) }
+    ensures long { length work.new ≡ length work.old }
+    ensures moved {
+        (grid : tables.Grid) → tables.Agrees size size grid work.old
+          → tables.Agrees size size (specs.kick lo hi grid) work.new
+    }
+{
+    let q = lo + 1;
+    let shift = work[hi * size + hi];
+    let x = work[lo * size + lo] - shift;
+    let z = work[lo * size + q];
+    let way = aim(x, z);
+    turn(work, lo, q, size, size, way.0, way.1);
+    record_turn(work, size, lo, q, way.0, way.1);
+}
+
+fn qr_sweep(work: &mut [Float], size: usize, lo: usize, hi: usize)
+    requires square { length work.old ≡ size * size }
+    requires inside { (lo < hi) × (hi < size) }
+    ensures long { length work.new ≡ length work.old }
+    ensures moved {
+        (grid : tables.Grid) → tables.Agrees size size grid work.old
+          → tables.Agrees size size (specs.sweeping lo hi (hi - (lo + 1)) grid) work.new
+    }
+{
+    kick(work, size, lo, hi);
+    let mut p = lo + 1;
+    while p < hi {
+        bend(work, &mut Vec::new(), size, 0, p, p + 1);
+        p += 1;
+    }
+}
+
+// Test the coupling as well as the subdiagonal. A small lower entry can
+// still matter when the opposite entry is large.
+fn deflate(a: Float, b: Float, c: Float, d: Float) -> Float
+    ensures { result ≡ specs.deflate a b c d }
+{
+    let scale = a.abs().max(d.abs());
+    let eps = float(f64::EPSILON);
+    if c.abs() <= eps * scale {
+        if b.abs().sqrt() * c.abs().sqrt() <= eps.sqrt() * scale {
+            return float(0.);
+        }
+    }
+    c
+}
+
+fn qr_read(work: &[Float], size: usize, i: usize, j: usize) -> Float
+    requires square { length work.now ≡ size * size }
+    requires inside { (i < size) × (j < size) }
+    ensures { result ≡ tables.cells size work.now i j }
+{
+    work[i * size + j]
+}
+
+fn qr_cell(work: &[Float], size: usize, lo: usize, hi: usize, i: usize, j: usize) -> Float
+    requires square { length work.now ≡ size * size }
+    requires inside { (i < size) × (j < size) }
+    ensures { result ≡ specs.qr_cell lo hi (tables.cells size work.now) i j }
+{
+    let x = qr_read(work, size, j, i);
+    if i == j + 1 && lo <= j && i <= hi {
+        return deflate(qr_read(work, size, j, j), qr_read(work, size, i, j), x, qr_read(work, size, i, i));
+    }
+    shown(true, i, j + 1, x)
+}
+
+fn qr_matrix(work: &[Float], size: usize, lo: usize, hi: usize) -> Matrix
+    requires square { length work.now ≡ size * size }
+    ensures { tables.Holds size size tables.number (specs.qr_cell lo hi (tables.cells size work.now)) result }
+{
+    let mut out = Vec::with_capacity(work.len());
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            out.push(plain(qr_cell(work, size, lo, hi, i, j)));
+            j += 1;
+        }
+        i += 1;
+    }
+    let Ok(matrix) = Matrix::new(size, size, out) else { unreachable!() };
+    matrix
+}
+
+fn qr_step(h: &Matrix, lo: usize, hi: usize) -> Result<Matrix, Error>
+    requires square { h.now.height ≡ h.now.width }
+    requires inside { (lo < hi) × (hi < h.now.height) }
+    ensures moved { (it : _) → result ≡ Ok it → specs.QrStep h.now lo hi it }
+    ensures told { (error : _) → result ≡ Err error → specs.QrOverflow h.now lo hi error }
+{
+    let size = h.rows();
+    let mut work = transposed(h.data(), size);
+    qr_sweep(&mut work, size, lo, hi);
+    if !all_finite(&work) {
+        return Err(Error::NonFinite);
+    }
+    Ok(qr_matrix(&work, size, lo, hi))
+}
+
+impl Hessenberg {
+    /// Compute eigenvalues with at most `budget` single-shift QR sweeps.
+    /// Exact blocks of order one or two need no sweeps. NoConvergence
+    /// means that a larger block remains when the budget is exhausted.
+    pub fn eigenvalues(self, budget: usize) -> Result<Vec<(f64, f64)>, Error>
+        ensures values { (it : _) → result ≡ Ok it → specs.QrValues self.h budget it }
+        ensures told { (error : _) → result ≡ Err error → specs.QrFailure self.h budget error }
+    {
+        let mut current = self.h;
+        let mut steps = 0usize;
+        while steps < budget {
+            let block = active_block(&current);
+            if block.0 == block.1 {
+                return hessenberg_values(&current);
+            }
+            current = qr_step(&current, block.0, block.1)?;
+            steps += 1;
+        }
+        hessenberg_values(&current)
+    }
+}

@@ -1366,3 +1366,136 @@ root_at-returns known =
     ap₂ (λ x y. (x, y)) (known.float.ensures.value ∙ ap tables.number (sym entry)) known.float-2.ensures.value
       ∙ sym (ap₂ (λ left right. cond left (specs.linked_root grid i true)
           (cond right (specs.linked_root grid (i + 1) false) single)) before after)
+
+pub kick-turn-requires-clause-apart : goal.kick-turn-requires-clause-apart-goal
+kick-turn-requires-clause-apart known m l m-in l-in same =
+    let size = known.args.size in
+    let p = known.args.lo in
+    let q = known.q.result in
+    let flat : m * size + p ≡ l * size + q = omega only same in
+    let both = same-place size m p l q (omega) (omega) flat in
+    absurd (omega only (both.1, known.q.is))
+
+pub kick-returns-clause-moved : goal.kick-returns-clause-moved-goal
+kick-returns-clause-moved known grid agree =
+    let args = known.args in
+    let n = args.size in
+    let p = args.lo in
+    let h = args.hi in
+    let q = known.q.result in
+    let work = args.work.old in
+    let pin : p < n = omega only known.requires.inside in
+    let qin : q < n = omega only (known.requires.inside, known.q.is) in
+    let hin = known.requires.inside.1 in
+    let shift = sym (read work (h * n + h) known.element-work.value tables.nought known.element-work.is) ∙ agree h h hin hin in
+    let a = sym (read work (p * n + p) known.element-work-2.value tables.nought known.element-work-2.is) ∙ agree p p pin pin in
+    let z = sym (read work (p * n + q) known.element-work-3.value tables.nought known.element-work-3.is) ∙ agree p q pin qin ∙ ap (grid p) known.q.is in
+    let way = known.aim-way.result in
+    let way-is = known.aim-way.ensures.value ∙ ap₂ specs.aim (known.x.is ∙ ap₂ (sub binary64) a shift) z in
+    let turn = known.turn.ensures in
+    let columns = columns-agree n p q way.0 way.1 grid work known.borrow-turn.new pin qin agree (turn.firsts, turn.seconds, turn.rest) in
+    let rows = known.record_turn.ensures.recorded (specs.columns p q way.0 way.1 grid) columns in
+    let changed : ℕ → Float × Float → tables.Grid =
+      λ k v. specs.rows p k v.0 v.1 (specs.columns p k v.0 v.1 grid) in
+    subst (λ g. tables.Agrees n n g args.work.new) (ap₂ changed known.q.is way-is)
+      (subst (tables.Agrees n n (changed q way)) (sym known.end-work) rows)
+
+pub qr_matrix-loop-j-preserved : goal.qr_matrix-loop-j-preserved-goal
+qr_matrix-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let args = known.args in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    record {
+      inside = omega only (test, next);
+      done = grown args.size tables.number (specs.qr_cell args.lo args.hi (tables.cells args.size args.work.now)) i j known.j.result
+        known.loop-j.out known.borrow-push.new known.plain.result test next known.push.ensures.value
+        (known.plain.ensures.value ∙ known.qr_cell.ensures.value) old.done;
+    }
+
+pub qr_sweep-loop-p-preserved : goal.qr_sweep-loop-p-preserved-goal
+qr_sweep-loop-p-preserved known =
+    let old = known.loop-p.invariant in
+    let args = known.args in
+    let p = known.loop-p.p in
+    let test = known.loop-p-test.is in
+    let step = known.p-2.is in
+    let after = old.after in
+    let count = p - (args.lo + 1) in
+    let next : known.p-2.result - (args.lo + 1) ≡ suc count = omega only (step, after) in
+    let place : args.lo + 1 + count ≡ p = omega only after in
+    record {
+      after = omega only (step, after);
+      inside = omega only (step, test);
+      long = known.bend.ensures.long.0 ∙ old.long;
+      done = λ grid agree.
+        let before : specs.Pair = (specs.sweeping args.lo args.hi count grid, tables.unit) in
+        let bent = known.bend.ensures.bent before (old.done grid agree, λ i j _ less. absurd (omega only less)) in
+        let same = ap (λ k. specs.sweeping args.lo args.hi k grid) next ∙ ap (λ k. (specs.bent k (k + 1) before).0) place in
+        subst (λ g. tables.Agrees args.size args.size g known.borrow-bend.new) (sym same) bent.0;
+    }
+
+pub qr_read-returns : goal.qr_read-returns-goal
+qr_read-returns known =
+    let args = known.args in
+    sym (read args.work.now (args.i * args.size + args.j) known.element-work.value tables.nought known.element-work.is)
+
+pub impl-Hessenberg-2-eigenvalues-loop-steps-preserved : goal.impl-Hessenberg-2-eigenvalues-loop-steps-preserved-goal
+impl-Hessenberg-2-eigenvalues-loop-steps-preserved known =
+    let old = known.loop-steps.invariant in
+    let block = known.active_block-block.result in
+    let active = known.active_block-block.ensures.found in
+    let less : block.0 < block.1 = omega only (active.2, known.if-block-block.is) in
+    let current = known.in_ok-current.field-0 in
+    let moved = known.qr_step-current.ensures.moved current known.in_ok-current.is in
+    let step : known.steps.result ≡ suc known.loop-steps.steps = omega only known.steps.is in
+    record {
+      inside = omega only (known.steps.is, known.loop-steps-test.is);
+      square = moved.0 ∙ sym moved.1;
+      done = subst (λ n. specs.Trajectory known.args.self.h n current) (sym step)
+        (known.loop-steps.current, block.0, block.1, old.done, active, less, moved);
+    }
+
+pub impl-Hessenberg-2-eigenvalues-returns-in_err-current-clause-told : goal.impl-Hessenberg-2-eigenvalues-returns-in_err-current-clause-told-goal
+impl-Hessenberg-2-eigenvalues-returns-in_err-current-clause-told known error is =
+    let old = known.loop-steps.invariant in
+    let block = known.active_block-block.result in
+    let active = known.active_block-block.ensures.found in
+    let less : block.0 < block.1 = omega only (active.2, known.if-block-block.is) in
+    let same : known.in_err-current.field-0 ≡ error = grind only is in
+    let failed = known.qr_step-current.ensures.told known.in_err-current.field-0 known.in_err-current.is in
+    inr (known.loop-steps.steps, block.0, block.1, known.loop-steps.current,
+      known.loop-steps-test.is, old.done, active, less,
+      subst (specs.QrOverflow known.loop-steps.current block.0 block.1) same failed)
+
+pub impl-Hessenberg-2-eigenvalues-returns-then-block-block-clause-values : goal.impl-Hessenberg-2-eigenvalues-returns-then-block-block-clause-values-goal
+impl-Hessenberg-2-eigenvalues-returns-then-block-block-clause-values known it is =
+    let old = known.loop-steps.invariant in
+    let block = known.active_block-block.result in
+    let idle = subst (specs.Active known.loop-steps.current block.0)
+          (sym known.if-block-block.is) known.active_block-block.ensures.found in
+    (known.loop-steps.steps, known.loop-steps.current, (old.done, old.inside, inr (block.0, idle)),
+      known.hessenberg_values.ensures.values it is)
+
+pub impl-Hessenberg-2-eigenvalues-returns-then-block-block-clause-told : goal.impl-Hessenberg-2-eigenvalues-returns-then-block-block-clause-told-goal
+impl-Hessenberg-2-eigenvalues-returns-then-block-block-clause-told known it is =
+    let old = known.loop-steps.invariant in
+    let block = known.active_block-block.result in
+    let idle = subst (specs.Active known.loop-steps.current block.0)
+          (sym known.if-block-block.is) known.active_block-block.ensures.found in
+    inl (known.loop-steps.steps, known.loop-steps.current, (old.done, old.inside, inr (block.0, idle)),
+      known.hessenberg_values.ensures.told it is)
+
+pub impl-Hessenberg-2-eigenvalues-returns-clause-values : goal.impl-Hessenberg-2-eigenvalues-returns-clause-values-goal
+impl-Hessenberg-2-eigenvalues-returns-clause-values known it is =
+    let old = known.loop-steps.invariant in
+    (known.loop-steps.steps, known.loop-steps.current, (old.done, old.inside, inl (omega only (old.inside, known.loop-steps-test.is))),
+      known.hessenberg_values-2.ensures.values it is)
+
+pub impl-Hessenberg-2-eigenvalues-returns-clause-told : goal.impl-Hessenberg-2-eigenvalues-returns-clause-told-goal
+impl-Hessenberg-2-eigenvalues-returns-clause-told known it is =
+    let old = known.loop-steps.invariant in
+    inl (known.loop-steps.steps, known.loop-steps.current, (old.done, old.inside, inl (omega only (old.inside, known.loop-steps-test.is))),
+      known.hessenberg_values-2.ensures.told it is)

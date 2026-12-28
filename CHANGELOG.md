@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compute [nonsymmetric eigenvalues](API.md#bounded-nonsymmetric-eigenvalues)
+  with `Hessenberg::eigenvalues` and a caller-supplied QR sweep budget.
+
 - Read [isolated Hessenberg blocks](API.md#isolated-hessenberg-blocks)
   with `hessenberg_values`, including real roots and conjugate pairs
   with unequal diagonal entries.
