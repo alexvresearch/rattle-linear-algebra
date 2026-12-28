@@ -162,36 +162,63 @@ Caught size start i old now =
     (grid : tables.Grid) → specs.Late size start (start + 6) (start + 6) grid (tables.cells size old)
     → (m j : ℕ) → m < i → j < size → tables.cells size now m j ≡ grid m j
 
+abbrev pub pack_suffix : goal.pack_suffix-given {0}
+pack_suffix = record {
+  loop-size = λ now. record {
+    from : now.end ≤ now.j;
+    limit : now.j ≤ now.size;
+    aligned : (n : ℕ) × (now.j ≡ now.end + n * 36);
+    long : length now.stash.old ≡ length now.args.stash.old;
+    done : (n m c : ℕ) → m < 6 → c < 36 → n * 216 + m * 36 + c < (now.j - now.end) * 6
+      → tables.item now.stash.old (n * 216 + m * 36 + c) ≡ tables.cells now.size now.work.now (now.start + m) (now.end + n * 36 + c);
+  };
+  loop-m = λ now. record {
+    long : length now.stash.old ≡ length now.args.stash.old;
+    done : (n m c : ℕ) → m < 6 → c < 36 → n * 216 + m * 36 + c < (now.j - now.end) * 6 + now.m * 36
+      → tables.item now.stash.old (n * 216 + m * 36 + c) ≡ tables.cells now.size now.work.now (now.start + m) (now.end + n * 36 + c);
+  };
+  loop-col = λ now. record {
+    long : length now.stash.old ≡ length now.args.stash.old;
+    done : (n m c : ℕ) → m < 6 → c < 36 → n * 216 + m * 36 + c < (now.j - now.end) * 6 + now.m * 36 + now.col
+      → tables.item now.stash.old (n * 216 + m * 36 + c) ≡ tables.cells now.size now.work.now (now.start + m) (now.end + n * 36 + c);
+  };
+}
+
+abbrev pub lessen_packed : goal.lessen_packed-given {0}
+lessen_packed = record {
+  loop-width = λ now. record {
+    block : (n : ℕ) × (now.j ≡ now.args.from + n * 36);
+    upto : now.j ≤ now.width;
+    from : now.args.from ≤ now.j;
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → j < now.j → j < length now.args.line.old → tables.item now.line.old j
+      ≡ specs.drawn now.args.from now.by (tables.item now.args.line.old j) (λ m. tables.cells (length now.args.line.old) now.rows.now m j) j;
+    rest : (j : ℕ) → now.j ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+  loop-col = λ now. record {
+    upto : now.col ≤ 36;
+    from : now.args.from ≤ (now.j + now.col);
+    long : length now.line.old ≡ length now.args.line.old;
+    done : (j : ℕ) → j < (now.j + now.col) → j < length now.args.line.old → tables.item now.line.old j
+      ≡ specs.drawn now.args.from now.by (tables.item now.args.line.old j) (λ m. tables.cells (length now.args.line.old) now.rows.now m j) j;
+    rest : (j : ℕ) → (now.j + now.col) ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
+  };
+}
+
 abbrev pub catch_up : goal.catch_up-given {0}
 catch_up = record {
   loop-i = λ now. record {
     from : now.start < now.i;
-    inside : now.i ≤ now.size;
+    inside : now.i ≤ now.end;
     long : length now.work.old ≡ length now.args.work.old;
     done : Caught now.size now.start now.i now.args.work.old now.work.old;
     rest : (m j : ℕ) → now.i ≤ m → m < now.size → j < now.size
       → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
   };
-  loop-stop = λ now. record {
-    from : now.start ≤ now.k;
-    inside : now.k ≤ now.stop;
-    row : now.stop ≤ now.i;
-    panel : now.stop ≤ now.start + 6;
-    long : length now.work.old ≡ length now.args.work.old;
-    done : Caught now.size now.start now.i now.args.work.old now.work.old;
-    early : (j : ℕ) → j < now.start + 6 → tables.cells now.size now.work.old now.i j ≡ tables.cells now.size now.args.work.old now.i j;
-    here : (grid : tables.Grid) → specs.Late now.size now.start (now.start + 6) (now.start + 6) grid (tables.cells now.size now.args.work.old)
-      → (j : ℕ) → now.start + 6 ≤ j → j < now.size
-      → tables.cells now.size now.work.old now.i j
-        ≡ specs.chain grid now.i j now.start (now.k - now.start) (tables.cells now.size now.args.work.old now.i j);
-    rest : (m j : ℕ) → now.i < m → m < now.size → j < now.size
-      → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
-  };
   loop-k = λ now. record {
     from : now.start ≤ now.k;
-    inside : now.k ≤ now.stop;
-    row : now.stop ≤ now.i;
-    panel : now.stop ≤ now.start + 6;
+    inside : now.k ≤ now.i;
+    panel : now.i ≤ now.start + 6;
     long : length now.work.old ≡ length now.args.work.old;
     done : Caught now.size now.start now.i now.args.work.old now.work.old;
     early : (j : ℕ) → j < now.start + 6 → tables.cells now.size now.work.old now.i j ≡ tables.cells now.size now.args.work.old now.i j;
@@ -202,6 +229,16 @@ catch_up = record {
     rest : (m j : ℕ) → now.i < m → m < now.size → j < now.size
       → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
   };
+  loop-i-2 = λ now. record {
+    from : now.start + 6 ≤ now.i;
+    inside : now.i ≤ now.size;
+    long : length now.work.old ≡ length now.args.work.old;
+    packed : specs.Packed (now.start + 6) now.size now.stash.old (λ m j. tables.cells now.size now.work.old (now.start + m) j);
+    done : Caught now.size now.start now.i now.args.work.old now.work.old;
+    rest : (m j : ℕ) → now.i ≤ m → m < now.size → j < now.size
+      → tables.cells now.size now.work.old m j ≡ tables.cells now.size now.args.work.old m j;
+  };
+
 }
 
 abbrev pub copied : goal.copied-given {0}

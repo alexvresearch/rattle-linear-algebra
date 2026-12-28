@@ -1,6 +1,6 @@
 # Updating dense LU rows in blocks of 32 columns
 
-[Latest comparison · Updating the trailing LU matrix](workload-columns.md)
+[Latest comparison · Reusing the LU buffer for pivot rows](workload-pivot-rows.md)
 
 The [LU solver](../pivots/src/lib.rt) subtracts six scaled pivot rows
 from each destination row. It now works through 32 adjacent columns

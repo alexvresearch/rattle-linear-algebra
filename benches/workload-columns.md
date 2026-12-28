@@ -1,5 +1,7 @@
 # Updating the trailing LU matrix
 
+[Latest comparison · Reusing the LU buffer for pivot rows](workload-pivot-rows.md)
+
 [LU factorization](../pivots/src/lib.rt) applies six row updates at
 a time. It now works through 36 columns at a time in each trailing row,
 up from 32. A separate block of 24 still handles shorter stretches,

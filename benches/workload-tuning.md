@@ -1,6 +1,6 @@
 # Six-column panels in dense LU
 
-[Latest comparison · Updating the trailing LU matrix](workload-columns.md)
+[Latest comparison · Reusing the LU buffer for pivot rows](workload-pivot-rows.md)
 
 [Previous comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
 

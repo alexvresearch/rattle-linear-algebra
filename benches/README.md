@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Latest comparison · Updating the trailing LU matrix](workload-columns.md)
+[Latest comparison · Reusing the LU buffer for pivot rows](workload-pivot-rows.md)
+
+[Previous comparison · Updating the trailing LU matrix](workload-columns.md)
 
 [Previous comparison · Packing the active LU panel](workload-packed.md)
 

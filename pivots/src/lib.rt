@@ -300,11 +300,92 @@ fn clear(stash: &mut [Float], size: usize, start: usize, k: usize, end: usize)
     }
 }
 
+/// Reuse the panel buffer for the six pivot rows. Keep the six pieces
+/// needed by each 36-column update together. Short tails stay in work.
+#[inline(always)]
+fn pack_suffix(work: &[Float], stash: &mut [Float], size: usize, start: usize)
+    requires square { length work.now ≡ size * size }
+    requires inside { start + 6 ≤ size }
+    requires room { length stash.old ≡ 6 * size }
+    ensures long { length stash.new ≡ length stash.old }
+    ensures packed { specs.Packed (start + 6) size stash.new (λ m j. tables.cells size work.now (start + m) j) }
+{
+    let end = start + 6;
+    let mut j = end;
+    while size - j >= 36 {
+        let mut m = 0usize;
+        while m < 6 {
+            let p = (j - end) * 6 + m * 36;
+            let q = (start + m) * size + j;
+            let mut col = 0usize;
+            while col < 36 {
+                stash[p + col] = work[q + col];
+                col += 1;
+            }
+            m += 1;
+        }
+        j += 36;
+    }
+}
+
+/// Update one row from packed blocks, then read the tail from the pivot rows.
+#[inline(always)]
+fn lessen_packed(line: &mut [Float], rows: &[Float], stash: &[Float], by: (Float, Float, Float, Float, Float, Float), from: usize)
+    requires paired { length rows.now ≡ 6 * length line.old }
+    requires inside { from ≤ length line.old }
+    requires room { length stash.now ≡ 6 * length line.old }
+    requires packed { specs.Packed from (length line.old) stash.now (tables.cells (length line.old) rows.now) }
+    ensures long { length line.new ≡ length line.old }
+    ensures cells {
+        (j : ℕ) → j < length line.old
+        → tables.item line.new j ≡ specs.drawn from by (tables.item line.old j) (λ m. tables.cells (length line.old) rows.now m j) j
+    }
+{
+    let width = line.len();
+    let mut j = from;
+    while width - j >= 36 {
+        let p = (j - from) * 6;
+        let mut col = 0usize;
+        while col < 36 {
+            line[j + col] = line[j + col] - by.0 * stash[p + 0 + col] - by.1 * stash[p + 36 + col]
+                    - by.2 * stash[p + 72 + col] - by.3 * stash[p + 108 + col]
+                    - by.4 * stash[p + 144 + col] - by.5 * stash[p + 180 + col];
+            col += 1;
+        }
+        j += 36;
+    }
+    if j < width {
+        band(line, rows, by, j, width);
+    }
+}
+
+#[inline(always)]
+fn reduce_packed(table: &mut [Float], stash: &[Float], width: usize, into: usize, first: usize, by: (Float, Float, Float, Float, Float, Float), from: usize)
+    requires apart { first + 6 ≤ into }
+    requires room { (into * width + width ≤ length table.old) × (first * width + 6 * width ≤ length table.old) }
+    requires inside { from ≤ width }
+    requires space { length stash.now ≡ 6 * width }
+    requires packed { specs.Packed from width stash.now (λ m j. tables.cells width table.old (first + m) j) }
+    ensures long { length table.new ≡ length table.old }
+    ensures drawn {
+        ((j : ℕ) → j < width
+          → tables.cells width table.new into j
+            ≡ specs.drawn from by (tables.cells width table.old into j) (λ m. tables.cells width table.old (first + m) j) j)
+          × ((at : ℕ) → ((j : ℕ) → j < width → at ≢ into * width + j) → tables.item table.new at ≡ tables.item table.old at)
+    }
+{
+    let (above, below) = table.split_at_mut(into * width);
+    let (line, _) = below.split_at_mut(width);
+    lessen_packed(line, &above[first * width..first * width + 6 * width], stash, by, from);
+}
+
 /// Apply the six cleared columns to the rest of each row. Within the
 /// panel, only earlier rows contribute. Below it, all six contribute.
-fn catch_up(work: &mut [Float], size: usize, start: usize)
+fn catch_up(work: &mut [Float], stash: &mut [Float], size: usize, start: usize)
     requires square { length work.old ≡ size * size }
     requires inside { start + 6 ≤ size }
+    requires room { length stash.old ≡ 6 * size }
+    ensures space { length stash.new ≡ length stash.old }
     ensures long { length work.new ≡ length work.old }
     ensures caught {
         (grid : tables.Grid) → specs.Late size start (start + 6) (start + 6) grid (tables.cells size work.old)
@@ -313,20 +394,20 @@ fn catch_up(work: &mut [Float], size: usize, start: usize)
 {
     let end = start + 6;
     let mut i = start + 1;
-    while i < size {
-        let stop = if i < end { i } else { end };
+    while i < end {
         let mut k = start;
-        while stop - k >= 6 {
-            let at = i * size + k;
-            let by = (work[at], work[at + 1], work[at + 2], work[at + 3], work[at + 4], work[at + 5]);
-            reduce_six(work, size, i, k, by, end);
-            k += 6;
-        }
-        while k < stop {
+        while k < i {
             let by = work[i * size + k];
             reduce(work, size, i, k, by, end, size);
             k += 1;
         }
+        i += 1;
+    }
+    pack_suffix(work, stash, size, start);
+    while i < size {
+        let at = i * size + start;
+        let by = (work[at], work[at + 1], work[at + 2], work[at + 3], work[at + 4], work[at + 5]);
+        reduce_packed(work, stash, size, i, start, by, end);
         i += 1;
     }
 }
@@ -440,7 +521,7 @@ impl Lu {
                 unpack(&mut work, &stash, size, start, end);
             }
             if k == end && k < size {
-                catch_up(&mut work, size, start);
+                catch_up(&mut work, &mut stash, size, start);
                 start = k;
                 end = if size - k < 6 { size } else { k + 6 };
             }

@@ -1,6 +1,6 @@
 # Handling short LU blocks in groups of 24 columns
 
-[Latest comparison · Updating the trailing LU matrix](workload-columns.md)
+[Latest comparison · Reusing the LU buffer for pivot rows](workload-pivot-rows.md)
 
 The [factorization and solve](../pivots/src/lib.rt) subtract six
 scaled rows at a time. After each run of 32-column blocks, a remainder

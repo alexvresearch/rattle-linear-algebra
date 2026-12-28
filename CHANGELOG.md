@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reuse the LU panel buffer to group pivot rows for 36-column updates.
+  [Measurements across five sizes](benches/workload-pivot-rows.md) include separate
+  timings for factorization and solve.
+
 - Update 36 columns at a time in the trailing LU matrix and keep pivot
   selection in a separate function.
   See the [forecast comparison](benches/workload-columns.md) for timing ranges
