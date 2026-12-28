@@ -756,3 +756,117 @@ pub fn schur_values(matrix: &Matrix) -> Result<Vec<(f64, f64)>, Error>
     }
     Ok(out)
 }
+
+// Scale the two terms before forming the discriminant. For real roots,
+// recover the displacement from a diagonal by rationalizing the difference.
+fn pair_root(a: f64, b: f64, c: f64, d: f64, second: bool) -> (Float, Float)
+    ensures { result ≡ specs.pair_root a b c d second }
+{
+    let zero = float(0.);
+    let g = float(b).abs().sqrt() * float(c).abs().sqrt();
+    if g <= zero {
+        return (if second { float(d) } else { float(a) }, zero);
+    }
+    let opposite = if c < 0. { 0. < b } else { b < 0. };
+    let half = float(0.5);
+    let delta = float(a) * half - float(d) * half;
+    let scale = delta.abs().max(g);
+    let x = delta.abs() / scale;
+    let y = g / scale;
+    let disc = if opposite { (x - y) * (x + y) } else { x * x + y * y };
+    if disc <= zero {
+        let mid = if a == d { float(a) } else { float(a) * half + float(d) * half };
+        if disc < zero {
+            let imag = scale * (-disc).sqrt();
+            return (mid, if second { -imag } else { imag });
+        }
+        return (mid, zero);
+    }
+    let change = g * (y / (x + disc.sqrt()));
+    let signed = if opposite { -change } else { change };
+    let shift = if delta < zero { -signed } else { signed };
+    (if second { float(d) - shift } else { float(a) + shift }, zero)
+}
+
+fn connected(values: &[f64], size: usize, i: usize) -> bool
+    requires square { length values.now ≡ size * size }
+    ensures active { result ≡ specs.connected (tables.cells size values.now) size i }
+    ensures inside { result ≡ true → (0 < i) × (i < size) }
+{
+    if i == 0 { return false; }
+    if i >= size { return false; }
+    values[i * size + (i - 1)] != 0.
+}
+
+fn linked_root(values: &[f64], size: usize, i: usize, second: bool) -> (Float, Float)
+    requires square { length values.now ≡ size * size }
+    requires inside { (0 < i) × (i < size) }
+    ensures { result ≡ specs.linked_root (tables.cells size values.now) i second }
+{
+    let p = i - 1;
+    pair_root(values[p * size + p], values[p * size + i], values[i * size + p], values[i * size + i], second)
+}
+
+fn root_at(values: &[f64], size: usize, i: usize, before: bool, after: bool) -> (Float, Float)
+    requires square { length values.now ≡ size * size }
+    requires inside { i < size }
+    requires previous { (before ≡ specs.connected (tables.cells size values.now) size i) × (before ≡ true → 0 < i) }
+    requires next { (after ≡ specs.connected (tables.cells size values.now) size (i + 1)) × (after ≡ true → i + 1 < size) }
+    ensures { result ≡ specs.root_at (tables.cells size values.now) size i }
+{
+    if before {
+        return linked_root(values, size, i, true);
+    }
+    if after {
+        return linked_root(values, size, i + 1, false);
+    }
+    (float(values[i * size + i]), float(0.))
+}
+
+fn terminal(values: &[f64], size: usize, i: usize) -> Result<(f64, f64), Error>
+    requires square { length values.now ≡ size * size }
+    requires inside { i < size }
+    ensures root { (it : _) → result ≡ Ok it → specs.Terminal (tables.cells size values.now) size i it }
+    ensures told { (error : _) → result ≡ Err error → specs.TerminalFault (tables.cells size values.now) size i error }
+{
+    if !clear_row(values, size, i) {
+        return Err(Error::Shape);
+    }
+    let before = connected(values, size, i);
+    let after = connected(values, size, i + 1);
+    if before && after {
+        return Err(Error::NoConvergence);
+    }
+    let root = root_at(values, size, i, before, after);
+    let real = plain(root.0);
+    let imag = plain(root.1);
+    if !real.is_finite() || !imag.is_finite() {
+        return Err(Error::NonFinite);
+    }
+    Ok((real, imag))
+}
+
+/// Read isolated 1 × 1 and 2 × 2 blocks of an upper Hessenberg matrix.
+/// A run of two nonzero subdiagonal entries needs further QR iteration
+/// and returns NoConvergence. This routine performs no QR steps.
+pub fn hessenberg_values(matrix: &Matrix) -> Result<Vec<(f64, f64)>, Error>
+    ensures values { (it : _) → result ≡ Ok it → specs.Deflated matrix.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.DeflationFault matrix.now error }
+{
+    let size = matrix.rows();
+    if size != matrix.cols() {
+        return Err(Error::Shape);
+    }
+    let values = matrix.data();
+    if !finite_input(values) {
+        return Err(Error::NonFinite);
+    }
+    let mut out = Vec::with_capacity(size);
+    let mut i = 0usize;
+    while i < size {
+        let root = terminal(values, size, i)?;
+        out.push(root);
+        i += 1;
+    }
+    Ok(out)
+}

@@ -19,6 +19,7 @@ under Rosetta on an Apple M4 Pro.
 | Least squares | With or without a penalty, all at once, one equation at a time, or reused across responses with [`Qr`](docs/README.md#fit-several-responses-to-one-design) | Without a penalty, dependent columns can give `Singular`. Use `Svd` for the shortest solution. `Qr` stores `m * n` rotation slots alongside the triangle. |
 | Singular values | [Values and rank without vectors](API.md#singular-values), or full factors for condition number and pseudo-inverse | Computing the values and vectors took 4.0 times as long as NumPy. |
 | [Hessenberg reduction](API.md#hessenberg-reduction) | Upper Hessenberg form and the orthogonal change of basis for any real square matrix | Stores both factors as dense matrices. |
+| [Isolated Hessenberg blocks](API.md#isolated-hessenberg-blocks) | Real or complex eigenvalues of arbitrary isolated 1 × 1 and 2 × 2 blocks | Larger active blocks return `NoConvergence`. |
 | [Real Schur eigenvalues](API.md#real-schur-eigenvalues) | Real values and conjugate pairs in block order | Requires a matrix already in standard real Schur form. |
 | Eigenvalues | [Symmetric matrices](API.md#eigenvalues), with optional vectors or a value interval | Interval queries still compute the full spectrum. This took 3.4 times as long as NumPy. |
 | [Matrix square roots](API.md#symmetric-square-root) | Principal root of a real symmetric positive semidefinite matrix | Rejects any negative computed eigenvalue, including small negatives from rounding. |

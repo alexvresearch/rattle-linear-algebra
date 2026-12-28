@@ -459,6 +459,34 @@ input or either table after the sweep gives `NonFinite`. For an n × n
 matrix, the reduction uses O(n³) work and O(n²) storage. It stops at
 Hessenberg form. The diagonal need not contain the eigenvalues.
 
+### Isolated Hessenberg blocks
+
+Use `hessenberg_values(&h)` for an upper Hessenberg matrix whose diagonal
+blocks are already isolated by exact zeros. It accepts arbitrary 2 × 2
+blocks, including unequal diagonals and real or repeated roots. The
+[spring example](examples/spring.rt) reads a conjugate pair and a real
+decay rate. Pass `factor.h()` to try this after `Hessenberg::new`.
+
+The result is one `(real, imaginary)` pair per row in block order.
+A signed zero on the subdiagonal separates blocks. A singleton gives
+its diagonal value. In a 2 × 2 block with diagonals `a` and `d` and
+off-diagonals `b` and `c`, the roots have midpoint `(a + d) / 2`
+and squared displacement `((a - d) / 2)² + b * c`. The computation
+scales the half-difference and the geometric mean of the off-diagonal
+magnitudes before squaring. For real roots it computes a correction to
+each diagonal, returning the root associated with `a` first (the larger
+root first for equal diagonals). For a complex pair the positive imaginary
+part comes first. Both copies of a repeated root are retained. Rounding
+can change the classification near a repeated root.
+
+A nonsquare input gives `Shape` before the check for nonfinite cells
+(`NonFinite`). The routine then visits rows in order. A nonzero entry
+below the first subdiagonal gives `Shape`. Two consecutive nonzero
+subdiagonal entries give `NoConvergence`, even if one is very small.
+A nonfinite computed root gives `NonFinite`. No partial result is returned.
+The check takes O(n²) time with O(n) output space. It performs no QR
+steps and cannot split larger active blocks.
+
 ## Real Schur eigenvalues
 
 On `main` after `0.2.1`, `schur_values(&matrix)` reads a matrix already

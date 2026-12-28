@@ -227,3 +227,11 @@ select = record {
     done : now.out ≡ specs.selected now.values.now now.low now.high now.i;
   };
 }
+
+abbrev pub hessenberg_values : goal.hessenberg_values-given {0}
+hessenberg_values = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : specs.Terminals (tables.cells now.size now.values.now) now.size now.i now.out;
+  };
+}

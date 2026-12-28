@@ -1,0 +1,17 @@
+//! A damped spring driven by an exponentially decaying force.
+//! The state contains position, velocity and the force.
+use linear_algebra::{Error, Matrix, hessenberg_values};
+
+fn main() -> Result<(), Error> {
+    let dynamics = Matrix::new(3, 3, vec![
+         0.,  1., 0.,
+        -5., -2., 1.,
+         0.,  0., -3.,
+    ])?;
+    let modes = hessenberg_values(&dynamics)?;
+    assert!((modes[0].1 - 2.).abs() < 1e-12);
+    assert_eq!(modes[1], (modes[0].0, -modes[0].1));
+    println!("spring decay {:.2}/s, frequency {:.2} rad/s", -modes[0].0, modes[0].1);
+    println!("force decay {:.2}/s", -modes[2].0);
+    Ok(())
+}

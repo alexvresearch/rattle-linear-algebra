@@ -1,4 +1,4 @@
-use linear_algebra::{Eigen, Error, Hessenberg, Matrix, schur_values, symmetric_sqrt, symmetric_values, symmetric_values_in};
+use linear_algebra::{Eigen, Error, Hessenberg, Matrix, hessenberg_values, schur_values, symmetric_sqrt, symmetric_values, symmetric_values_in};
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-9 * (1.0 + b.abs()) }
 
@@ -153,6 +153,67 @@ fn square_root() {
     assert_eq!(symmetric_sqrt(&large).unwrap_err(), Error::NonFinite);
 }
 
+fn isolated_blocks() {
+    // General conjugate pair, a real pair, and a scalar.
+    let input = Matrix::new(5, 5, vec![
+        1., -5., 7., 8., 9.,
+        1.,  3., 2., 0., 4.,
+        0.,  0., 1., 2., 8.,
+        0.,  0., 3., 2., 3.,
+        0.,  0., 0., 0., -7.,
+    ]).unwrap();
+    assert_eq!(schur_values(&input).unwrap_err(), Error::Shape);
+    let values = hessenberg_values(&input).unwrap();
+    assert_eq!(values.len(), 5);
+    assert!(near(values[0].0, 2.) && near(values[0].1, 2.));
+    assert_eq!(values[1], (values[0].0, -values[0].1));
+    assert!(near(values[2].0, -1.) && near(values[3].0, 4.));
+    assert_eq!(values[4], (-7., 0.));
+    assert_eq!(values[2].1, 0.);
+    assert_eq!(values[3].1, 0.);
+    let h = Hessenberg::new(&input).unwrap();
+    assert_eq!(hessenberg_values(h.h()).unwrap(), values);
+
+    // Opposite signs can still produce two real roots.
+    let real = Matrix::new(2, 2, vec![4., -2., 1., 1.]).unwrap();
+    let v = hessenberg_values(&real).unwrap();
+    assert!(near(v[0].0, 3.) && near(v[1].0, 2.));
+    assert_eq!((v[0].1, v[1].1), (0., 0.));
+    let complex = Matrix::new(2, 2, vec![1., -2., 3., -1.]).unwrap();
+    let v = hessenberg_values(&complex).unwrap();
+    assert_eq!(v[0].0, 0.);
+    assert!(near(v[0].1, 5.0f64.sqrt()));
+    assert_eq!(v[1], (v[0].0, -v[0].1));
+
+    // Repeated roots, a defective block, a lower triangle and signed zero.
+    let defective = Matrix::new(2, 2, vec![3., 1., -1., 1.]).unwrap();
+    assert_eq!(hessenberg_values(&defective).unwrap(), vec![(2., 0.), (2., 0.)]);
+    let lower = Matrix::new(2, 2, vec![3., -0., 1., 1e-150]).unwrap();
+    assert_eq!(hessenberg_values(&lower).unwrap(), vec![(3., 0.), (1e-150, 0.)]);
+    let zero = Matrix::new(3, 3, vec![0.; 9]).unwrap();
+    assert_eq!(hessenberg_values(&zero).unwrap(), vec![(0., 0.); 3]);
+    assert_eq!(hessenberg_values(&Matrix::identity(0).unwrap()).unwrap().len(), 0);
+    for scale in [1e-280, 1., 1e280] {
+        let a = Matrix::new(2, 2, vec![scale, -5. * scale, scale, 3. * scale]).unwrap();
+        let v = hessenberg_values(&a).unwrap();
+        assert!(near(v[0].0 / scale, 2.) && near(v[0].1 / scale, 2.));
+        assert_eq!(v[1], (v[0].0, -v[0].1));
+    }
+    let uneven = Matrix::new(2, 2, vec![0., -1e300, 1e-300, 0.]).unwrap();
+    assert!(near(hessenberg_values(&uneven).unwrap()[0].1, 1.));
+
+    let chain = Matrix::new(3, 3, vec![1., 2., 3., 1., 4., 5., 0., 1e-300, 6.]).unwrap();
+    assert_eq!(hessenberg_values(&chain).unwrap_err(), Error::NoConvergence);
+    let below = Matrix::new(3, 3, vec![1., 2., 3., 0., 4., 5., 1e-300, 0., 6.]).unwrap();
+    assert_eq!(hessenberg_values(&below).unwrap_err(), Error::Shape);
+    let invalid = Matrix::new(2, 2, vec![1., f64::NAN, 0., 1.]).unwrap();
+    assert_eq!(hessenberg_values(&invalid).unwrap_err(), Error::NonFinite);
+    let wide = Matrix::new(1, 2, vec![1., f64::NAN]).unwrap();
+    assert_eq!(hessenberg_values(&wide).unwrap_err(), Error::Shape);
+    let overflow = Matrix::new(2, 2, vec![1.7e308; 4]).unwrap();
+    assert_eq!(hessenberg_values(&overflow).unwrap_err(), Error::NonFinite);
+}
+
 fn schur() {
     let t = Matrix::new(3, 3, vec![
         7.0, 9.0, 1.0,
@@ -265,6 +326,7 @@ fn values_only() {
 
 fn main() {
     values_only();
+    isolated_blocks();
     schur();
     square_root();
     hessenberg();

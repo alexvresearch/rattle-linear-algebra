@@ -12,7 +12,7 @@ from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, neg
 from native.Bool use eqb, ltb
 from native.List use get_or, length, set
-from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
@@ -385,3 +385,70 @@ selected values low high (suc i) =
 abbrev pub Selected : Matrix → Float → Float → List Float → Type 0
 Selected matrix low high result =
     (values : List Float) × Spectrum matrix values × (result ≡ selected values low high (length values))
+
+-- One terminal root of an isolated real block. Use a common scale for
+-- |(a-d)/2| and sqrt(|bc|) without squaring either original term.
+abbrev pub pair_root : Float → Float → Float → Float → Bool → Float × Float
+pair_root a b c d second =
+    let g = mul binary64 (sqrt binary64 (abs (number b))) (sqrt binary64 (abs (number c))) in
+    let opposite = cond (lt c nought) (lt nought b) (lt b nought) in
+    let half = number (of_bits binary64 4602678819172646912) in
+    let delta = sub binary64 (mul binary64 (number a) half) (mul binary64 (number d) half) in
+    let scale = greatest (abs delta) g in
+    let x = div binary64 (abs delta) scale in
+    let y = div binary64 g scale in
+    let disc = cond opposite (mul binary64 (sub binary64 x y) (add binary64 x y))
+          (add binary64 (mul binary64 x x) (mul binary64 y y)) in
+    let mid = cond (eq a d) (number a)
+          (add binary64 (mul binary64 (number a) half) (mul binary64 (number d) half)) in
+    let imag = mul binary64 scale (sqrt binary64 (number (neg disc))) in
+    let change = mul binary64 g (div binary64 y (add binary64 x (sqrt binary64 disc))) in
+    let signed = cond opposite (number (neg change)) change in
+    let shift = cond (lt delta nought) (number (neg signed)) signed in
+    cond (le g nought) (cond second (number d) (number a), nought)
+      (cond (le disc nought)
+        (mid, cond (lt disc nought) (cond second (number (neg imag)) imag) nought)
+        (cond second (sub binary64 (number d) shift) (add binary64 (number a) shift), nought))
+
+abbrev pub connected : Grid → ℕ → ℕ → Bool
+connected grid size i = cond (eqb i 0) false (cond (ltb i size) (not (eq (grid i (i - 1)) nought)) false)
+
+abbrev pub linked_root : Grid → ℕ → Bool → Float × Float
+linked_root grid i = pair_root (grid (i - 1) (i - 1)) (grid (i - 1) i) (grid i (i - 1)) (grid i i)
+
+abbrev pub root_at : Grid → ℕ → ℕ → Float × Float
+root_at grid size i =
+    cond (connected grid size i) (linked_root grid i true)
+      (cond (connected grid size (i + 1)) (linked_root grid (i + 1) false) (number (grid i i), nought))
+
+abbrev pub isolated : Grid → ℕ → ℕ → Bool
+isolated grid size i = not (connected grid size i && connected grid size (i + 1))
+
+abbrev pub Terminal : Grid → ℕ → ℕ → Float × Float → Type 0
+Terminal grid size i out =
+    (cleared grid i (i - 1) ≡ true) × (isolated grid size i ≡ true)
+      × ((number out.0, number out.1) ≡ root_at grid size i)
+      × (is_finite out.0 ≡ true) × (is_finite out.1 ≡ true)
+
+abbrev pub TerminalFault : Grid → ℕ → ℕ → Error → Type 0
+TerminalFault grid size i error =
+    ((error ≡ Shape) × (cleared grid i (i - 1) ≡ false))
+      ⊎ ((cleared grid i (i - 1) ≡ true) ×
+        (((error ≡ NoConvergence) × (isolated grid size i ≡ false))
+          ⊎ ((error ≡ NonFinite) × (isolated grid size i ≡ true) ×
+            ((is_finite (root_at grid size i).0 ≡ false) ⊎ (is_finite (root_at grid size i).1 ≡ false)))))
+
+abbrev pub Terminals : Grid → ℕ → ℕ → Values → Type 0
+Terminals grid size count out =
+    (length out ≡ count) × ((k : ℕ) → k < count → Terminal grid size k (value out k))
+
+abbrev pub Deflated : Matrix → Values → Type 0
+Deflated matrix out =
+    (matrix.height ≡ matrix.width) × Finite matrix.values × Terminals (cell matrix) matrix.height matrix.height out
+
+abbrev pub DeflationFault : Matrix → Error → Type 0
+DeflationFault matrix error =
+    ((error ≡ Shape) × (matrix.height ≢ matrix.width))
+    ⊎ ((error ≡ NonFinite) × (matrix.height ≡ matrix.width) × Broken matrix.values)
+    ⊎ ((matrix.height ≡ matrix.width) × Finite matrix.values ×
+        ((i : ℕ) × (i < matrix.height) × TerminalFault (cell matrix) matrix.height i error))

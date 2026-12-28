@@ -21,7 +21,7 @@ from native.Bool use eqb, ltb, ltb-eq-false_iff, ltb-eq-true_iff
 from native.List use
     get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-set-ne, get_or-set_same, length,
     length-append, length-set, set
-from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
@@ -1271,3 +1271,98 @@ select-loop-i-preserved known =
       inside = omega only (known.loop-i-test.is, known.len.ensures.value, step);
       done = moved ∙ ap₂ extend before (sym cell) ∙ ap (specs.selected args.values.now args.low args.high) (sym next);
     }
+
+pub linked_root-returns : goal.linked_root-returns-goal
+linked_root-returns known =
+    let i = known.args.i in
+    let size = known.args.size in
+    let values = known.args.values.now in
+    let second = known.args.second in
+    let grid = tables.cells size values in
+    let p = known.p.result in
+    let a = sym (read values (p * size + p) known.element-values.value tables.nought known.element-values.is) in
+    let b = sym (read values (p * size + i) known.element-values-2.value tables.nought known.element-values-2.is) in
+    let c = sym (read values (i * size + p) known.element-values-3.value tables.nought known.element-values-3.is) in
+    let d = sym (read values (i * size + i) known.element-values-4.value tables.nought known.element-values-4.is) in
+    known.pair_root.ensures.value
+      ∙ ap₂ (λ x y. specs.pair_root x y known.element-values-3.value known.element-values-4.value second) a b
+      ∙ ap₂ (λ x y. specs.pair_root (grid p p) (grid p i) x y second) c d
+      ∙ ap (λ k. specs.pair_root (grid k k) (grid k i) (grid i k) (grid i i) second) known.p.is
+
+pub hessenberg_values-loop-i-preserved : goal.hessenberg_values-loop-i-preserved-goal
+hessenberg_values-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let size = known.rows-size.result in
+    let grid = tables.cells size known.data-values.result.now in
+    let list = known.loop-i.out in
+    let new = known.borrow-push.new in
+    let x = known.in_ok-root.field-0 in
+    let push = known.push.ensures.value in
+    let long = old.done.0 in
+    let next = known.i.is in
+    let test = known.loop-i-test.is in
+    let joined = length-append list (x ∷ []) in
+    let root = known.terminal-root.ensures.root x known.in_ok-root.is in
+    let zeroes : Float × Float = (tables.nought, tables.nought) in
+    record {
+      inside = omega only (test, next);
+      done = (ap length push ∙ joined ∙ omega only (long, next),
+        λ k less. elim (last-or k i (omega only (less, next))) [
+          | inl under ↦
+              let kept : specs.value new k ≡ specs.value list k =
+                ap (λ it. specs.value it k) push ∙ get_or-append list (x ∷ []) zeroes k (omega only (under, long)) in
+              subst (specs.Terminal grid size k) (sym kept) (old.done.1 k under)
+          | inr same ↦
+              let offset : k - length list ≡ 0 = omega only (same, long) in
+              let added : specs.value new k ≡ x =
+                ap (λ it. specs.value it k) push ∙ get_or-append_right list (x ∷ []) zeroes k (omega only (same, long))
+                  ∙ ap (specs.value (x ∷ [])) offset in
+              subst (specs.Terminal grid size k) (sym added)
+                (subst (λ j. specs.Terminal grid size j x) (sym same) root)
+          ]);
+    }
+
+pub connected-returns-clause-active : goal.connected-returns-clause-active-goal
+connected-returns-clause-active known =
+    let i = known.args.i in
+    let size = known.args.size in
+    let values = known.args.values.now in
+    let grid = tables.cells size values in
+    let active = not (eq (grid i (i - 1)) tables.nought) in
+    let cell = read values (i * size + (i - 1)) known.element-values.value tables.nought known.element-values.is in
+    ap (λ x. not (eq x tables.nought)) (sym cell)
+      ∙ sym (ap (λ b. cond b active false) ((ltb-eq-true_iff i size).1 known.if-i-size.is))
+      ∙ sym (ap (λ b. cond b false (cond (ltb i size) active false)) (not-same i 0 known.if-i-eq0.is))
+
+pub terminal-returns-then-not-is_finite-clause-told : goal.terminal-returns-then-not-is_finite-clause-told-goal
+terminal-returns-then-not-is_finite-clause-told known error is =
+    let args = known.args in
+    let grid = tables.cells args.size args.values.now in
+    let root = known.root_at-root.ensures.value in
+    let roll : specs.isolated grid args.size args.i ≡ true = grind auto in
+    let cleared = sym known.clear_row.ensures.value ∙ known.if-not-clear_row.is in
+    inr (cleared, inr (grind only is, roll, elim known.after-if-not-is_finite-2.branch [
+      | inl way ↦
+          let real = known.plain-real.ensures.value ∙ ap (λ (it : Float × Float). it.0) root in
+          inl (ap is_finite (sym real) ∙ finite-number known.plain-real.result
+            ∙ sym known.is_finite.ensures.value ∙ way.if-not-is_finite.is)
+      | inr way ↦
+          let imag = known.plain-imag.ensures.value ∙ ap (λ (it : Float × Float). it.1) root in
+          inr (ap is_finite (sym imag) ∙ finite-number known.plain-imag.result
+            ∙ sym way.is_finite-else-not-is_finite.ensures.value ∙ way.if-not-is_finite-else-not-is_finite.is)
+      ]))
+
+pub root_at-returns : goal.root_at-returns-goal
+root_at-returns known =
+    let i = known.args.i in
+    let size = known.args.size in
+    let values = known.args.values.now in
+    let grid = tables.cells size values in
+    let entry = read values (i * size + i) known.element-values.value tables.nought known.element-values.is in
+    let before = sym known.requires.previous.0 ∙ known.if-before.is in
+    let after = sym known.requires.next.0 ∙ known.if-after.is in
+    let single : Float × Float = (tables.number (grid i i), tables.nought) in
+    ap₂ (λ x y. (x, y)) (known.float.ensures.value ∙ ap tables.number (sym entry)) known.float-2.ensures.value
+      ∙ sym (ap₂ (λ left right. cond left (specs.linked_root grid i true)
+          (cond right (specs.linked_root grid (i + 1) false) single)) before after)

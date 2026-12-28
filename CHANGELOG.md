@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Read [isolated Hessenberg blocks](API.md#isolated-hessenberg-blocks)
+  with `hessenberg_values`, including real roots and conjugate pairs
+  with unequal diagonal entries.
+
 - Import [SciPy band tables](API.md#import-a-scipy-band-table) with
   `BandLu::from_scipy_banded` or convert them with `pack_scipy_banded`.
 
