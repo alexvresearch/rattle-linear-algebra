@@ -356,6 +356,22 @@ coefficients are finite. The pivot test gives no bound on the fitting error.
 
 ## Singular values
 
+Use `SingularValues::new(&matrix)` when only the spectrum or numerical
+rank is needed. It provides `values()`, `cutoff()`, `with_cutoff(cutoff)`
+and `rank()` with the rules below. For example, the two identical largest
+values in `[2, 2, 1]` both count at cutoff `1` and neither counts at `2`.
+Changing the cutoff leaves all values intact. An empty matrix gives an
+empty spectrum, zero cutoff and rank zero.
+
+The values-only route scales the input, transposes tall inputs and applies
+one-sided Jacobi rotations to the shorter set of rows or columns. It uses
+dense work buffers proportional to the input size. It skips the Gram
+matrix and stores no singular vectors or rotation table. The full
+decomposition uses a Gram eigensolve to choose its initial rotations.
+The starting points differ, so rounding, rank near a cutoff and convergence
+can differ too. `SingularValues::new` reports `NonFinite` on nonfinite input
+or an overflowing value and `NoConvergence` if all 60 sweeps made rotations.
+
 `Svd` splits any matrix into `left` times the values times `right` transposed.
 
 | Call | Result |

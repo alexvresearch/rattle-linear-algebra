@@ -1,7 +1,7 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
-from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, dotted, item, nought, number, one, pair_fault, product, product_fault, times
+from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, dotted, item, nought, number, one, pair_fault, product, product_fault, times, unit
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NoConvergence, NonFinite
 pub from Rattle.rotations.specs use place
@@ -35,8 +35,11 @@ long line width = sqrt binary64 (paired line line width)
 abbrev pub Pair : Type 0
 Pair = Grid × Grid
 
+abbrev pub Tracking : (size width stored : ℕ) → Pair → List Float → List Float → Type 0
+Tracking size width stored pair work turns = Agrees size width pair.0 work × Agrees size stored pair.1 turns
+
 abbrev pub Agree : (size width : ℕ) → Pair → List Float → List Float → Type 0
-Agree size width pair work turns = Agrees size width pair.0 work × Agrees size size pair.1 turns
+Agree size width = Tracking size width size
 
 -- The same, and whether anything was turned.
 abbrev pub State : Type 0
@@ -244,3 +247,41 @@ abbrev pub Uninverted : Svd → Error → Type 0
 Uninverted svd error =
     ((part across : Matrix) × Halves svd part across × (product_fault part across ≡ Some error))
       ⊎ ((error ≡ NonFinite) × ((out : Matrix) × Inverted svd out × Broken out.values))
+
+abbrev pub shorter : Matrix → ℕ
+shorter matrix = cond (tall matrix) matrix.width matrix.height
+
+abbrev pub Invalid : Matrix → Error → Type 0
+Invalid matrix error =
+    (error ≡ NonFinite) × ((k : ℕ) × (k < length matrix.values) × (is_finite (item matrix.values k) ≡ false))
+
+-- The vector-free route starts directly from the scaled, wide matrix.
+-- The second grid records the mathematical rotations only.
+abbrev pub Direct : ℕ → ℕ → Grid → List Float → Bool → Type 0
+Direct width size grid work done =
+    let small = tolerance width in
+    let pair : Pair = (grid, unit) in
+    (count : ℕ) × Agrees size width (rounds small width size count pair).0.0 work
+      × Busy small width size count pair × Ended (rounds small width size count pair).1 count done
+
+abbrev pub Measured : ℕ → ℕ → Float → Grid → List Float → Type 0
+Measured width size by grid values =
+    (order : List ℕ) × Arranged size (scaled width by grid) order
+      × (length values ≡ size)
+      × ((j : ℕ) → j < size → number (item values j) ≡ scaled width by grid (back order size j))
+
+abbrev pub Sweeps : Matrix → List Float → Bool → Type 0
+Sweeps flat work done =
+    Direct flat.width flat.height (λ i j. number (cell flat i j)) work done
+
+abbrev pub Values : Matrix → List Float → Type 0
+Values matrix values =
+    (flat : Matrix) × (work : List Float) × Shrunk matrix flat × Sweeps flat work true
+      × Measured flat.width flat.height (regrow (top matrix)) (cells flat.width work) values
+
+abbrev pub Unmeasured : Matrix → Error → Type 0
+Unmeasured matrix error =
+    Invalid matrix error
+      ⊎ ((flat : Matrix) × (work : List Float) × Shrunk matrix flat
+          × (((error ≡ NoConvergence) × Sweeps flat work false)
+              ⊎ (Sweeps flat work true × Overflowed flat.width flat.height (regrow (top matrix)) (cells flat.width work) error)))

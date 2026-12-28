@@ -34,18 +34,18 @@ sweep = record {
   loop-p = λ now. record {
     inside : now.p ≤ now.size;
     work : length now.work.old ≡ now.size * now.width;
-    turns : length now.turns.old ≡ now.size * now.size;
-    done : (pair : specs.Pair) → specs.Agree now.size now.width pair now.args.work.old now.args.turns.old
-      → specs.Agree now.size now.width (specs.swept now.small now.width now.size now.p pair).0 now.work.old now.turns.old
+    turns : length now.turns.old ≡ now.size * now.stored;
+    done : (pair : specs.Pair) → specs.Tracking now.size now.width now.stored pair now.args.work.old now.args.turns.old
+      → specs.Tracking now.size now.width now.stored (specs.swept now.small now.width now.size now.p pair).0 now.work.old now.turns.old
         × (now.moved ≡ (specs.swept now.small now.width now.size now.p pair).1);
   };
   loop-q = λ now. record {
     after : now.p < now.q;
     inside : now.q ≤ now.size;
     work : length now.work.old ≡ now.size * now.width;
-    turns : length now.turns.old ≡ now.size * now.size;
-    done : (pair : specs.Pair) → specs.Agree now.size now.width pair now.args.work.old now.args.turns.old
-      → specs.Agree now.size now.width
+    turns : length now.turns.old ≡ now.size * now.stored;
+    done : (pair : specs.Pair) → specs.Tracking now.size now.width now.stored pair now.args.work.old now.args.turns.old
+      → specs.Tracking now.size now.width now.stored
           (specs.across now.small now.width now.p (now.q - suc now.p) (specs.swept now.small now.width now.size now.p pair)).0 now.work.old now.turns.old
         × (now.moved ≡ (specs.across now.small now.width now.p (now.q - suc now.p) (specs.swept now.small now.width now.size now.p pair)).1);
   };
@@ -56,9 +56,9 @@ settle = record {
   loop-moved = λ now. record {
     few : now.count ≤ 60;
     work : length now.work.old ≡ now.size * now.width;
-    turns : length now.turns.old ≡ now.size * now.size;
-    done : (pair : specs.Pair) → specs.Agree now.size now.width pair now.args.work.old now.args.turns.old
-      → specs.Agree now.size now.width (specs.rounds now.small now.width now.size now.count pair).0 now.work.old now.turns.old
+    turns : length now.turns.old ≡ now.size * now.stored;
+    done : (pair : specs.Pair) → specs.Tracking now.size now.width now.stored pair now.args.work.old now.args.turns.old
+      → specs.Tracking now.size now.width now.stored (specs.rounds now.small now.width now.size now.count pair).0 now.work.old now.turns.old
         × (now.moved ≡ (specs.rounds now.small now.width now.size now.count pair).1)
         × specs.Busy now.small now.width now.size now.count pair;
   };
@@ -152,11 +152,11 @@ spread = record {
   };
 }
 
-abbrev pub impl-Svd-rank : goal.impl-Svd-rank-given {0}
-impl-Svd-rank = record {
+abbrev pub rank_above : goal.rank_above-given {0}
+rank_above = record {
   loop-k = λ now. record {
-    inside : now.k ≤ length now.args.self.now.values;
+    inside : now.k ≤ length now.args.values.now;
     few : now.count ≤ now.k;
-    done : now.count ≡ specs.counted now.args.self.now.cutoff now.args.self.now.values now.k;
+    done : now.count ≡ specs.counted now.args.cutoff now.args.values.now now.k;
   };
 }

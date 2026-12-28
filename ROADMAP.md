@@ -17,7 +17,7 @@ under Rosetta on an Apple M4 Pro.
 | [Tridiagonal systems](API.md#tridiagonal-systems) | Thomas elimination or [pivoted LU from three slices](API.md#pivoted-tridiagonal-systems) | Pivoting exchanges adjacent rows only. Use a one-column target matrix for a single pivoted solve. |
 | [Triangular systems](docs/README.md#solve-a-triangular-system) | Solve one or more target columns with dense triangles or [compact bands](API.md#triangular-bands) | Every row of a compact table has the same width, with padding at the edges. |
 | Least squares | With or without a penalty, all at once, one equation at a time, or reused across responses with [`Qr`](docs/README.md#fit-several-responses-to-one-design) | Without a penalty, dependent columns can give `Singular`. Use `Svd` for the shortest solution. `Qr` stores `m * n` rotation slots alongside the triangle. |
-| Singular values | Any matrix, with rank, condition number and pseudo-inverse | Computing the values and vectors took 4.0 times as long as NumPy. |
+| Singular values | [Values and rank without vectors](API.md#singular-values), or full factors for condition number and pseudo-inverse | Computing the values and vectors took 4.0 times as long as NumPy. |
 | [Hessenberg reduction](API.md#hessenberg-reduction) | Upper Hessenberg form and the orthogonal change of basis for any real square matrix | Stores both factors as dense matrices. |
 | [Real Schur eigenvalues](API.md#real-schur-eigenvalues) | Real values and conjugate pairs in block order | Requires a matrix already in standard real Schur form. |
 | Eigenvalues | [Symmetric matrices](API.md#eigenvalues), with optional vectors or a value interval | Interval queries still compute the full spectrum. This took 3.4 times as long as NumPy. |

@@ -5,7 +5,7 @@
 
 pub use factors::{BandLu, Cholesky, TridiagonalLu, pack_lower_band, pack_upper_band, solve_lower, solve_lower_band, solve_lower_matrix, solve_upper, solve_upper_band, solve_upper_matrix};
 pub use pivots::{Lu, determinant};
-pub use singular::Svd;
+pub use singular::{SingularValues, Svd};
 pub use spectra::{Eigen, Hessenberg, schur_values, symmetric_sqrt, symmetric_values, symmetric_values_in};
 pub use squares::{Qr, Triangle, least_squares};
 pub use matrices::{dot, norm, Error, Matrix};

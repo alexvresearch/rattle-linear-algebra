@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add [`SingularValues`](API.md#singular-values) for singular values and
+  numerical rank without building the Gram matrix or singular vectors.
+
 - Add `symmetric_values` and `symmetric_values_in` for [all or selected
   symmetric eigenvalues](API.md#eigenvalues) without computing eigenvectors.
 

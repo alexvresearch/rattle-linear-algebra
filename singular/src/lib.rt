@@ -67,14 +67,14 @@ fn products(work: &[Float], first: usize, second: usize, count: usize) -> (Float
 }
 
 /// Turn lines `p` and `q` to right angles. False if they already are.
-fn level(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, p: usize, q: usize, small: Float) -> bool
+fn level(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, stored: usize, p: usize, q: usize, small: Float) -> bool
     requires inside { (p < q) × (q < size) }
-    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * size) }
-    requires room { (p * width + width ≤ size * width) × (q * width + width ≤ size * width) × (p * size + size ≤ size * size) × (q * size + size ≤ size * size) }
-    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * size) }
+    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * stored) }
+    requires room { (p * width + width ≤ size * width) × (q * width + width ≤ size * width) × (p * stored + stored ≤ size * stored) × (q * stored + stored ≤ size * stored) }
+    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * stored) }
     ensures levelled {
-        (pair : specs.Pair) → specs.Agree size width pair work.old turns.old
-        → specs.Agree size width (specs.levelled small width p q (pair, false)).0 work.new turns.new
+        (pair : specs.Pair) → specs.Tracking size width stored pair work.old turns.old
+        → specs.Tracking size width stored (specs.levelled small width p q (pair, false)).0 work.new turns.new
           × (result ≡ (specs.levelled small width p q (pair, false)).1)
     }
 {
@@ -88,17 +88,17 @@ fn level(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, p: 
     let c = cosine(t);
     let s = t * c;
     turn(work, up, down, 1, width, c, s);
-    turn(turns, p * size, q * size, 1, size, c, s);
+    turn(turns, p * stored, q * stored, 1, stored, c, s);
     true
 }
 
 /// Every pair of lines once. False if all of them were at right angles.
-fn sweep(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, small: Float) -> bool
-    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * size) }
-    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * size) }
+fn sweep(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, stored: usize, small: Float) -> bool
+    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * stored) }
+    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * stored) }
     ensures swept {
-        (pair : specs.Pair) → specs.Agree size width pair work.old turns.old
-        → specs.Agree size width (specs.round small width size pair).0 work.new turns.new
+        (pair : specs.Pair) → specs.Tracking size width stored pair work.old turns.old
+        → specs.Tracking size width stored (specs.round small width size pair).0 work.new turns.new
           × (result ≡ (specs.round small width size pair).1)
     }
 {
@@ -107,7 +107,7 @@ fn sweep(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, sma
     while p < size {
         let mut q = p + 1;
         while q < size {
-            if level(work, turns, width, size, p, q, small) {
+            if level(work, turns, width, size, stored, p, q, small) {
                 moved = true;
             }
             q += 1;
@@ -118,12 +118,12 @@ fn sweep(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, sma
 }
 
 /// Sweeps until one finds nothing to turn. False after 60 that did.
-fn settle(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, small: Float) -> bool
-    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * size) }
-    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * size) }
+fn settle(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, stored: usize, small: Float) -> bool
+    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * stored) }
+    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * stored) }
     ensures done {
-        (pair : specs.Pair) → specs.Agree size width pair work.old turns.old
-        → (count : ℕ) × specs.Agree size width (specs.rounds small width size count pair).0 work.new turns.new
+        (pair : specs.Pair) → specs.Tracking size width stored pair work.old turns.old
+        → (count : ℕ) × specs.Tracking size width stored (specs.rounds small width size count pair).0 work.new turns.new
           × specs.Busy small width size count pair × specs.Ended (specs.rounds small width size count pair).1 count result
     }
 {
@@ -133,7 +133,7 @@ fn settle(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, sm
         if count == 60 {
             return false;
         }
-        moved = sweep(work, turns, width, size, small);
+        moved = sweep(work, turns, width, size, stored, small);
         count += 1;
     }
     true
@@ -385,6 +385,131 @@ fn spread(side: &Matrix, values: &[f64], cutoff: f64) -> Vec<f64>
     out
 }
 
+fn rank_above(values: &[f64], cutoff: f64) -> usize
+    ensures { result ≡ specs.counted cutoff values.now (length values.now) }
+{
+    let mut count = 0usize;
+    let mut k = 0usize;
+    while k < values.len() {
+        if float(cutoff) < float(values[k]) {
+            count += 1;
+        }
+        k += 1;
+    }
+    count
+}
+
+/// Singular values and a rank threshold, without either basis of vectors.
+#[derive(Clone, Debug, Drop)]
+pub struct SingularValues {
+    values: Vec<f64>,
+    cutoff: f64,
+}
+
+// A zero-width rotation table leaves just the scaled rows to update.
+fn direct(work: &mut [Float], width: usize, size: usize) -> bool
+    requires long { length work.old ≡ size * width }
+    ensures long { length work.new ≡ size * width }
+    ensures done {
+        (grid : tables.Grid) → tables.Agrees size width grid work.old
+          → specs.Direct width size grid work.new result
+    }
+{
+    let mut turns = Vec::new();
+    settle(work, &mut turns, width, size, 0, tolerance(width))
+}
+
+fn measure(work: &[Float], width: usize, size: usize, back: f64) -> Result<SingularValues, Error>
+    requires long { length work.now ≡ size * width }
+    ensures found {
+        (it : _) → result ≡ Ok it
+          → specs.Measured width size (tables.number back) (tables.cells width work.now) it.values
+    }
+    ensures sorted {
+        (it : _) → result ≡ Ok it → (j k : ℕ) → j < k → k < length it.values
+        → lt (tables.item it.values j) (tables.item it.values k) ≡ false
+    }
+    ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it.values → is_finite (tables.item it.values k) ≡ true }
+    ensures cutoff { (it : _) → result ≡ Ok it → tables.number it.cutoff ≡ specs.usual width it.values }
+    ensures told {
+        elim result [
+          | Err error ↦ specs.Overflowed width size (tables.number back) (tables.cells width work.now) error
+          | Ok _ ↦ size ≡ size
+          ]
+    }
+{
+    let long = lengths(work, width, size);
+    let full = stretched(&long, back);
+    if !all_finite(&full) {
+        return Err(Error::NonFinite);
+    }
+    let order = arranged(&full);
+    let values = ranked(&full, &order);
+    let cutoff = usual(&values, width);
+    Ok(SingularValues { values, cutoff })
+}
+
+fn prepare(matrix: &Matrix) -> Result<(Matrix, f64), Error>
+    ensures ready {
+        (it : _) → result ≡ Ok it → specs.Shrunk matrix.now it.0
+          × (tables.number it.1 ≡ specs.regrow (specs.top matrix.now))
+          × (it.0.width ≡ specs.longer matrix.now) × (it.0.height ≡ specs.shorter matrix.now)
+    }
+    ensures told { elim result [ Err error ↦ specs.Invalid matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.height ] }
+{
+    let cells = lifted(matrix.data());
+    let Some(top) = largest(&cells) else {
+        return Err(Error::NonFinite);
+    };
+    let by = shrinking(top);
+    let tall = matrix.cols() <= matrix.rows();
+    let flat = if tall { matrix.transpose().scale(by.0) } else { matrix.scale(by.0) };
+    Ok((flat, by.1))
+}
+
+impl SingularValues {
+    /// Use up to 60 direct one-sided Jacobi sweeps, with no Gram matrix.
+    pub fn new(matrix: &Matrix) -> Result<Self, Error>
+        ensures found { (it : _) → result ≡ Ok it → specs.Values matrix.now it.values }
+        ensures count { (it : _) → result ≡ Ok it → length it.values ≡ specs.shorter matrix.now }
+        ensures sorted {
+            (it : _) → result ≡ Ok it → (j k : ℕ) → j < k → k < length it.values
+            → lt (tables.item it.values j) (tables.item it.values k) ≡ false
+        }
+        ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it.values → is_finite (tables.item it.values k) ≡ true }
+        ensures cutoff { (it : _) → result ≡ Ok it → tables.number it.cutoff ≡ specs.usual (specs.longer matrix.now) it.values }
+        ensures told { elim result [ Err error ↦ specs.Unmeasured matrix.now error | Ok _ ↦ matrix.now.height ≡ matrix.now.height ] }
+    {
+        let input = prepare(matrix)?;
+        let width = input.0.cols();
+        let size = input.0.rows();
+        let mut work = lifted(input.0.data());
+        if !direct(&mut work, width, size) {
+            return Err(Error::NoConvergence);
+        }
+        Ok(measure(&work, width, size, input.1)?)
+    }
+
+    /// One value per row or column, whichever is fewer, largest first.
+    pub fn values(&self) -> &[f64]
+        ensures { result.now ≡ self.now.values }
+    { &self.values }
+
+    pub fn cutoff(&self) -> f64
+        ensures { result ≡ self.now.cutoff }
+    { self.cutoff }
+
+    pub fn with_cutoff(self, cutoff: f64) -> Self
+        ensures same { result.values ≡ self.values }
+        ensures cutoff { result.cutoff ≡ cutoff }
+    { Self { values: self.values, cutoff } }
+
+    /// Count values strictly above the cutoff.
+    pub fn rank(&self) -> usize
+        ensures { result ≡ specs.counted self.now.cutoff self.now.values (length self.now.values) }
+    { rank_above(&self.values, self.cutoff) }
+}
+
 impl Svd {
     /// The cells are first divided by the largest one, so that squares neither
     /// overflow nor vanish. `NoConvergence` means that the eigenvalues or 60 sweeps of
@@ -411,7 +536,7 @@ impl Svd {
         let size = flat.rows();
         let mut work = lifted(start.0.data());
         let mut turns = lifted(start.1.data());
-        if !settle(&mut work, &mut turns, width, size, tolerance(width)) {
+        if !settle(&mut work, &mut turns, width, size, size, tolerance(width)) {
             return Err(Error::NoConvergence);
         }
         finish(&work, &turns, width, size, by.1, tall, if tall { matrix.rows() } else { matrix.cols() })
@@ -449,15 +574,7 @@ impl Svd {
     pub fn rank(&self) -> usize
         ensures { result ≡ specs.counted self.now.cutoff self.now.values (length self.now.values) }
     {
-        let mut count = 0usize;
-        let mut k = 0usize;
-        while k < self.values.len() {
-            if float(self.cutoff) < float(self.values[k]) {
-                count += 1;
-            }
-            k += 1;
-        }
-        count
+        rank_above(&self.values, self.cutoff)
     }
 
     /// The largest value divided by the smallest, or infinity if that is zero.

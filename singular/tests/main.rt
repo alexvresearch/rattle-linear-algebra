@@ -1,4 +1,4 @@
-use linear_algebra::{Error, Matrix, Svd};
+use linear_algebra::{Error, Matrix, SingularValues, Svd};
 
 fn at(matrix: &Matrix, i: usize, j: usize) -> f64 { matrix.get(i, j).unwrap() }
 
@@ -8,6 +8,14 @@ fn check(a: &Matrix, found: &Svd) {
     let count = if a.rows() < a.cols() { a.rows() } else { a.cols() };
     let values = found.values();
     assert!(values.len() == count && found.left().rows() == a.rows() && found.right().rows() == a.cols());
+    let direct = SingularValues::new(a).unwrap();
+    assert_eq!(direct.values().len(), count);
+    let mut k = 0usize;
+    while k < count {
+        assert!((direct.values()[k] - values[k]).abs() <= 1e-12 * values[0]);
+        if k > 0 { assert!(direct.values()[k - 1] >= direct.values()[k]); }
+        k += 1;
+    }
     let mut top = 0.0f64;
     let mut i = 0usize;
     while i < a.data().len() { top = top.max(a.data()[i].abs()); i += 1; }
@@ -52,11 +60,64 @@ fn filled(rows: usize, cols: usize, seed: usize) -> Matrix {
     Matrix::new(rows, cols, cells).unwrap()
 }
 
+// Reference values from scipy.linalg.svdvals.
+fn reference(a: &Matrix, expected: &[f64], rank: usize) {
+    let spectrum = SingularValues::new(a).unwrap();
+    assert_eq!(spectrum.values().len(), expected.len());
+    assert_eq!(spectrum.rank(), rank);
+    let mut i = 0usize;
+    while i < expected.len() {
+        assert!((spectrum.values()[i] - expected[i]).abs() < 1e-12);
+        i += 1;
+    }
+}
+
+fn values_only() {
+    let a = Matrix::new(4, 3, vec![1., 2., -1., 2., 0., 3., 1., 3., -4., 5., 2., 0.]).unwrap();
+    reference(&a, &[6.619901644511851, 5.3970288344686494, 1.0241982117262516], 3);
+    reference(&a.transpose(), &[6.619901644511851, 5.39702883446865, 1.0241982117262518], 3);
+    let square = Matrix::new(3, 3, vec![1., 2., -1., 2., 0., 3., 1., 3., -4.]).unwrap();
+    reference(&square, &[5.92079271710399, 3.1307518558114493, 0.3776326500999571], 3);
+    let dependent = Matrix::new(3, 2, vec![1., 2., 2., 4., 3., 6.]).unwrap();
+    reference(&dependent, &[8.366600265340757, 8.881784197001251e-16], 1);
+
+    let repeated = Matrix::new(3, 3, vec![2., 0., 0., 0., 1., 0., 0., 0., 2.]).unwrap();
+    let spectrum = SingularValues::new(&repeated).unwrap();
+    assert_eq!(spectrum.values(), &[2., 2., 1.][..]);
+    assert_eq!(spectrum.cutoff(), f64::EPSILON * 3. * 2.);
+    let selected = spectrum.with_cutoff(1.);
+    assert_eq!(selected.rank(), 2);
+    assert_eq!(selected.with_cutoff(2.).rank(), 0);
+    let tiny = Matrix::new(2, 2, vec![3e-310, 0., 4e-310, 5e-310]).unwrap();
+    assert!((SingularValues::new(&tiny).unwrap().values()[0] / 1e-310 - 45.0f64.sqrt()).abs() < 1e-12);
+    let diagonal = Matrix::new(2, 2, vec![1., 0., 0., 1e-120]).unwrap();
+    let far = SingularValues::new(&diagonal).unwrap();
+    assert_eq!(far.rank(), 1);
+    assert!((far.values()[1] / 1e-120 - 1.).abs() < 1e-14);
+    for (m, n) in [(0usize, 4usize), (3, 0), (0, 0), (3, 2)] {
+        let zero = Matrix::new(m, n, vec![0.; m * n]).unwrap();
+        let values = SingularValues::new(&zero).unwrap();
+        assert_eq!(values.values().len(), if m < n { m } else { n });
+        assert_eq!(values.cutoff(), 0.);
+        assert_eq!(values.rank(), 0);
+    }
+    for bad in [f64::NAN, f64::INFINITY] {
+        let invalid = Matrix::new(1, 2, vec![1., bad]).unwrap();
+        assert_eq!(SingularValues::new(&invalid).unwrap_err(), Error::NonFinite);
+    }
+    let overflow = Matrix::new(2, 2, vec![1.7e308; 4]).unwrap();
+    assert_eq!(SingularValues::new(&overflow).unwrap_err(), Error::NonFinite);
+}
+
 fn main() {
+    values_only();
     // By hand: the values of this one are the roots of 45 and 5.
     let a = Matrix::new(2, 2, vec![3.0, 0.0, 4.0, 5.0]).unwrap();
     let found = Svd::new(&a).unwrap();
     assert!((found.values()[0] - 45.0f64.sqrt()).abs() < 1e-14 && (found.values()[1] - 5.0f64.sqrt()).abs() < 1e-14);
+    let spectrum = SingularValues::new(&a).unwrap();
+    assert!((spectrum.values()[0] - 45.0f64.sqrt()).abs() < 1e-14);
+    assert_eq!(spectrum.rank(), 2);
     check(&a, &found);
 
     for (rows, cols) in [(1usize, 1usize), (1, 5), (5, 1), (3, 2), (2, 3), (20, 20), (60, 7), (7, 60), (45, 50)] {
