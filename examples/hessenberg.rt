@@ -16,5 +16,16 @@ fn main() -> Result<(), Error> {
     println!("{:.1} {:.1} {:.1} litres", tanks[0], tanks[1], tanks[2]);
     let modes = factor.eigenvalues(80)?;
     println!("Flow multipliers: {:.3}, {:.3}, {:.3}", modes[0].0, modes[1].0, modes[2].0);
+
+    // If every tank empties into the next one, the flow repeats every
+    // three steps. Two of the multipliers are then a conjugate pair.
+    let cycle = Matrix::new(3, 3, vec![
+        0.0, 0.0, 1.0,
+        1.0, 0.0, 0.0,
+        0.0, 1.0, 0.0,
+    ])?;
+    for mode in Hessenberg::new(&cycle)?.double_shift_eigenvalues(12)? {
+        println!("Cyclic flow multiplier: {:.3} {:+.3}i", mode.0, mode.1);
+    }
     Ok(())
 }

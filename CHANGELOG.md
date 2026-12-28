@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Try [double-shift QR](API.md#double-shifts) for conjugate pairs and
+  stalled single shifts with `Hessenberg::double_shift_eigenvalues`.
+
 - Compute [nonsymmetric eigenvalues](API.md#bounded-nonsymmetric-eigenvalues)
   with `Hessenberg::eigenvalues` and a caller-supplied QR sweep budget.
 

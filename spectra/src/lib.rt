@@ -985,15 +985,159 @@ fn qr_matrix(work: &[Float], size: usize, lo: usize, hi: usize) -> Matrix
     matrix
 }
 
-fn qr_step(h: &Matrix, lo: usize, hi: usize) -> Result<Matrix, Error>
+// Whether the first two entries of the polynomial are both zero.
+fn fallen(x: Float, y: Float) -> bool
+    ensures { result ≡ specs.fallen x y }
+{
+    if !(x.abs() <= float(0.)) {
+        return false;
+    }
+    y.abs() <= float(0.)
+}
+
+// Leading entries a,b,c,d and H[lo+2,lo+1] = e, trailing block f,g,h,k.
+fn polynomial(a: Float, b: Float, c: Float, d: Float, e: Float,
+              f: Float, g: Float, h: Float, k: Float) -> (Float, Float, Float)
+    ensures { result ≡ specs.polynomial a b c d e f g h k }
+{
+    let x = (a - f) * (a - k) + (b * c - g * h);
+    let y = c * ((a - f) + (d - k));
+    if fallen(x, y) {
+        return (-c.abs(), c, float(0.));
+    }
+    (x, y, c * e)
+}
+
+fn scaled_seed(a: Float, b: Float, c: Float, d: Float, e: Float,
+               f: Float, g: Float, h: Float, k: Float) -> (Float, Float, Float)
+    ensures { result ≡ specs.scaled_seed a b c d e f g h k }
+{
+    let big = a.abs().max(b.abs()).max(c.abs().max(d.abs())).max(e.abs());
+    let scale = big.max(f.abs().max(g.abs()).max(h.abs().max(k.abs())));
+    polynomial(a / scale, b / scale, c / scale, d / scale, e / scale,
+               f / scale, g / scale, h / scale, k / scale)
+}
+
+fn entry(values: &[f64], size: usize, i: usize, j: usize) -> Float
+    requires square { length values.now ≡ size * size }
+    requires inside { (i < size) × (j < size) }
+    ensures { result ≡ tables.number (tables.cells size values.now i j) }
+{
+    float(values[i * size + j])
+}
+
+fn seed(values: &[f64], size: usize, lo: usize, hi: usize) -> (Float, Float, Float)
+    requires square { length values.now ≡ size * size }
+    requires inside { (lo + 1 < hi) × (hi < size) }
+    ensures { result ≡ specs.seed (tables.cells size values.now) lo hi }
+{
+    let q = lo + 1;
+    let r = hi - 1;
+    scaled_seed(entry(values, size, lo, lo), entry(values, size, lo, q),
+                entry(values, size, q, lo), entry(values, size, q, q), entry(values, size, lo + 2, q),
+                entry(values, size, r, r), entry(values, size, r, hi),
+                entry(values, size, hi, r), entry(values, size, hi, hi))
+}
+
+fn tilt(work: &mut [Float], size: usize, p: usize, q: usize, way: (Float, Float))
+    requires square { length work.old ≡ size * size }
+    requires inside { (p < q) × (q < size) }
+    ensures long { length work.new ≡ length work.old }
+    ensures moved {
+        (grid : tables.Grid) → tables.Agrees size size grid work.old
+          → tables.Agrees size size (specs.tilt p q way grid) work.new
+    }
+{
+    turn(work, p, q, size, size, way.0, way.1);
+    record_turn(work, size, p, q, way.0, way.1);
+}
+
+fn launch(work: &mut [Float], size: usize, lo: usize, v: (Float, Float, Float))
+    requires square { length work.old ≡ size * size }
+    requires inside { lo + 2 < size }
+    ensures long { length work.new ≡ length work.old }
+    ensures moved {
+        (grid : tables.Grid) → tables.Agrees size size grid work.old
+          → tables.Agrees size size (specs.launch lo v grid) work.new
+    }
+{
+    let first = aim(v.0, v.2);
+    let x = first.0 * v.0 - first.1 * v.2;
+    tilt(work, size, lo, lo + 2, first);
+    tilt(work, size, lo, lo + 1, aim(x, v.1));
+}
+
+fn clear(work: &mut [Float], size: usize, p: usize, q: usize)
+    requires square { length work.old ≡ size * size }
+    requires inside { (0 < p) × (p < q) × (q < size) }
+    ensures long { length work.new ≡ length work.old }
+    ensures moved {
+        (grid : tables.Grid) → tables.Agrees size size grid work.old
+          → tables.Agrees size size (specs.clear p q grid) work.new
+    }
+{
+    bend(work, &mut Vec::new(), size, 0, p, q);
+}
+
+// Work stores H transposed. Chase the two extra entries of each column
+// before the last column with only one extra entry.
+fn francis(work: &mut [Float], size: usize, lo: usize, hi: usize, v: (Float, Float, Float))
+    requires square { length work.old ≡ size * size }
+    requires inside { (lo + 1 < hi) × (hi < size) }
+    ensures long { length work.new ≡ length work.old }
+    ensures moved {
+        (grid : tables.Grid) → tables.Agrees size size grid work.old
+          → tables.Agrees size size (specs.francis lo hi v grid) work.new
+    }
+{
+    launch(work, size, lo, v);
+    let mut p = lo + 1;
+    while p + 1 < hi {
+        clear(work, size, p, p + 2);
+        clear(work, size, p, p + 1);
+        p += 1;
+    }
+    clear(work, size, hi - 1, hi);
+}
+
+// One sweep with both shifts taken from the trailing block of `values`.
+fn francis_sweep(work: &mut [Float], values: &[f64], size: usize, lo: usize, hi: usize)
+    requires square { (length work.old ≡ size * size) × (length values.now ≡ size * size) }
+    requires inside { (lo + 1 < hi) × (hi < size) }
+    ensures long { length work.new ≡ length work.old }
+    ensures moved {
+        (grid : tables.Grid) → tables.Agrees size size grid work.old
+          → tables.Agrees size size (specs.francis lo hi (specs.seed (tables.cells size values.now) lo hi) grid) work.new
+    }
+{
+    let v = seed(values, size, lo, hi);
+    francis(work, size, lo, hi, v);
+}
+
+fn swept(h: &Matrix, lo: usize, hi: usize, paired: bool) -> Vec<Float>
     requires square { h.now.height ≡ h.now.width }
-    requires inside { (lo < hi) × (hi < h.now.height) }
-    ensures moved { (it : _) → result ≡ Ok it → specs.QrStep h.now lo hi it }
-    ensures told { (error : _) → result ≡ Err error → specs.QrOverflow h.now lo hi error }
+    requires inside { (lo + 1 < hi) × (hi < h.now.height) }
+    ensures { specs.Swept paired h.now lo hi result }
 {
     let size = h.rows();
-    let mut work = transposed(h.data(), size);
+    let values = h.data();
+    let mut work = transposed(values, size);
+    if paired {
+        francis_sweep(&mut work, values, size, lo, hi);
+        return work;
+    }
     qr_sweep(&mut work, size, lo, hi);
+    work
+}
+
+fn qr_step(h: &Matrix, lo: usize, hi: usize, paired: bool) -> Result<Matrix, Error>
+    requires square { h.now.height ≡ h.now.width }
+    requires inside { (lo + 1 < hi) × (hi < h.now.height) }
+    ensures moved { (it : _) → result ≡ Ok it → specs.QrStep paired h.now lo hi it }
+    ensures told { (error : _) → result ≡ Err error → specs.QrOverflow paired h.now lo hi error }
+{
+    let size = h.rows();
+    let work = swept(h, lo, hi, paired);
     if !all_finite(&work) {
         return Err(Error::NonFinite);
     }
@@ -1005,8 +1149,24 @@ impl Hessenberg {
     /// Exact blocks of order one or two need no sweeps. NoConvergence
     /// means that a larger block remains when the budget is exhausted.
     pub fn eigenvalues(self, budget: usize) -> Result<Vec<(f64, f64)>, Error>
-        ensures values { (it : _) → result ≡ Ok it → specs.QrValues self.h budget it }
-        ensures told { (error : _) → result ≡ Err error → specs.QrFailure self.h budget error }
+        ensures values { (it : _) → result ≡ Ok it → specs.QrValues false self.h budget it }
+        ensures told { (error : _) → result ≡ Err error → specs.QrFailure false self.h budget error }
+    {
+        self.iterate(budget, false)
+    }
+
+    /// Allow up to `budget` real double-shift sweeps. The two shifts come
+    /// from the trailing block, including when its roots are complex.
+    pub fn double_shift_eigenvalues(self, budget: usize) -> Result<Vec<(f64, f64)>, Error>
+        ensures values { (it : _) → result ≡ Ok it → specs.QrValues true self.h budget it }
+        ensures told { (error : _) → result ≡ Err error → specs.QrFailure true self.h budget error }
+    {
+        self.iterate(budget, true)
+    }
+
+    fn iterate(self, budget: usize, paired: bool) -> Result<Vec<(f64, f64)>, Error>
+        ensures values { (it : _) → result ≡ Ok it → specs.QrValues paired self.h budget it }
+        ensures told { (error : _) → result ≡ Err error → specs.QrFailure paired self.h budget error }
     {
         let mut current = self.h;
         let mut steps = 0usize;
@@ -1015,7 +1175,7 @@ impl Hessenberg {
             if block.0 == block.1 {
                 return hessenberg_values(&current);
             }
-            current = qr_step(&current, block.0, block.1)?;
+            current = qr_step(&current, block.0, block.1, paired)?;
             steps += 1;
         }
         hessenberg_values(&current)

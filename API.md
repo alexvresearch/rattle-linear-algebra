@@ -488,6 +488,32 @@ or the budget runs out, the [block reader](#isolated-hessenberg-blocks)
 returns the roots or its first error, including `NoConvergence` for an
 unresolved block. A zero budget goes straight to that reader.
 
+#### Double shifts
+
+Try `Hessenberg::new(&flow)?.double_shift_eigenvalues(80)?` for conjugate
+pairs or when the single-shift iteration stalls. Both calls consume the
+reduction. Clone it before the first attempt if you want to retry.
+
+This variant forms the first column of `p(B)` for the active block `B`,
+where `p` is the characteristic polynomial of its trailing 2 × 2 block.
+It scales the entries used in that calculation by their largest absolute
+value. Two real rotations start the sweep, even for complex shifts. When
+the first two components of that column both round to zero, it instead
+starts with a real shift equal to the leading diagonal plus the magnitude
+of the first subdiagonal entry. This breaks the cycle in the
+[tank example](examples/hessenberg.rt), giving 1 and −0.5 ± 0.866i.
+
+A double-shift sweep costs one unit of budget. Both methods use the same
+split tests, O(n²) work and scratch per sweep, output order and error
+rules. Either method can still exhaust its budget.
+
+[A comparison](benches/shifts.rt) runs both on 672 matrices of 3 to 40
+rows with a budget of 30 sweeps per row. They include entries near 1e150
+and 1e-150, companion matrices, graded rows and near-permutations. Double
+shifts returned every spectrum, within 5e-15 of NumPy relative to the
+largest absolute row sum. Single shifts stalled on 303 of them. No proof
+covers convergence.
+
 ### Isolated Hessenberg blocks
 
 Use `hessenberg_values(&h)` for an upper Hessenberg matrix whose diagonal

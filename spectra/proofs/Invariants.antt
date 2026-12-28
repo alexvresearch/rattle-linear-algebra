@@ -270,11 +270,22 @@ qr_matrix = record {
   };
 }
 
-abbrev pub impl-Hessenberg-2-eigenvalues : goal.impl-Hessenberg-2-eigenvalues-given {0}
-impl-Hessenberg-2-eigenvalues = record {
+abbrev pub impl-Hessenberg-2-iterate : goal.impl-Hessenberg-2-iterate-given {0}
+impl-Hessenberg-2-iterate = record {
   loop-steps = λ now. record {
     inside : now.steps ≤ now.budget;
     square : now.current.height ≡ now.current.width;
-    done : specs.Trajectory now.args.self.h now.steps now.current;
+    done : specs.Trajectory now.paired now.args.self.h now.steps now.current;
+  };
+}
+
+abbrev pub francis : goal.francis-given {0}
+francis = record {
+  loop-p = λ now. record {
+    after : now.lo + 1 ≤ now.p;
+    inside : now.p < now.hi;
+    long : length now.work.old ≡ now.size * now.size;
+    done : (grid : tables.Grid) → tables.Agrees now.size now.size grid now.args.work.old
+      → tables.Agrees now.size now.size (specs.chasing now.lo now.v (now.p - (now.lo + 1)) grid) now.work.old;
   };
 }

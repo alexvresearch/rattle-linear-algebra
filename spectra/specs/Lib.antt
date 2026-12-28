@@ -491,39 +491,94 @@ qr_cell lo hi work i j =
       (deflate (work j j) (work i j) (work j i) (work i i))
       (restored true work i j)
 
-abbrev pub Swept : Matrix → ℕ → ℕ → List Float → Type 0
-Swept h lo hi work =
-    (length work ≡ h.height * h.height)
-      × Agrees h.height h.height (sweeping lo hi (hi - (lo + 1)) (transposed (cell h))) work
+-- First column of the trailing block's characteristic polynomial applied
+-- to H. If it points straight down, break a permutation cycle with a
+-- single shift of a + |c| instead.
+abbrev pub Seed : Type 0
+Seed = Float × Float × Float
 
-abbrev pub QrStep : Matrix → ℕ → ℕ → Matrix → Type 0
-QrStep h lo hi result =
+abbrev pub fallen : Float → Float → Bool
+fallen x y = le (abs x) nought && le (abs y) nought
+
+abbrev pub polynomial : Float → Float → Float → Float → Float → Float → Float → Float → Float → Seed
+polynomial a b c d e f g h k =
+    let x = add binary64 (mul binary64 (sub binary64 a f) (sub binary64 a k))
+                (sub binary64 (mul binary64 b c) (mul binary64 g h)) in
+    let y = mul binary64 c (add binary64 (sub binary64 a f) (sub binary64 d k)) in
+    cond (fallen x y)
+      (number (neg (abs c)), c, nought) (x, y, mul binary64 c e)
+
+abbrev pub scaled_seed : Float → Float → Float → Float → Float → Float → Float → Float → Float → Seed
+scaled_seed a b c d e f g h k =
+    let big = greatest (greatest (greatest (abs a) (abs b)) (greatest (abs c) (abs d))) (abs e) in
+    let scale = greatest big (greatest (greatest (abs f) (abs g)) (greatest (abs h) (abs k))) in
+    let norm : Float → Float = λ x. div binary64 x scale in
+    polynomial (norm a) (norm b) (norm c) (norm d) (norm e) (norm f) (norm g) (norm h) (norm k)
+
+abbrev pub seed : Grid → ℕ → ℕ → Seed
+seed grid lo hi =
+    let q = lo + 1 in
+    let r = hi - 1 in
+    let at : ℕ → ℕ → Float = λ i j. number (grid i j) in
+    scaled_seed (at lo lo) (at lo q) (at q lo) (at q q) (at (lo + 2) q)
+      (at r r) (at r hi) (at hi r) (at hi hi)
+
+abbrev pub tilt : ℕ → ℕ → Float × Float → Grid → Grid
+tilt p q way grid = rows p q way.0 way.1 (columns p q way.0 way.1 grid)
+
+abbrev pub launch : ℕ → Seed → Grid → Grid
+launch lo v grid =
+    let first = aim v.0 v.2 in
+    let x = less first.0 first.1 v.0 v.2 in
+    tilt lo (lo + 1) (aim x v.1) (tilt lo (lo + 2) first grid)
+
+abbrev pub clear : ℕ → ℕ → Grid → Grid
+clear p q grid = (bent p q (grid, unit)).0
+
+abbrev pub chasing : ℕ → Seed → ℕ → Grid → Grid
+chasing lo v zero grid = launch lo v grid
+chasing lo v (suc count) grid =
+    let p = lo + 1 + count in
+    clear p (p + 1) (clear p (p + 2) (chasing lo v count grid))
+
+abbrev pub francis : ℕ → ℕ → Seed → Grid → Grid
+francis lo hi v grid = clear (hi - 1) hi (chasing lo v (hi - (lo + 2)) grid)
+
+abbrev pub Swept : Bool → Matrix → ℕ → ℕ → List Float → Type 0
+Swept paired h lo hi work =
+    (length work ≡ h.height * h.height)
+      × Agrees h.height h.height (cond paired
+        (francis lo hi (seed (cell h) lo hi) (transposed (cell h)))
+        (sweeping lo hi (hi - (lo + 1)) (transposed (cell h)))) work
+
+abbrev pub QrStep : Bool → Matrix → ℕ → ℕ → Matrix → Type 0
+QrStep paired h lo hi result =
     (result.height ≡ h.height) × (result.width ≡ h.height)
-      × ((work : List Float) × Swept h lo hi work × Finite work
+      × ((work : List Float) × Swept paired h lo hi work × Finite work
           × Holds h.height h.height number (qr_cell lo hi (cells h.height work)) result)
 
-abbrev pub QrOverflow : Matrix → ℕ → ℕ → Error → Type 0
-QrOverflow h lo hi error =
-    (error ≡ NonFinite) × ((work : List Float) × Swept h lo hi work × Broken work)
+abbrev pub QrOverflow : Bool → Matrix → ℕ → ℕ → Error → Type 0
+QrOverflow paired h lo hi error =
+    (error ≡ NonFinite) × ((work : List Float) × Swept paired h lo hi work × Broken work)
 
 -- A trace carries exactly one checked similarity sweep per consumed step.
-abbrev pub Trajectory : Matrix → ℕ → Matrix → Type 0
-Trajectory input zero h = input ≡ h
-Trajectory input (suc count) h =
-    (prev : Matrix) × (lo hi : ℕ) × Trajectory input count prev
-      × Active prev lo hi × (lo < hi) × QrStep prev lo hi h
+abbrev pub Trajectory : Bool → Matrix → ℕ → Matrix → Type 0
+Trajectory paired input zero h = input ≡ h
+Trajectory paired input (suc count) h =
+    (prev : Matrix) × (lo hi : ℕ) × Trajectory paired input count prev
+      × Active prev lo hi × (lo < hi) × QrStep paired prev lo hi h
 
-abbrev pub Stop : Matrix → ℕ → ℕ → Matrix → Type 0
-Stop input budget steps h =
-    Trajectory input steps h × (steps ≤ budget)
+abbrev pub Stop : Bool → Matrix → ℕ → ℕ → Matrix → Type 0
+Stop paired input budget steps h =
+    Trajectory paired input steps h × (steps ≤ budget)
       × ((steps ≡ budget) ⊎ ((k : ℕ) × Active h k k))
 
-abbrev pub QrValues : Matrix → ℕ → Values → Type 0
-QrValues input budget values =
-    (steps : ℕ) × (h : Matrix) × Stop input budget steps h × Deflated h values
+abbrev pub QrValues : Bool → Matrix → ℕ → Values → Type 0
+QrValues paired input budget values =
+    (steps : ℕ) × (h : Matrix) × Stop paired input budget steps h × Deflated h values
 
-abbrev pub QrFailure : Matrix → ℕ → Error → Type 0
-QrFailure input budget error =
-    ((steps : ℕ) × (h : Matrix) × Stop input budget steps h × DeflationFault h error)
-      ⊎ ((steps lo hi : ℕ) × (h : Matrix) × (steps < budget) × Trajectory input steps h
-          × Active h lo hi × (lo < hi) × QrOverflow h lo hi error)
+abbrev pub QrFailure : Bool → Matrix → ℕ → Error → Type 0
+QrFailure paired input budget error =
+    ((steps : ℕ) × (h : Matrix) × Stop paired input budget steps h × DeflationFault h error)
+      ⊎ ((steps lo hi : ℕ) × (h : Matrix) × (steps < budget) × Trajectory paired input steps h
+          × Active h lo hi × (lo < hi) × QrOverflow paired h lo hi error)

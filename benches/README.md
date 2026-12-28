@@ -26,6 +26,8 @@
 
 [First change to pivoted LU](workload-optimization.md)
 
+Run `./run bench shifts` for the [eigenvalue shift comparison](shifts.rt). [`shifts.py`](shifts.py) checks its output against NumPy.
+
 See the [regional production forecast](workload.md) for a multi-response solve against SciPy.
 
 Times in milliseconds on one core. Lower is faster.

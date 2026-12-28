@@ -1,0 +1,54 @@
+//! Eigenvalues of 672 awkward matrices with single and with double shifts.
+//! `shifts.py` builds the same matrices and compares the values with NumPy.
+use linear_algebra::{Error, Hessenberg, Matrix};
+
+/// The next of 2,001 evenly spaced values from -1 to 1.
+fn next(state: &mut u64) -> f64 {
+    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    ((*state >> 33) % 2001) as f64 / 1000.0 - 1.0
+}
+
+fn cell(kind: usize, n: usize, i: usize, j: usize, x: f64) -> f64 {
+    match kind {
+        0 => x,
+        1 => x * 1e150,
+        2 => x * 1e-150,
+        3 => (x * 3.0).round(),
+        // A companion matrix.
+        4 => if i == 0 { x } else if i == j + 1 { 1.0 } else { 0.0 },
+        5 => x * 10f64.powi(i as i32 - j as i32),
+        // Every eigenvalue has the real part 2.
+        6 => if i == j { 2.0 } else if j == i + 1 { 1.0 } else if i == j + 1 { -1.0 } else { 0.0 },
+        // A permutation cycle with its entries slightly off 1.
+        _ => if (i + 1) % n == j { 1.0 + x * 1e-9 } else { 0.0 },
+    }
+}
+
+fn main() {
+    let mut state = 12345u64;
+    for kind in 0usize..8 {
+        for n in [3usize, 4, 5, 8, 13, 24, 40] {
+            for _trial in 0usize..12 {
+                let mut values = Vec::with_capacity(n * n);
+                for i in 0..n {
+                    for j in 0..n {
+                        let x = next(&mut state);
+                        values.push(cell(kind, n, i, j, x));
+                    }
+                }
+                let reduced = Hessenberg::new(&Matrix::new(n, n, values).unwrap()).unwrap();
+                let single = reduced.clone().eigenvalues(30 * n);
+                let double = reduced.double_shift_eigenvalues(30 * n);
+                for (name, answer) in [("single", single), ("double", double)] {
+                    print!("{name}");
+                    match answer {
+                        Ok(roots) => for root in &roots { print!(" {:e} {:e}", root.0, root.1); },
+                        Err(Error::NoConvergence) => print!(" stall"),
+                        Err(_) => print!(" error"),
+                    }
+                    println!("");
+                }
+            }
+        }
+    }
+}
