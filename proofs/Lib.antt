@@ -7,15 +7,20 @@ from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.matrices.specs.Cells use Filled, filled-cell
-from RattleGenerated.Prelude use Some
+use Rattle.squares.specs as fits
+from Rattle.squares.specs.Lemmas use clear-same, solves-same, stuck-same
+from Rattle.matrices.types use Error
+from RattleGenerated.Prelude use Err, None, Ok, Result, Some
+from native.Bool use ltb-eq-false_iff, ltb-eq-true_iff
+from std.Bool use Bool, cond
 from RattleIeee.Float use Float, binary64
 from RattleIeee.Arithmetic use add, mul
-from native.List use get_elem?, get_elem?-eq-get_or, get_or-append, get_or-append_right, length, length-append
+from native.List use get_elem?, get_elem?-eq-get_or, get_or-append, get_or-append_right, get_or-set-ne, get_or-set_same, length, length-append, length-set, set
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
 
-pub ruleset default_tactic = (auto, length-append)
+pub ruleset default_tactic = (auto, length-append, length-set)
 
 pub impl-MatrixView-a-to_matrix-loop-j-preserved : goal.impl-MatrixView-a-to_matrix-loop-j-preserved-goal
 impl-MatrixView-a-to_matrix-loop-j-preserved known =
@@ -143,3 +148,133 @@ impl-MatrixView-a-multiply-loop-j-preserved known =
           (filled-cell other.width tables.number grid i j known.loop-j.out known.product_cell.result test
             known.loop-j.invariant.done known.product_cell.ensures.value));
     }
+
+pub impl-MatrixView-a-load_fit-loop-j-preserved : goal.impl-MatrixView-a-load_fit-loop-j-preserved-goal
+impl-MatrixView-a-load_fit-loop-j-preserved known =
+    let self = known.args.self.now in
+    let row = specs.grid self.matrix.now self.flipped self.top self.left known.args.i in
+    let j = known.loop-j.j in
+    let line = known.loop-j.line in
+    let value = known.as_number-line.result in
+    let before = known.loop-j.invariant in
+    let next = known.j.is in
+    let test = known.loop-j-test.is in
+    let long = before.long in
+    record {
+      long = length-set line j value ∙ long;
+      inside = omega only (test, next);
+      done = λ k less. elim (before-or-at k j (omega only (less, next))) [
+        | inl old ↦ get_or-set-ne line j k value tables.nought (λ same. absurd (omega only (same, old))) ∙ before.done k old
+        | inr new ↦ ap (tables.item (set line j value)) new
+            ∙ get_or-set_same line j value tables.nought (omega only (test, long))
+            ∙ known.as_number-line.ensures.value
+            ∙ ap tables.number known.entry.ensures.value
+            ∙ ap (λ it. tables.number (row it)) (sym new)
+        ];
+    }
+
+pub impl-MatrixView-a-load_fit-returns-clause-loaded : goal.impl-MatrixView-a-load_fit-returns-clause-loaded-goal
+impl-MatrixView-a-load_fit-returns-clause-loaded known k column =
+    let self = known.args.self.now in
+    let row = specs.grid self.matrix.now self.flipped self.top self.left known.args.i in
+    let last = known.args.last in
+    let size = self.width in
+    let j = known.loop-j.j in
+    let line = known.loop-j.line in
+    let value = known.as_number-line-2.result in
+    let before = known.loop-j.invariant in
+    let test = known.loop-j-test.is in
+    let long = before.long in
+    let select : Bool → Float = λ flag. cond flag (tables.number (row k)) (tables.number last) in
+    ap (λ it. tables.item it k) known.end-line ∙ elim (before-or-at k size (omega only column)) [
+      | inl old ↦ get_or-set-ne line size k value tables.nought (λ same. absurd (omega only (same, old)))
+          ∙ before.done k (omega only (old, test))
+          ∙ sym (ap select ((ltb-eq-true_iff k size).1 old))
+      | inr new ↦ ap (tables.item (set line size value)) new
+          ∙ get_or-set_same line size value tables.nought (omega only long)
+          ∙ known.as_number-line-2.ensures.value
+          ∙ sym (ap select ((ltb-eq-false_iff k size).1 (omega only new)))
+      ]
+
+pub impl-MatrixView-a-least_squares-loop-i-preserved : goal.impl-MatrixView-a-least_squares-loop-i-preserved-goal
+impl-MatrixView-a-least_squares-loop-i-preserved known =
+    let self = known.args.self.now in
+    let target = known.args.target.now in
+    let size = self.width in
+    let x = specs.grid self.matrix.now self.flipped self.top self.left in
+    let y = specs.grid target.matrix.now target.flipped target.top target.left in
+    let grid = specs.gathered size known.args.penalty x y in
+    let i = known.loop-i.i in
+    let before = known.loop-i.invariant in
+    let step = known.i.is in
+    let test = known.loop-i-test.is in
+    let next : known.i.result ≡ suc i = omega only step in
+    let cells = known.borrow-absorb.new.cells in
+    let line = specs.equation size (x i) (y i 0) in
+    let filled = known.deref_mut.result.new in
+    let loaded : fits.AgreesLine size line filled =
+      subst (λ it. fits.AgreesLine size (specs.equation size (x i) it) filled)
+        known.entry.ensures.value known.load_fit.ensures.loaded in
+    let same = known.deref_mut-2.ensures.before ∙ sym known.deref_mut.ensures.after in
+    let ready : fits.AgreesLine size line known.deref_mut-2.result.old =
+      subst (fits.AgreesLine size line) (sym same) loaded in
+    let new : fits.Agrees size (grid (suc i)) cells =
+      subst (λ it. fits.Agrees it (fits.absorbed it (grid i) line) cells) before.size
+        (known.absorb.ensures.absorbed (grid i) line
+          (subst (λ it. fits.Agrees it (grid i) known.loop-i.upper.cells) (sym before.size) before.gathered)
+          (subst (λ it. fits.AgreesLine it line known.deref_mut-2.result.old) (sym before.size) ready)) in
+    record {
+      size = known.absorb.ensures.kept.0 ∙ before.size;
+      line = ap length (sym known.deref_mut-2.ensures.after) ∙ known.absorb.ensures.kept.1
+        ∙ ap length same ∙ known.load_fit.ensures.long ∙ ap length known.deref_mut.ensures.before ∙ before.line;
+      inside = omega only (test, step);
+      gathered = subst (λ it. fits.Agrees size (grid it) cells) (sym next) new;
+    }
+
+pub impl-MatrixView-a-least_squares-returns-clause-solved : goal.impl-MatrixView-a-least_squares-returns-clause-solved-goal
+impl-MatrixView-a-least_squares-returns-clause-solved known it is =
+    let self = known.args.self.now in
+    let target = known.args.target.now in
+    let x = specs.grid self.matrix.now self.flipped self.top self.left in
+    let y = specs.grid target.matrix.now target.flipped target.top target.left in
+    let grid = specs.gathered self.width known.args.penalty x y in
+    let before = known.loop-i.invariant in
+    let whole : known.loop-i.i ≡ self.height = omega only (known.loop-i-test.is, before.inside) in
+    let cells = known.loop-i.upper.cells in
+    solves-same self.width (grid self.height) cells it
+      (subst (λ i. fits.Agrees self.width (grid i) cells) whole before.gathered)
+      (subst (λ size. fits.Solves size (fits.cells size cells) it) before.size (known.solve.ensures.solved it is))
+
+abbrev Told : ℕ → ℕ → List Float → Result (List Float) Error → Type 0
+Told size rows cells result = elim result [
+  | Err error ↦ fits.Stuck size rows (fits.cells size cells) error
+  | Ok it ↦ fits.Clear size rows (fits.cells size cells) × fits.Finite it
+  ]
+
+settle : (size rows width height : ℕ) (penalty : Float) (x y : tables.Grid) (cells : List Float) (result : Result (List Float) Error)
+    → width ≡ 1 → height ≡ rows → fits.start_fault size penalty ≡ None
+    → fits.Agrees size (specs.gathered size penalty x y rows) cells
+    → Told size rows cells result → specs.Fit size rows width height penalty x y result
+settle size rows width height penalty x y cells (Err error) one tall fine upper told =
+    inr (inr ((one, tall), fine, stuck-same size rows (fits.cells size cells)
+      (specs.gathered size penalty x y rows) upper error told))
+settle size rows width height penalty x y cells (Ok it) one tall fine upper told =
+    ((one, tall), fine, clear-same size rows (fits.cells size cells)
+      (specs.gathered size penalty x y rows) upper told.0, told.1)
+
+pub impl-MatrixView-a-least_squares-returns-clause-told : goal.impl-MatrixView-a-least_squares-returns-clause-told-goal
+impl-MatrixView-a-least_squares-returns-clause-told known =
+    let self = known.args.self.now in
+    let target = known.args.target.now in
+    let x = specs.grid self.matrix.now self.flipped self.top self.left in
+    let y = specs.grid target.matrix.now target.flipped target.top target.left in
+    let grid = specs.gathered self.width known.args.penalty x y in
+    let before = known.loop-i.invariant in
+    let whole : known.loop-i.i ≡ self.height = omega only (known.loop-i-test.is, before.inside) in
+    let cells = known.loop-i.upper.cells in
+    let fine : fits.start_fault self.width known.args.penalty ≡ None =
+      grind only (known.new-upper.ensures.told, known.in_ok-upper.is) in
+    settle self.width self.height target.width target.height known.args.penalty x y cells known.solve.result
+      known.if-width-ne1.is known.if-height-height.is fine
+      (subst (λ i. fits.Agrees self.width (grid i) cells) whole before.gathered)
+      (subst (λ size. Told size self.height cells known.solve.result) before.size known.solve.ensures.told)

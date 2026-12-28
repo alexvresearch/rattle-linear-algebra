@@ -1,8 +1,14 @@
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.matrices.specs use Grid, cell, needs, size_fault
+use Rattle.squares.specs as fits
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from Rattle.matrices.specs use Grid, cell, number, needs, size_fault
 from Rattle.matrices.types use Error, Matrix
-from RattleGenerated.Prelude use Option
-from native.Bool use eqb
+from Rattle.matrices.types.Error use Shape
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIeee.Float use Float
+from std.List use List
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+from native.Bool use eqb, ltb
 from std.Bool use Bool, cond, false
 
 -- The origin is expressed in logical coordinates, even after transposition.
@@ -14,3 +20,23 @@ grid source flipped top left i j =
 abbrev pub product_fault : ℕ → ℕ → ℕ → ℕ → Option Error
 product_fault rows inner other_rows cols =
     cond (eqb inner other_rows) (size_fault rows cols) (needs false)
+
+-- The same Givens steps as dense least squares, indexed through two grids.
+abbrev pub equation : ℕ → fits.Line → Float → fits.Line
+equation size row last j = cond (ltb j size) (number (row j)) (number last)
+
+abbrev pub gathered : ℕ → Float → Grid → Grid → ℕ → Grid
+gathered size penalty x y zero = fits.start 0 penalty
+gathered size penalty x y (suc i) =
+    fits.absorbed size (gathered size penalty x y i) (equation size (x i) (y i 0))
+
+abbrev pub Fit : ℕ → ℕ → ℕ → ℕ → Float → Grid → Grid → Result (List Float) Error → Type 0
+Fit size rows width height penalty x y result =
+    let paired = (width ≡ 1) × (height ≡ rows) in
+    let grid = gathered size penalty x y rows in
+    elim result [
+      | Err error ↦ ((error ≡ Shape) × ((width ≢ 1) ⊎ (height ≢ rows)))
+          ⊎ ((paired × (fits.start_fault size penalty ≡ Some error))
+          ⊎ (paired × (fits.start_fault size penalty ≡ None) × fits.Stuck size rows grid error))
+      | Ok it ↦ paired × (fits.start_fault size penalty ≡ None) × fits.Clear size rows grid × fits.Finite it
+      ]

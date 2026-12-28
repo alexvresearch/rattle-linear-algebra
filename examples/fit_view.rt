@@ -1,0 +1,20 @@
+//! Estimate a cooling rate from four readings after the heater switched off.
+use linear_algebra::{Matrix, MatrixView};
+
+fn main() {
+    // Batch, intercept, elapsed minutes, temperature in degrees C.
+    let log = Matrix::new(5, 4, vec![
+        7., 1., 0., 42.,
+        8., 1., 0., 30.,
+        8., 1., 2., 29.,
+        8., 1., 4., 28.,
+        8., 1., 6., 27.,
+    ]).unwrap();
+    let batch = MatrixView::new(&log).slice(1, 1, 4, 3).unwrap();
+    let design = batch.slice(0, 0, 4, 2).unwrap();
+    let temperature = batch.slice(0, 2, 4, 1).unwrap();
+    let line = design.least_squares(&temperature, 0.).unwrap();
+    assert!((line[0] - 30.).abs() < 1e-9);
+    assert!((line[1] + 0.5).abs() < 1e-9);
+    println!("temperature change: {:.2} degrees C per minute", line[1]);
+}

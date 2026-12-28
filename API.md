@@ -44,6 +44,7 @@ each sensor across several times.
 | `get(row, col)` | The corresponding source value, or `None` outside the view. |
 | `apply(&vector)` | Multiply by a column without copying the matrix. Return `Shape` if the vector length differs from `cols()`. |
 | `multiply(&other)` | Multiply two views directly and return a new `Matrix`. |
+| `least_squares(&target, penalty)` | Fit a single response column to the visible design rows. |
 | `to_matrix()` | Copy the visible cells in logical row order into a new, independent `Matrix`. |
 
 `slice` returns `Error::Shape` if either extent runs past the current
@@ -71,6 +72,15 @@ To compare columns of one view, use
 `signals.transpose().multiply(&signals)`. The [Gram matrix example](examples/gram.rt)
 excludes timestamps and computes sums of squares and cross-products
 without storing a transposed copy.
+
+The [cooling example](examples/fit_view.rt) fits a line using two feature
+columns and a response from the same log. Either view can be transposed.
+`design.least_squares(&target, penalty)` checks that `target` has exactly
+one column and the same row count as `design`, returning `Shape` on a
+mismatch before checking the penalty. It then follows the same rotations,
+penalty on every coefficient and pivot test as dense `least_squares`.
+For `n` features it reuses a buffer of `n + 1` values alongside the
+`n × (n + 1)` triangle. It never copies either input in full.
 
 ## Square systems
 

@@ -13,6 +13,7 @@ pub use matrices::{dot, norm, Error, Matrix};
 use matrices::plain;
 use std::num::MaybeNan;
 
+ghost { use Rattle.squares.specs as fits };
 ghost { use Rattle.matrices.specs as tables };
 ghost { from native.List use length };
 ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌ };
@@ -266,4 +267,59 @@ impl<'a> MatrixView<'a> {
         }
         Matrix::new(self.height, other.width, out)
     }
+
+    fn load_fit(&self, i: usize, last: f64, line: &mut [MaybeNan<f64>])
+        requires inside { i < self.now.height }
+        requires paired { length line.old ≡ self.now.width + 1 }
+        ensures long { length line.new ≡ length line.old }
+        ensures loaded {
+            fits.AgreesLine self.now.width
+              (specs.equation self.now.width (specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left i) last)
+              line.new
+        }
+    {
+        let mut j = 0usize;
+        while j < self.width {
+            line[j] = as_number(self.entry(i, j));
+            j += 1;
+        }
+        line[self.width] = as_number(last);
+    }
+
+    /// Fit one response column with the same penalty and pivot test as
+    /// `least_squares`. Gather one logical row at a time into the QR workspace.
+    pub fn least_squares(&self, target: &Self, penalty: f64) -> Result<Vec<f64>, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it → fits.Solves self.now.width
+              (specs.gathered self.now.width penalty
+                (specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left)
+                (specs.grid target.now.matrix.now target.now.flipped target.now.top target.now.left)
+                self.now.height) it
+        }
+        ensures told {
+            specs.Fit self.now.width self.now.height target.now.width target.now.height penalty
+              (specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left)
+              (specs.grid target.now.matrix.now target.now.flipped target.now.top target.now.left) result
+        }
+    {
+        if target.width != 1 {
+            return Err(Error::Shape);
+        }
+        if target.height != self.height {
+            return Err(Error::Shape);
+        }
+        let mut upper = Triangle::new(self.width, 0, penalty)?;
+        let mut line = vec![as_number(0.0); self.width + 1];
+        let mut i = 0usize;
+        while i < self.height {
+            self.load_fit(i, target.entry(i, 0), &mut line);
+            upper.absorb(&mut line);
+            i += 1;
+        }
+        upper.solve(self.height)
+    }
 }
+
+fn as_number(value: f64) -> MaybeNan<f64>
+    ensures { result ≡ tables.number value }
+{ MaybeNan::new(value) }

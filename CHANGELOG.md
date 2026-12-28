@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fit a [line from borrowed columns](examples/fit_view.rt) with
+  `MatrixView::least_squares`. The design and response can share a table.
+
 - Add `BandLu::from_tridiagonal` for [three diagonals with row exchanges](examples/pivoted.rt).
   Inspect the chosen rows with `pivot_rows` and the upper factor with `upper_band`.
 

@@ -4,7 +4,8 @@ use Rattle.linear_algebra.crate.given {𝓁} as goal
 use Rattle.linear_algebra.specs as specs
 use Rattle.matrices.specs as tables
 from Rattle.matrices.specs.Cells use Filled
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+use Rattle.squares.specs as fits
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from native.List use length
 from std.Path use ◌≡◌
 
@@ -70,5 +71,29 @@ impl-MatrixView-a-multiply = record {
         (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left)
         (specs.grid now.other.now.matrix.now now.other.now.flipped now.other.now.top now.other.now.left)
         now.self.now.width) now.i now.j now.out;
+  };
+}
+
+abbrev pub impl-MatrixView-a-load_fit : goal.impl-MatrixView-a-load_fit-given {0}
+impl-MatrixView-a-load_fit = record {
+  loop-j = λ now. record {
+    long : length now.line.old ≡ now.self.now.width + 1;
+    inside : now.j ≤ now.self.now.width;
+    done : (k : ℕ) → k < now.j → tables.item now.line.old k ≡ tables.number
+      (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left now.i k);
+  };
+}
+
+abbrev pub impl-MatrixView-a-least_squares : goal.impl-MatrixView-a-least_squares-given {0}
+impl-MatrixView-a-least_squares = record {
+  loop-i = λ now. record {
+    size : now.upper.size ≡ now.self.now.width;
+    line : length now.line ≡ now.self.now.width + 1;
+    inside : now.i ≤ now.self.now.height;
+    gathered : fits.Agrees now.self.now.width
+      (specs.gathered now.self.now.width now.penalty
+        (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left)
+        (specs.grid now.target.now.matrix.now now.target.now.flipped now.target.now.top now.target.now.left) now.i)
+      now.upper.cells;
   };
 }
