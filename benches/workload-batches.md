@@ -1,5 +1,7 @@
 # Solving 24 right-hand sides with reusable LU factors
 
+[Latest comparison · LU factorization and repeated solves](workload-panel-update.md)
+
 The [LU solver](../pivots/src/lib.rt) now passes a constant row width
 to the substitution routine when solving 24 right-hand sides. The
 compiler can specialize both the forward and backward loops after

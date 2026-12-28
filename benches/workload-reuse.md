@@ -1,6 +1,6 @@
 # Solving wider batches with reusable LU factors
 
-[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
+[Latest comparison · LU factorization and repeated solves](workload-panel-update.md)
 
 Both substitution passes in [the LU solver](../pivots/src/lib.rt)
 update every right-hand side, starting at column zero. The two private

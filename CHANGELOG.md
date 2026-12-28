@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Advance through the packed pivot rows during LU factorization.
+  Each 36-column update now reads from fixed offsets in the current
+  block. The arithmetic order and solver are unchanged.
+  [Repeated solves](benches/workload-panel-update.md#reusing-the-factors) compare five
+  widths against the two previous revisions.
+
 - Specialize the row stride in 24-column LU solves. Reuse the same
   substitution routine and keep the blocks used for wider batches.
   [Repeated solves](benches/workload-batches.md#reusing-the-factors) compare five

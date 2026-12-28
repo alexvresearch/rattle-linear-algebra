@@ -1,6 +1,6 @@
 # Packing the active LU panel
 
-[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
+[Latest comparison · LU factorization and repeated solves](workload-panel-update.md)
 
 [LU factorization](../pivots/src/lib.rt) now copies the active columns
 into a temporary buffer, one column at a time in memory. Pivot selection

@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Latest comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
+[Latest comparison · LU factorization and repeated solves](workload-panel-update.md)
+
+[Previous comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
 
 [Previous comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
 

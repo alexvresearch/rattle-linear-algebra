@@ -365,16 +365,17 @@ fn lessen_packed(line: &mut [Float], rows: &[Float], stash: &[Float], by: (Float
 {
     let width = line.len();
     let mut j = from;
+    let mut panel = stash;
     while width - j >= 36 {
-        let p = (j - from) * 6;
         let mut col = 0usize;
         while col < 36 {
-            line[j + col] = line[j + col] - by.0 * stash[p + 0 + col] - by.1 * stash[p + 36 + col]
-                    - by.2 * stash[p + 72 + col] - by.3 * stash[p + 108 + col]
-                    - by.4 * stash[p + 144 + col] - by.5 * stash[p + 180 + col];
+            line[j + col] = line[j + col] - by.0 * panel[0 + col] - by.1 * panel[36 + col]
+                    - by.2 * panel[72 + col] - by.3 * panel[108 + col]
+                    - by.4 * panel[144 + col] - by.5 * panel[180 + col];
             col += 1;
         }
         j += 36;
+        panel = &panel[216..];
     }
     if width - j >= 16 {
         let offset = (j - from) * 6;

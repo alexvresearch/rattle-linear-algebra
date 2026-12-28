@@ -202,6 +202,8 @@ abbrev pub lessen_packed : goal.lessen_packed-given {0}
 lessen_packed = record {
   loop-width = λ now. record {
     block : (n : ℕ) × (now.j ≡ now.args.from + n * 36);
+    room : length now.panel.now + (now.j - now.args.from) * 6 ≡ length now.args.stash.now;
+    suffix : (k : ℕ) → tables.item now.panel.now k ≡ tables.item now.args.stash.now ((now.j - now.args.from) * 6 + k);
     upto : now.j ≤ now.width;
     from : now.args.from ≤ now.j;
     long : length now.line.old ≡ length now.args.line.old;

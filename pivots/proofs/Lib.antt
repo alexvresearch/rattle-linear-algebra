@@ -1110,6 +1110,8 @@ pub lessen_packed-loop-width-init : goal.lessen_packed-loop-width-init-goal
 lessen_packed-loop-width-init known =
     record {
       block = (0, omega);
+      room = omega;
+      suffix = λ k. ap (tables.item known.args.stash.now) (omega);
       upto = omega;
       from = omega;
       long = refl;
@@ -1126,8 +1128,14 @@ lessen_packed-loop-width-preserved known =
     let aligned = old.block.1 in
     let count : known.loop-col.col ≡ 36 = omega only (last.upto, known.loop-col-test.is) in
     let next = known.j.is in
+    let panel = known.loop-width.panel.now in
+    let tail = known.index-panel.ensures.value in
+    let shorter = ap length tail ∙ length-drop 216 panel in
     record {
       block = (suc n, omega only (aligned, next));
+      room = omega;
+      suffix = λ k. ap (λ it. tables.item it k) tail ∙ dropped 216 panel k ∙ old.suffix (216 + k)
+        ∙ ap (tables.item known.args.stash.now) (omega only (old.from, next));
       upto = omega only (next, known.loop-width-test.is);
       from = omega only (old.from, next);
       long = last.long;
@@ -1149,29 +1157,29 @@ lessen_packed-loop-col-preserved known =
     let inside = at_bound line j known.element-line.is in
     let n = block.block.0 in
     let aligned = block.block.1 in
-    let p = known.p.result in
-    let place : p ≡ n * 216 = omega only (aligned, known.p.is) in
+    let panel = known.loop-width.panel.now in
     let w = length start in
     let full : args.from + n * 36 + 36 ≤ w = omega only (aligned, known.loop-width-test.is, known.len-width.ensures.value) in
     let rows = args.rows.now in
     let x-is : known.element-line.value ≡ tables.item start j =
       sym (read line j known.element-line.value tables.nought known.element-line.is) ∙ old.rest j (omega) in
-    let cell : (m at : ℕ) (value : Float) → m < 6 → at ≡ n * 216 + m * 36 + c → get_elem? args.stash.now at ≡ Some value
+    let cell : (m at : ℕ) (value : Float) → m < 6 → at ≡ m * 36 + c → get_elem? panel at ≡ Some value
         → value ≡ tables.cells w rows m j =
       λ m at value small exact found.
-        sym (read args.stash.now at value tables.nought found) ∙ ap (tables.item args.stash.now) exact
+        sym (read panel at value tables.nought found) ∙ block.suffix at
+          ∙ ap (tables.item args.stash.now) (omega only (aligned, exact))
           ∙ known.requires.packed n m c full small below ∙ ap (tables.cells w rows m) (omega only aligned) in
-    let at-0 = cell 0 (p + 0 + c) known.element-stash.value (omega) (omega only place) known.element-stash.is in
-    let at-1 = cell 1 (p + 36 + c) known.element-stash-2.value (omega) (omega only place) known.element-stash-2.is in
-    let at-2 = cell 2 (p + 72 + c) known.element-stash-3.value (omega) (omega only place) known.element-stash-3.is in
-    let at-3 = cell 3 (p + 108 + c) known.element-stash-4.value (omega) (omega only place) known.element-stash-4.is in
-    let at-4 = cell 4 (p + 144 + c) known.element-stash-5.value (omega) (omega only place) known.element-stash-5.is in
-    let at-5 = cell 5 (p + 180 + c) known.element-stash-6.value (omega) (omega only place) known.element-stash-6.is in
+    let at-0 = cell 0 (0 + c) known.element-panel.value (omega) (omega) known.element-panel.is in
+    let at-1 = cell 1 (36 + c) known.element-panel-2.value (omega) (omega) known.element-panel-2.is in
+    let at-2 = cell 2 (72 + c) known.element-panel-3.value (omega) (omega) known.element-panel-3.is in
+    let at-3 = cell 3 (108 + c) known.element-panel-4.value (omega) (omega) known.element-panel-4.is in
+    let at-4 = cell 4 (144 + c) known.element-panel-5.value (omega) (omega) known.element-panel-5.is in
+    let at-5 = cell 5 (180 + c) known.element-panel-6.value (omega) (omega) known.element-panel-6.is in
     let by = args.by in
     let less-one : Float → Float → Float → Float = λ b x y. sub binary64 x (mul binary64 b y) in
     let value = less-one by.5 (less-one by.4 (less-one by.3 (less-one by.2
-      (less-one by.1 (less-one by.0 known.element-line.value known.element-stash.value) known.element-stash-2.value)
-      known.element-stash-3.value) known.element-stash-4.value) known.element-stash-5.value) known.element-stash-6.value in
+      (less-one by.1 (less-one by.0 known.element-line.value known.element-panel.value) known.element-panel-2.value)
+      known.element-panel-3.value) known.element-panel-4.value) known.element-panel-5.value) known.element-panel-6.value in
     let row : ℕ → Float = λ m. tables.cells w rows m j in
     let gives : value ≡ specs.drawn args.from by (tables.item start j) row j =
       ap₂ (less-one by.5) (ap₂ (less-one by.4) (ap₂ (less-one by.3) (ap₂ (less-one by.2) (ap₂ (less-one by.1) (ap₂ (less-one by.0) x-is at-0) at-1) at-2) at-3) at-4) at-5
