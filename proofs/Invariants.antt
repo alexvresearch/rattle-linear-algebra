@@ -41,3 +41,34 @@ impl-MatrixView-a-apply = record {
       (tables.item now.vector.now) now.self.now.width;
   };
 }
+
+abbrev pub impl-MatrixView-a-product_cell : goal.impl-MatrixView-a-product_cell-given {0}
+impl-MatrixView-a-product_cell = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.self.now.width;
+    done : now.sum ≡ tables.product
+      (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left)
+      (specs.grid now.other.now.matrix.now now.other.now.flipped now.other.now.top now.other.now.left)
+      now.k now.i now.j;
+  };
+}
+
+abbrev pub impl-MatrixView-a-multiply : goal.impl-MatrixView-a-multiply-given {0}
+impl-MatrixView-a-multiply = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.self.now.height;
+    done : Filled now.other.now.width tables.number
+      (tables.product
+        (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left)
+        (specs.grid now.other.now.matrix.now now.other.now.flipped now.other.now.top now.other.now.left)
+        now.self.now.width) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.other.now.width;
+    done : Filled now.other.now.width tables.number
+      (tables.product
+        (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left)
+        (specs.grid now.other.now.matrix.now now.other.now.flipped now.other.now.top now.other.now.left)
+        now.self.now.width) now.i now.j now.out;
+  };
+}

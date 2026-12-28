@@ -208,4 +208,62 @@ impl<'a> MatrixView<'a> {
         }
         Ok(out)
     }
+
+    fn product_cell(&self, other: &Self, i: usize, j: usize) -> f64
+        requires inside { (i < self.now.height) × (j < other.now.width) }
+        requires paired { self.now.width ≡ other.now.height }
+        ensures {
+            tables.number result ≡ tables.product
+              (specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left)
+              (specs.grid other.now.matrix.now other.now.flipped other.now.top other.now.left)
+              self.now.width i j
+        }
+    {
+        let mut sum = MaybeNan::new(0.0);
+        let mut k = 0usize;
+        while k < self.width {
+            sum = sum + MaybeNan::new(self.entry(i, k)) * MaybeNan::new(other.entry(k, j));
+            k += 1;
+        }
+        plain(sum)
+    }
+
+    /// Multiply the visible rectangles without copying either input.
+    pub fn multiply(&self, other: &Self) -> Result<Matrix, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it
+              → tables.Holds self.now.height other.now.width tables.number
+                  (tables.product
+                    (specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left)
+                    (specs.grid other.now.matrix.now other.now.flipped other.now.top other.now.left)
+                    self.now.width) it
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.product_fault self.now.height self.now.width other.now.height other.now.width ≡ Some error
+              | Ok _ ↦ specs.product_fault self.now.height self.now.width other.now.height other.now.width ≡ None
+              ]
+        }
+    {
+        if self.width != other.height {
+            return Err(Error::Shape);
+        }
+        let Some(cells) = self.height.checked_mul(other.width) else {
+            return Err(Error::Shape);
+        };
+        let mut out = Vec::with_capacity(cells);
+        if other.width == 0 {
+            return Matrix::new(self.height, 0, out);
+        }
+        let mut i = 0usize;
+        while i < self.height {
+            let mut j = 0usize;
+            while j < other.width {
+                out.push(self.product_cell(other, i, j));
+                j += 1;
+            }
+            i += 1;
+        }
+        Matrix::new(self.height, other.width, out)
+    }
 }

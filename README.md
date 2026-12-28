@@ -91,6 +91,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | Recover weekly counts from running totals (main) | [Triangular systems](examples/triangular.rt) |
 | Recover daily orders for two shops from rolling totals (main) | [Triangular bands](examples/rolling.rt) |
 | Fit a line to the length of a spring | [Trend](examples/trend.rt) |
+| Compute a Gram matrix from two selected columns (main) | [Signal cross-products](examples/gram.rt) |
 | Average selected sensor readings without copying the table (main) | [Matrix views](examples/window.rt) |
 | Fit two sensor trends to the same times (main) | [Two probes](examples/qr.rt) |
 | Fit data when two columns say the same thing | [Overlap](examples/overlap.rt) |

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Multiply two borrowed rectangles with `MatrixView::multiply`. Either
+  input can be transposed. See the [Gram matrix example](examples/gram.rt).
+
 - Add `solve_lower_matrix` and `solve_upper_matrix` for [several target
   columns](examples/triangular.rt) with one dense triangular matrix.
 

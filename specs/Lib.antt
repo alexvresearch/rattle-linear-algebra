@@ -1,9 +1,16 @@
 from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.matrices.specs use Grid, cell
-from Rattle.matrices.types use Matrix
-from std.Bool use Bool, cond
+from Rattle.matrices.specs use Grid, cell, needs, size_fault
+from Rattle.matrices.types use Error, Matrix
+from RattleGenerated.Prelude use Option
+from native.Bool use eqb
+from std.Bool use Bool, cond, false
 
 -- The origin is expressed in logical coordinates, even after transposition.
 abbrev pub grid : Matrix → Bool → ℕ → ℕ → Grid
 grid source flipped top left i j =
     cond flipped (cell source (left + j) (top + i)) (cell source (top + i) (left + j))
+
+-- Check the logical inner dimensions before the size of the result.
+abbrev pub product_fault : ℕ → ℕ → ℕ → ℕ → Option Error
+product_fault rows inner other_rows cols =
+    cond (eqb inner other_rows) (size_fault rows cols) (needs false)

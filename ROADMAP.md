@@ -11,7 +11,7 @@ under Rosetta on an Apple M4 Pro.
 
 | Area | Supported today | Limits |
 | --- | --- | --- |
-| Matrices | Dense `f64` matrices, products, sums, trace, norms and [read-only views](API.md#matrix-views) | One thread. Views support matrix-vector products directly. Matrix-matrix products and fits require a `Matrix` copy. |
+| Matrices | Dense `f64` matrices, products, sums, trace, norms and [read-only views](API.md#matrix-views) | One thread. Views support both vector and matrix products directly. Fits still require a `Matrix` copy. |
 | Systems | LU with row swaps and [optional finite result checks](API.md#square-systems), Cholesky, inverse, determinant | LU uses six-column panels. The [production forecast](benches/workload-tuning.md) still runs faster in SciPy. |
 | [General bands](API.md#general-bands) | Reusable compact LU factors with partial pivoting and multiple target columns | The upper factor reserves room for fill from row swaps. |
 | [Tridiagonal systems](API.md#tridiagonal-systems) | Reusable LU factors stored in three bands | No row exchanges. A zero pivot stops factorization. |

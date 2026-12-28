@@ -107,3 +107,39 @@ impl-MatrixView-a-apply-loop-i-preserved known =
       known.loop-i.out known.borrow-push.new known.plain.result i known.i.result next known.push.ensures.value
       old.long old.done (known.plain.ensures.value ∙ known.row_product.ensures.value) in
     record { inside = omega only (test, next); long = more.0; done = more.1; }
+
+pub impl-MatrixView-a-product_cell-loop-k-preserved : goal.impl-MatrixView-a-product_cell-loop-k-preserved-goal
+impl-MatrixView-a-product_cell-loop-k-preserved known =
+    let self = known.args.self.now in
+    let other = known.args.other.now in
+    let left = specs.grid self.matrix.now self.flipped self.top self.left in
+    let right = specs.grid other.matrix.now other.flipped other.top other.left in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      done = known.sum.is
+        ∙ ap₂ (add binary64) known.loop-k.invariant.done
+            (ap₂ (mul binary64) (known.new.ensures.value ∙ ap tables.number known.entry.ensures.value)
+              (known.new-2.ensures.value ∙ ap tables.number known.entry-2.ensures.value))
+        ∙ sym (ap (λ n. tables.product left right n known.args.i known.args.j) next);
+    }
+
+pub impl-MatrixView-a-multiply-loop-j-preserved : goal.impl-MatrixView-a-multiply-loop-j-preserved-goal
+impl-MatrixView-a-multiply-loop-j-preserved known =
+    let self = known.args.self.now in
+    let other = known.args.other.now in
+    let left = specs.grid self.matrix.now self.flipped self.top self.left in
+    let right = specs.grid other.matrix.now other.flipped other.top other.left in
+    let grid = tables.product left right self.width in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let test = known.loop-j-test.is in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. Filled other.width tables.number grid i it known.borrow-push.new) (sym next)
+        (subst (Filled other.width tables.number grid i (suc j)) (sym known.push.ensures.value)
+          (filled-cell other.width tables.number grid i j known.loop-j.out known.product_cell.result test
+            known.loop-j.invariant.done known.product_cell.ensures.value));
+    }

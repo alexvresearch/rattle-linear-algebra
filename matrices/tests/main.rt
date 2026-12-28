@@ -12,6 +12,7 @@ fn views() {
     let owned = Matrix::new(2, 3, vec![6., -0., 8., 11., 12., 13.]).unwrap().transpose();
     assert_eq!((transposed.rows(), transposed.cols()), (3, 2));
     assert_eq!(transposed.to_matrix(), owned);
+    assert_eq!(transposed.multiply(&part).unwrap(), owned.multiply(&owned.transpose()).unwrap());
     assert_eq!(transposed.apply(&[0.25, 2.]).unwrap(), owned.apply(&[0.25, 2.]).unwrap());
     for i in 0..3 {
         for j in 0..2 {
@@ -77,7 +78,68 @@ fn view_products() {
     assert_eq!(empty.transpose().apply(&[]).unwrap_err(), Error::Shape);
 }
 
+fn compare_product<'a>(left: &MatrixView<'a>, right: &MatrixView<'a>) {
+    let expected = left.to_matrix().multiply(&right.to_matrix()).unwrap();
+    let product = left.multiply(right).unwrap();
+    assert_eq!((product.rows(), product.cols()), (expected.rows(), expected.cols()));
+    for k in 0..expected.data().len() {
+        assert_eq!(product.data()[k].to_bits(), expected.data()[k].to_bits());
+    }
+}
+
+fn view_matrix_products() {
+    // Only the inner rectangle participates. Five terms exercise the dense
+    // product's group of four and its trailing term in the same dot product.
+    let x = Matrix::new(3, 7, vec![
+        f64::NAN, 1e16, 1., -1e16, 2., 3., f64::NAN,
+        f64::NAN, 0.25, -2., 3., 4., 1.1, f64::NAN,
+        f64::NAN, -1., -2., -3., -4., -5., f64::NAN,
+    ]).unwrap();
+    let y = Matrix::new(5, 4, vec![
+        f64::NAN, 1., 2., 0.,
+        f64::NAN, 1., -3., 0.5,
+        f64::NAN, 1., 4., -1.,
+        f64::NAN, 1., -5., 1.25,
+        f64::NAN, 1., 6., 0.75,
+    ]).unwrap();
+    let a = MatrixView::new(&x).slice(0, 1, 3, 5).unwrap().slice(0, 0, 2, 5).unwrap();
+    let b = MatrixView::new(&y).slice(0, 1, 5, 3).unwrap();
+    let xt = x.transpose();
+    let yt = y.transpose();
+    let at = MatrixView::new(&xt).slice(1, 0, 5, 2).unwrap().transpose();
+    let bt = MatrixView::new(&yt).transpose().slice(0, 1, 5, 3).unwrap();
+    compare_product(&a, &b);
+    compare_product(&at, &b);
+    compare_product(&a, &bt);
+    compare_product(&at, &bt);
+    assert_eq!(a.multiply(&b).unwrap().get(0, 0), Some(5.));
+    assert_eq!(at.multiply(&bt).unwrap(), a.multiply(&b).unwrap());
+    assert_eq!(a.multiply(&b.transpose()).unwrap_err(), Error::Shape);
+
+    let empty = a.slice(0, 0, 2, 0).unwrap();
+    let blank = b.slice(0, 0, 0, 3).unwrap();
+    assert_eq!(empty.multiply(&blank).unwrap(), Matrix::new(2, 3, vec![0.; 6]).unwrap());
+    compare_product(&empty, &blank);
+    compare_product(&a.slice(0, 0, 0, 5).unwrap(), &b);
+    compare_product(&a, &b.slice(0, 0, 5, 0).unwrap());
+    let huge = Matrix::new(0, usize::MAX, vec![]).unwrap();
+    let wide = MatrixView::new(&huge);
+    assert_eq!(wide.transpose().multiply(&wide).unwrap_err(), Error::Shape);
+    assert_eq!(wide.multiply(&wide.transpose()).unwrap(), Matrix::identity(0).unwrap());
+    let zero = Matrix::identity(0).unwrap();
+    let none = MatrixView::new(&zero);
+    assert_eq!(wide.transpose().multiply(&none).unwrap().rows(), usize::MAX);
+    assert_eq!(none.multiply(&wide).unwrap().cols(), usize::MAX);
+
+    let exceptional = Matrix::new(1, 2, vec![1e308, f64::NAN]).unwrap();
+    let row = MatrixView::new(&exceptional);
+    let gram = row.transpose().multiply(&row).unwrap();
+    assert_eq!(gram.data()[0], f64::INFINITY);
+    assert!(gram.data()[1].is_nan());
+}
+
 fn main() {
+    view_matrix_products();
     view_products();
     views();
     let a = Matrix::new(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();

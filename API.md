@@ -43,6 +43,7 @@ each sensor across several times.
 | `rows()`, `cols()` | The current dimensions. |
 | `get(row, col)` | The corresponding source value, or `None` outside the view. |
 | `apply(&vector)` | Multiply by a column without copying the matrix. Return `Shape` if the vector length differs from `cols()`. |
+| `multiply(&other)` | Multiply two views directly and return a new `Matrix`. |
 | `to_matrix()` | Copy the visible cells in logical row order into a new, independent `Matrix`. |
 
 `slice` returns `Error::Shape` if either extent runs past the current
@@ -58,6 +59,18 @@ each sum at positive zero, multiplies and adds from left to right in
 logical column order, and rounds each operation to `f64`. An empty row
 gives zero. NaN and infinity propagate without an error. A transposed view
 reads down the original columns. Values outside the view never enter the sum.
+
+For two views with sizes `m × k` and `k × n`, `multiply` allocates the
+`m × n` result and reads both inputs in place. It returns `Shape` if the
+inner dimensions differ or if `m * n` overflows `usize`. Each dot product
+uses the same rounded operations in the same order as `Matrix::multiply`.
+When `k` is zero every entry is positive zero. A zero outer dimension
+gives an empty matrix with the requested shape.
+
+To compare columns of one view, use
+`signals.transpose().multiply(&signals)`. The [Gram matrix example](examples/gram.rt)
+excludes timestamps and computes sums of squares and cross-products
+without storing a transposed copy.
 
 ## Square systems
 
