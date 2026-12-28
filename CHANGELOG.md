@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Speed up wide solves with reusable LU factors and cache the largest
+  magnitude during pivot selection. The public API and order of row
+  operations stay the same.
+  [Repeated solves](benches/workload-reuse.md#reusing-the-factors) compare five
+  widths against the two previous revisions.
+
 - Pack a final group of 16 columns when updating the trailing LU matrix.
   [Measurements across five sizes](benches/workload-pivot-strip.md) include separate
   timings for factorization and solve.

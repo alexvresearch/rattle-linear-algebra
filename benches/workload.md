@@ -1,6 +1,8 @@
 # Regional production forecast
 
-[Latest comparison · Packing a final strip of pivot rows for LU factorization](workload-pivot-strip.md)
+[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
+
+[Previous comparison · Packing a final strip of pivot rows for LU factorization](workload-pivot-strip.md)
 
 [Previous comparison · Reusing the LU buffer for pivot rows](workload-pivot-rows.md)
 

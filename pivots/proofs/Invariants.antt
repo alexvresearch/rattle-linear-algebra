@@ -4,6 +4,7 @@ use Rattle.matrices.specs as tables
 use Rattle.pivots.crate.given {𝓁} as goal
 use Rattle.pivots.specs as specs
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs.Cells use Filled
 from RattleIeee.Arithmetic use div, mul, sub
@@ -29,11 +30,11 @@ lessen = record {
 
 abbrev pub lessen_six : goal.lessen_six-given {0}
 lessen_six = record {
-  loop-j = λ now. record {
-    from : now.args.from ≤ now.j;
+  loop-width = λ now. record {
+    upto : now.j ≤ length now.args.line.old;
     long : length now.line.old ≡ length now.args.line.old;
     done : (j : ℕ) → j < now.j → j < length now.args.line.old → tables.item now.line.old j
-      ≡ specs.drawn now.args.from now.by (tables.item now.args.line.old j) (λ m. tables.cells (length now.args.line.old) now.rows.now m j) j;
+      ≡ specs.drawn 0 now.by (tables.item now.args.line.old j) (λ m. tables.cells (length now.args.line.old) now.rows.now m j) j;
     rest : (j : ℕ) → now.j ≤ j → tables.item now.line.old j ≡ tables.item now.args.line.old j;
   };
 }
@@ -105,7 +106,8 @@ pivot = record {
   loop-i = λ now. record {
     from : now.args.k ≤ now.i;
     inside : now.i ≤ now.size;
-    top : tables.cells now.size now.work.now now.args.col now.best ≡ now.top;
+    top : abs (tables.cells now.size now.work.now now.args.col now.best) ≡ now.top;
+    finite : is_finite now.top ≡ true;
     best : (now.args.k ≤ now.best) × (now.best < now.size);
     fine : (i : ℕ) → now.args.k ≤ i → i < now.i → is_finite (tables.cells now.size now.work.now now.args.col i) ≡ true;
     done : (grid : tables.Grid) → ((j : ℕ) → now.args.k ≤ j → j < now.size → tables.cells now.size now.work.now now.args.col j ≡ grid j now.args.k)

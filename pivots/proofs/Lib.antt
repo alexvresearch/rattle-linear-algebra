@@ -22,14 +22,14 @@ from Rattle.pivots.crate.proofs.Steps use
     swapped-places, whole-row, written-agrees, yes
 from RattleGenerated.Prelude use Err, Ok, Result, Some
 from RattleIeee.Arithmetic use div, mul, sub
-from RattleIeee.Compare use lt
-from RattleIeee.Float use Float, binary64
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, binary64, fin, inf, nan
 from native.Nat use mul-le-mul_right
 from native.Bool use eqb, ltb, ltb-eq-false_iff, ltb-eq-true_iff
 from native.List use
     drop, get_elem?, get_or-append, get_or-append_right, get_or-drop, get_or-set-ne, get_or-set_same, get_or-take, length, length-append, length-drop, length-set, length-take, length-take_of_le,
     set, take
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, cond, false, not, true
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
@@ -243,7 +243,7 @@ reduce_six-returns-clause-drawn known =
           let far : first + 6 ≤ into = elim apart [ inl under ↦ absurd (omega only (under, before)) | inr over ↦ over ] in
           let rows : (first + 6) * width ≤ start = mul-le-mul_right width far in
           let sum : (first + 6) * width ≡ begin + 6 * width = grind in
-          six-by width into first args.by args.from old args.table.new split.result.0.old line row
+          six-by width into first args.by 0 old args.table.new split.result.0.old line row
             (patched start width line old args.table.new room-into (way.lessen_six.ensures.long ∙ line-long) whole)
             line-long way.lessen_six.ensures.cells
             (λ j less. ap (λ it. tables.item it j) line-old ∙ get_or-take width (drop start old) j tables.nought less ∙ dropped start old j)
@@ -280,7 +280,7 @@ reduce_six-returns-clause-drawn known =
           let joined : args.table.new ≡ split.result.0.new ++ drop begin old =
             known.end-table ∙ way.table-is ∙ split.ensures.writes_back
               ∙ ap (λ it. split.result.0.new ++ it) (way.end-below ∙ split.ensures.rest) in
-          six-by width into first args.by args.from old args.table.new end.result.0.old line row
+          six-by width into first args.by 0 old args.table.new end.result.0.old line row
             (patched-front begin start width line old split.result.0.new args.table.new up (omega only room-first) kept part joined)
             line-long way.lessen_six-else-first-into.ensures.cells
             (λ j less.
@@ -597,15 +597,47 @@ unpack-returns-clause-rest known m j m-in j-in outside =
     ap (λ it. tables.cells known.args.size it m j) known.end-work
       ∙ known.loop-i.invariant.rest m j m-in j-in outside
 
+finite-abs : (x : Float) → is_finite (abs x) ≡ is_finite x
+finite-abs (fin _ _ _) = refl
+finite-abs (inf _) = refl
+finite-abs (nan _ _ _) = refl
+
+-- Anything no larger in magnitude than a finite bound must be finite.
+bounded : (x bound : Float) → is_finite bound ≡ true → le (abs x) bound ≡ true → is_finite x ≡ true
+bounded (fin _ _ _) _ _ _ = refl
+bounded (inf _) (fin _ _ _) _ under = grind only under
+bounded (inf _) (inf _) fine _ = grind only fine
+bounded (inf _) (nan _ _ _) fine _ = grind only fine
+bounded (nan _ _ _) _ _ under = grind only under
+
+-- Once both magnitudes are finite the negated test agrees with strict improvement.
+strict : (x y : Float) → is_finite x ≡ true → is_finite y ≡ true → lt x y ≡ not (le y x)
+strict (fin _ _ _) (fin _ _ _) _ _ = grind
+strict (fin _ _ _) (inf _) _ bad = grind only bad
+strict (fin _ _ _) (nan _ _ _) _ bad = grind only bad
+strict (inf _) _ bad _ = grind only bad
+strict (nan _ _ _) _ bad _ = grind only bad
+
 pub pivot-returns-then-not-is_finite : goal.pivot-returns-then-not-is_finite-goal
 pivot-returns-then-not-is_finite known grid agree =
+    let args = known.args in
+    let k = args.k in
+    let cell = read args.work.now (args.col * args.size + k) known.element-work.value tables.nought known.element-work.is in
+    inl (refl, (k, omega, known.requires.inside,
+      ap is_finite (sym (agree k (omega) known.requires.inside) ∙ cell)
+        ∙ sym (finite-abs known.element-work.value)
+        ∙ ap is_finite (sym known.abs-top.ensures.value ∙ sym known.plain.ensures.value)
+        ∙ finite-number known.plain.result ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is))
+
+pub pivot-returns-then-not-is_finite-2 : goal.pivot-returns-then-not-is_finite-2-goal
+pivot-returns-then-not-is_finite-2 known grid agree =
     let args = known.args in
     let i = known.loop-i.i in
     let at = args.col * args.size + i in
     let cell = read args.work.now at known.element-work-2.value tables.nought known.element-work-2.is in
     inl (refl, (i, known.loop-i.invariant.from, known.loop-i-test.is,
-      ap is_finite (sym (agree i known.loop-i.invariant.from known.loop-i-test.is) ∙ cell ∙ sym known.plain.ensures.value)
-        ∙ finite-number known.plain.result ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is))
+      ap is_finite (sym (agree i known.loop-i.invariant.from known.loop-i-test.is) ∙ cell ∙ sym known.plain-then-not-abs-top.ensures.value)
+        ∙ finite-number known.plain-then-not-abs-top.result ∙ sym known.is_finite-then-not-abs-top.ensures.value ∙ known.if-not-is_finite-then-not-abs-top.is))
 
 pub pivot-loop-i-init : goal.pivot-loop-i-init-goal
 pivot-loop-i-init known =
@@ -615,7 +647,10 @@ pivot-loop-i-init known =
       from = omega;
       inside = omega only known.requires.inside;
       best = (omega, known.requires.inside);
-      top = read args.work.now (args.col * args.size + k) known.element-work.value tables.nought known.element-work.is;
+      top = ap abs (read args.work.now (args.col * args.size + k) known.element-work.value tables.nought known.element-work.is)
+        ∙ sym known.abs-top.ensures.value;
+      finite = ap is_finite (sym known.plain.ensures.value) ∙ finite-number known.plain.result
+        ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is;
       fine = λ i low less. absurd (omega only (low, less));
       done = λ grid agree. ap (specs.best grid k) (let none : zero ≡ k - k = omega in none);
     }
@@ -635,14 +670,27 @@ pivot-loop-i-preserved known =
     let bounds = old.best in
     let cell = read work (args.col * size + i) known.element-work-2.value tables.nought known.element-work-2.is in
     let top = old.top in
+    let x = known.element-work-2.value in
+    let x-fine : is_finite x ≡ true = elim known.if-not-abs-top.branch [
+      | inl way ↦ ap is_finite (sym way.plain-then-not-abs-top.ensures.value) ∙ finite-number way.plain-then-not-abs-top.result
+          ∙ sym way.is_finite-then-not-abs-top.ensures.value ∙ way.if-not-is_finite-then-not-abs-top.is
+      | inr way ↦ bounded x known.loop-i.top old.finite
+          (ap (λ it. le it known.loop-i.top) (sym known.abs.ensures.value) ∙ way.if-not-abs-top.is)
+      ] in
+    let mag-fine = finite-abs x ∙ x-fine in
     record {
       from = omega only (from, next);
       inside = omega only (test, next);
-      top = elim known.if-abs-abs.branch [
-        | inl way ↦ ap (λ it. tables.cells size work args.col it) way.best-is ∙ cell ∙ sym way.top-is
-        | inr way ↦ ap (λ it. tables.cells size work args.col it) way.best-is ∙ top ∙ sym way.top-is
+      top = elim known.if-not-abs-top.branch [
+        | inl way ↦ ap abs (ap (λ it. tables.cells size work args.col it) way.best-is ∙ cell)
+            ∙ sym way.abs-top-then-not-abs-top.ensures.value ∙ sym way.top-is
+        | inr way ↦ ap (λ it. abs (tables.cells size work args.col it)) way.best-is ∙ top ∙ sym way.top-is
         ];
-      best = elim known.if-abs-abs.branch [
+      finite = elim known.if-not-abs-top.branch [
+        | inl way ↦ ap is_finite (way.top-is ∙ way.abs-top-then-not-abs-top.ensures.value) ∙ mag-fine
+        | inr way ↦ ap is_finite way.top-is ∙ old.finite
+        ];
+      best = elim known.if-not-abs-top.branch [
         | inl way ↦ subst (λ it. (k ≤ it) × (it < size)) (sym way.best-is) (from, test)
         | inr way ↦ subst (λ it. (k ≤ it) × (it < size)) (sym way.best-is) bounds
         ];
@@ -650,8 +698,7 @@ pivot-loop-i-preserved known =
         | inl under ↦ old.fine j low under
         | inr same ↦
             ap (λ it. is_finite (tables.item work (args.col * size + it))) same
-              ∙ ap is_finite (cell ∙ sym known.plain.ensures.value) ∙ finite-number known.plain.result
-              ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+              ∙ ap is_finite cell ∙ x-fine
         ];
       done = λ grid agree.
         let count = i - k in
@@ -659,18 +706,17 @@ pivot-loop-i-preserved known =
         let place : k + count ≡ i = omega only from in
         let more : known.i.result - k ≡ suc count = omega only (from, next) in
         let best-is : best ≡ so-far = old.done grid agree in
-        let left : known.abs.result ≡ abs (grid so-far k) =
+        let left : known.loop-i.top ≡ abs (grid so-far k) =
+          sym top ∙ ap abs (agree best bounds.0 bounds.1 ∙ ap (λ it. grid it k) best-is) in
+        let right : known.abs.result ≡ abs (grid (k + count) k) =
           known.abs.ensures.value
-            ∙ ap abs (sym top ∙ agree best bounds.0 bounds.1 ∙ ap (λ it. grid it k) best-is) in
-        let right : known.abs-2.result ≡ abs (grid (k + count) k) =
-          known.abs-2.ensures.value
             ∙ ap abs (sym cell ∙ agree i from test ∙ ap (λ it. grid it k) (sym place)) in
-        let test-is : lt (abs (grid so-far k)) (abs (grid (k + count) k)) ≡ lt known.abs.result known.abs-2.result =
-          sym (ap₂ lt left right) in
+        let test-is = sym (ap₂ lt left right)
+          ∙ strict known.loop-i.top known.abs.result old.finite (ap is_finite known.abs.ensures.value ∙ mag-fine) in
         let grid-test = lt (abs (grid so-far k)) (abs (grid (k + count) k)) in
-        elim known.if-abs-abs.branch [
-          | inl way ↦ way.best-is ∙ sym place ∙ sym (yes grid-test (k + count) so-far (test-is ∙ way.if-abs-abs.is))
-          | inr way ↦ way.best-is ∙ best-is ∙ sym (no grid-test (k + count) so-far (test-is ∙ way.if-abs-abs.is))
+        elim known.if-not-abs-top.branch [
+          | inl way ↦ way.best-is ∙ sym place ∙ sym (yes grid-test (k + count) so-far (test-is ∙ ap not way.if-not-abs-top.is))
+          | inr way ↦ way.best-is ∙ best-is ∙ sym (no grid-test (k + count) so-far (test-is ∙ ap not way.if-not-abs-top.is))
           ]
           ∙ sym (ap (specs.best grid k) more);
     }
@@ -702,10 +748,10 @@ pivot-returns known =
       λ grid agree i low less.
         ap is_finite (sym (agree i low less)) ∙ old.fine i low (subst (λ it. i < it) (sym last) less) in
     let size-is : (grid : tables.Grid) → ((j : ℕ) → k ≤ j → j < size → tables.cells size work col j ≡ grid j k)
-        → lt tables.nought (abs (grid (specs.chosen size k grid) k)) ≡ lt known.float.result known.abs-3.result =
+        → lt tables.nought (abs (grid (specs.chosen size k grid) k)) ≡ lt known.float.result known.abs-2.result =
       λ grid agree.
         sym (ap₂ lt known.float.ensures.value
-          (known.abs-3.ensures.value
+          (known.abs-2.ensures.value
             ∙ ap abs (sym top ∙ agree best bounds.0 bounds.1 ∙ ap (λ it. grid it k) (chosen grid agree)))) in
     elim known.if-float-abs.branch [
       | inl way ↦ subst (PackedAnswer work size k col) (sym way.value-is)

@@ -92,6 +92,15 @@ fn main() {
         4.0, 0.0, 0.0, 0.0,
     ]).unwrap();
     assert_eq!(Lu::new(&tied).unwrap().order()[0], 2usize);
+    // Reject a bad initial magnitude, a bad challenger or one after a new maximum.
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for at in [0usize, 1, 2, 3] {
+            let mut cells = tied.data().to_vec();
+            cells[at * 4] = bad;
+            let matrix = Matrix::new(4, 4, cells).unwrap();
+            assert_eq!(Lu::new(&matrix).unwrap_err(), Error::NonFinite);
+        }
+    }
     // Clearing column k cancels the next diagonal and creates a tie below
     // it. Check both sides of a panel boundary, including a partial panel.
     for k in [0usize, 4, 5, 6, 10, 11, 12] {
@@ -213,7 +222,10 @@ fn main() {
         let factor = Lu::new(&a).unwrap();
         // Compare substitution near the ends of one, two and four panels.
         if (size >= 5 && size <= 7) || (size >= 11 && size <= 13) || (size >= 23 && size <= 25) {
-            for width in [23usize, 24, 25, 31, 32, 33, 35, 36, 37, 55, 56, 57, 59, 60, 61, 63, 64, 65, 71, 72, 73] {
+            for width in [
+                11usize, 12, 13, 23, 24, 25, 31, 32, 33, 35, 36, 37, 47, 48, 49,
+                55, 56, 57, 59, 60, 61, 63, 64, 65, 71, 72, 73,
+            ] {
                 let mut rhs = Vec::new();
                 while rhs.len() < size * width {
                     let at = rhs.len();

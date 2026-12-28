@@ -1,6 +1,6 @@
 # Forecasting production with dense LU
 
-[Latest comparison · Packing a final strip of pivot rows for LU factorization](workload-pivot-strip.md)
+[Latest comparison · Solving wider batches with reusable LU factors](workload-reuse.md)
 
 [Previous comparison · Updating dense LU rows in blocks of 32 columns](workload-panels.md)
 

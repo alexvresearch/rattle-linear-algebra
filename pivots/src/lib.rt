@@ -68,31 +68,28 @@ fn reduce(table: &mut [Float], width: usize, into: usize, other: usize, by: Floa
     }
 }
 
-/// Take six rows away from `line`, one after the other, from the cell `from`
-/// on. `by` says how many times each.
-fn lessen_six(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Float, Float, Float), from: usize)
+/// Subtract the six scaled rows across all right-hand sides in order.
+fn lessen_six(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Float, Float, Float))
     requires paired { length rows.now ≡ 6 * length line.old }
     ensures long { length line.new ≡ length line.old }
     ensures cells {
         (j : ℕ) → j < length line.old
-        → tables.item line.new j ≡ specs.drawn from by (tables.item line.old j) (λ m. tables.cells (length line.old) rows.now m j) j
+        → tables.item line.new j ≡ specs.drawn 0 by (tables.item line.old j) (λ m. tables.cells (length line.old) rows.now m j) j
     }
 {
     let width = line.len();
-    // A full block gives the compiler a fixed trip count. Leave shorter
-    // suffixes to the same calculation with their actual upper bound.
-    if width == 36 && from == 0 {
+    if width == 24 {
         band(line, rows, by, 0, width);
         return;
     }
-    let mut j = from;
-    while j < width && width - j >= 36 {
+    let mut j = 0usize;
+    while width - j >= 36 {
         band(line, rows, by, j, j + 36);
         j += 36;
     }
-    if j < width && width - j >= 24 {
-        band(line, rows, by, j, j + 24);
-        j += 24;
+    if width - j >= 12 {
+        band(line, rows, by, j, j + 12);
+        j += 12;
     }
     if j < width {
         band(line, rows, by, j, width);
@@ -126,27 +123,27 @@ fn band(line: &mut [Float], rows: &[Float], by: (Float, Float, Float, Float, Flo
 }
 
 /// Take the six rows from `first` on away from row `into`, one after the
-/// other, from the column `from` on.
-fn reduce_six(table: &mut [Float], width: usize, into: usize, first: usize, by: (Float, Float, Float, Float, Float, Float), from: usize)
+/// other, across all right-hand sides.
+fn reduce_six(table: &mut [Float], width: usize, into: usize, first: usize, by: (Float, Float, Float, Float, Float, Float))
     requires apart { (into < first) ⊎ (first + 6 ≤ into) }
     requires room { (into * width + width ≤ length table.old) × (first * width + 6 * width ≤ length table.old) }
     ensures long { length table.new ≡ length table.old }
     ensures drawn {
         ((j : ℕ) → j < width
           → tables.cells width table.new into j
-            ≡ specs.drawn from by (tables.cells width table.old into j) (λ m. tables.cells width table.old (first + m) j) j)
+            ≡ specs.drawn 0 by (tables.cells width table.old into j) (λ m. tables.cells width table.old (first + m) j) j)
           × ((at : ℕ) → ((j : ℕ) → j < width → at ≢ into * width + j) → tables.item table.new at ≡ tables.item table.old at)
     }
 {
     if first < into {
         let (above, below) = table.split_at_mut(into * width);
         let (line, _) = below.split_at_mut(width);
-        lessen_six(line, &above[first * width..first * width + 6 * width], by, from);
+        lessen_six(line, &above[first * width..first * width + 6 * width], by);
     } else {
         let (above, below) = table.split_at_mut(first * width);
         let (_, rest) = above.split_at_mut(into * width);
         let (line, _) = rest.split_at_mut(width);
-        lessen_six(line, &below[..6 * width], by, from);
+        lessen_six(line, &below[..6 * width], by);
     }
 }
 
@@ -236,15 +233,20 @@ fn pivot(work: &[Float], size: usize, k: usize, col: usize) -> Result<usize, Err
     }
 {
     let mut best = k;
-    let mut top = work[col * size + k];
+    let mut top = work[col * size + k].abs();
+    if !plain(top).is_finite() {
+        return Err(Error::NonFinite);
+    }
     let mut i = k;
     while i < size {
         let cell = work[col * size + i];
-        if !plain(cell).is_finite() {
-            return Err(Error::NonFinite);
-        }
-        if top.abs() < cell.abs() {
-            top = cell;
+        // A magnitude at most the finite maximum is finite. NaN fails
+        // the comparison, so check it before accepting a new maximum.
+        if !(cell.abs() <= top) {
+            if !plain(cell).is_finite() {
+                return Err(Error::NonFinite);
+            }
+            top = cell.abs();
             best = i;
         }
         i += 1;
@@ -729,7 +731,7 @@ fn forward(cells: &[f64], size: usize, table: &mut [Float], width: usize)
         while i - k >= 6 {
             let by = (float(cells[row + k]), float(cells[row + k + 1]), float(cells[row + k + 2]),
                       float(cells[row + k + 3]), float(cells[row + k + 4]), float(cells[row + k + 5]));
-            reduce_six(table, width, i, k, by, 0);
+            reduce_six(table, width, i, k, by);
             k += 6;
         }
         while k < i {
@@ -761,7 +763,7 @@ fn backward(cells: &[f64], size: usize, table: &mut [Float], width: usize)
         while size - k >= 6 {
             let by = (float(cells[row + k]), float(cells[row + k + 1]), float(cells[row + k + 2]),
                       float(cells[row + k + 3]), float(cells[row + k + 4]), float(cells[row + k + 5]));
-            reduce_six(table, width, i, k, by, 0);
+            reduce_six(table, width, i, k, by);
             k += 6;
         }
         while k < size {
