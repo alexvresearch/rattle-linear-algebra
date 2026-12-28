@@ -42,13 +42,22 @@ each sensor across several times.
 | `transpose()` | A view with the two axes exchanged. |
 | `rows()`, `cols()` | The current dimensions. |
 | `get(row, col)` | The corresponding source value, or `None` outside the view. |
+| `apply(&vector)` | Multiply by a column without copying the matrix. Return `Shape` if the vector length differs from `cols()`. |
+| `to_matrix()` | Copy the visible cells in logical row order into a new, independent `Matrix`. |
 
 `slice` returns `Error::Shape` if either extent runs past the current
 boundary, including when the sum of a start and a count would overflow.
 A zero count can start exactly at the end of its axis. Slicing after
 transposition uses the exchanged coordinates. For example, after
 `slice(1, 2, 3, 4)` and transposition, cell (2, 0) is source cell (1, 4).
-Use `Matrix::transpose` for an owned transpose of a whole matrix.
+`to_matrix()` preserves the dimensions even when one is zero. Use it when
+a solver needs a `Matrix` or the result should outlive the original data.
+
+`apply` produces one entry per visible row. Like `Matrix::apply`, it starts
+each sum at positive zero, multiplies and adds from left to right in
+logical column order, and rounds each operation to `f64`. An empty row
+gives zero. NaN and infinity propagate without an error. A transposed view
+reads down the original columns. Values outside the view never enter the sum.
 
 ## Square systems
 

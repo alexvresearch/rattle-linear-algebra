@@ -10,7 +10,12 @@ pub use spectra::{Eigen, Hessenberg, schur_values, symmetric_sqrt};
 pub use squares::{Qr, Triangle, least_squares};
 pub use matrices::{dot, norm, Error, Matrix};
 
-ghost { from Prim.Native.Nat use ◌+◌, ◌≤◌, ◌<◌ };
+use matrices::plain;
+use std::num::MaybeNan;
+
+ghost { use Rattle.matrices.specs as tables };
+ghost { from native.List use length };
+ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌ };
 ghost { from Rattle.matrices.specs use cell_at, needs };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
 ghost { from native.Bool use ltb };
@@ -30,6 +35,8 @@ pub struct MatrixView<'a> {
     rows_limit: usize,
     cols_limit: usize,
     flipped: bool,
+    ghost rows_of_source: { rows_limit ≡ cond flipped matrix.now.width matrix.now.height },
+    ghost cols_of_source: { cols_limit ≡ cond flipped matrix.now.height matrix.now.width },
     ghost vertical: { top + height ≤ rows_limit },
     ghost horizontal: { left + width ≤ cols_limit },
 }
@@ -115,5 +122,90 @@ impl<'a> MatrixView<'a> {
             return self.matrix.get(self.top + row, self.left + col);
         }
         None
+    }
+
+    /// Read a cell whose logical indices are already known to be in range.
+    #[inline(always)]
+    fn entry(&self, i: usize, j: usize) -> f64
+        requires inside { (i < self.now.height) × (j < self.now.width) }
+        ensures { result ≡ specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left i j }
+    {
+        let cells = self.matrix.data();
+        let width = self.matrix.cols();
+        if self.flipped {
+            return cells[(self.left + j) * width + (self.top + i)];
+        }
+        cells[(self.top + i) * width + (self.left + j)]
+    }
+
+    /// Copy exactly the visible rectangle in logical row order.
+    pub fn to_matrix(&self) -> Matrix
+        ensures {
+            tables.Holds self.now.height self.now.width (λ value. value)
+              (specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left) result
+        }
+    {
+        let mut out = Vec::new();
+        if self.width == 0 {
+            let Ok(empty) = Matrix::new(self.height, 0, out) else { unreachable!() };
+            return empty;
+        }
+        let mut i = 0usize;
+        while i < self.height {
+            let mut j = 0usize;
+            while j < self.width {
+                out.push(self.entry(i, j));
+                j += 1;
+            }
+            i += 1;
+        }
+        let Ok(matrix) = Matrix::new(self.height, self.width, out) else { unreachable!() };
+        matrix
+    }
+
+    fn row_product(&self, i: usize, vector: &[f64]) -> MaybeNan<f64>
+        requires inside { i < self.now.height }
+        requires paired { self.now.width ≡ length vector.now }
+        ensures {
+            result ≡ tables.dotted (specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left i)
+              (tables.item vector.now) self.now.width
+        }
+    {
+        let mut sum = MaybeNan::new(0.0);
+        let mut k = 0usize;
+        while k < self.width {
+            sum = sum + MaybeNan::new(self.entry(i, k)) * MaybeNan::new(vector[k]);
+            k += 1;
+        }
+        sum
+    }
+
+    /// Multiply directly by a column, in logical row and column order.
+    pub fn apply(&self, vector: &[f64]) -> Result<Vec<f64>, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it
+              → (length it ≡ self.now.height)
+                × ((i : ℕ) → i < self.now.height
+                    → tables.number (tables.item it i) ≡ tables.dotted
+                        (specs.grid self.now.matrix.now self.now.flipped self.now.top self.now.left i)
+                        (tables.item vector.now) self.now.width)
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ tables.pair_fault self.now.width (length vector.now) ≡ Some error
+              | Ok _ ↦ tables.pair_fault self.now.width (length vector.now) ≡ None
+              ]
+        }
+    {
+        if self.width != vector.len() {
+            return Err(Error::Shape);
+        }
+        let mut out = Vec::with_capacity(self.height);
+        let mut i = 0usize;
+        while i < self.height {
+            out.push(plain(self.row_product(i, vector)));
+            i += 1;
+        }
+        Ok(out)
     }
 }

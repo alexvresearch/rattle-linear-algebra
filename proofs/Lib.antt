@@ -1,1 +1,109 @@
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs as specs
+use Rattle.matrices.specs as tables
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.matrices.specs.Cells use Filled, filled-cell
+from RattleGenerated.Prelude use Some
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Arithmetic use add, mul
+from native.List use get_elem?, get_elem?-eq-get_or, get_or-append, get_or-append_right, length, length-append
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append)
+
+pub impl-MatrixView-a-to_matrix-loop-j-preserved : goal.impl-MatrixView-a-to_matrix-loop-j-preserved-goal
+impl-MatrixView-a-to_matrix-loop-j-preserved known =
+    let self = known.args.self.now in
+    let grid = specs.grid self.matrix.now self.flipped self.top self.left in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let test = known.loop-j-test.is in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. Filled self.width (λ value. value) grid i it known.borrow-push.new) (sym next)
+        (subst (Filled self.width (λ value. value) grid i (suc j)) (sym known.push.ensures.value)
+          (filled-cell self.width (λ value. value) grid i j known.loop-j.out known.entry.result test
+            known.loop-j.invariant.done known.entry.ensures.value));
+    }
+
+read : (list : List Float) (i : ℕ) (x : Float) → get_elem? list i ≡ Some x → tables.item list i ≡ x
+read list i x at =
+    let same = get_elem?-eq-get_or list tables.nought (at_bound list i at) in grind only (same, at)
+
+pub impl-MatrixView-a-entry-returns-then-flipped : goal.impl-MatrixView-a-entry-returns-then-flipped-goal
+impl-MatrixView-a-entry-returns-then-flipped known =
+    let self = known.args.self.now in
+    let row = self.left + known.args.j in
+    let col = self.top + known.args.i in
+    sym (read known.data-cells.result.now (row * known.cols-width.result + col) known.element-cells.value known.element-cells.is)
+      ∙ ap₂ (λ w list. tables.cells w list row col) known.cols-width.ensures.value known.data-cells.ensures.value
+      ∙ ap (λ flag. specs.grid self.matrix.now flag self.top self.left known.args.i known.args.j) (sym known.if-flipped.is)
+
+pub impl-MatrixView-a-entry-returns : goal.impl-MatrixView-a-entry-returns-goal
+impl-MatrixView-a-entry-returns known =
+    let self = known.args.self.now in
+    let row = self.top + known.args.i in
+    let col = self.left + known.args.j in
+    sym (read known.data-cells.result.now (row * known.cols-width.result + col) known.element-cells.value known.element-cells.is)
+      ∙ ap₂ (λ w list. tables.cells w list row col) known.cols-width.ensures.value known.data-cells.ensures.value
+      ∙ ap (λ flag. specs.grid self.matrix.now flag self.top self.left known.args.i known.args.j) (sym known.if-flipped.is)
+
+before-or-at : (k j : ℕ) → k < suc j → (k < j) ⊎ (k ≡ j)
+before-or-at k j less = omega only less
+
+-- One more item of a list whose items are known.
+longer-by : (Is : ℕ → Float → Type 0) (list new : List Float) (x : Float) (k k-new : ℕ) → k-new ≡ k + 1 → new ≡ list ++ x ∷ []
+    → length list ≡ k → ((i : ℕ) → i < k → Is i (tables.item list i)) → Is k x
+    → (length new ≡ k-new) × ((i : ℕ) → i < k-new → Is i (tables.item new i))
+longer-by Is list new x k k-new next push long before now =
+    ( ap length push ∙ joined ∙ omega only (long, next)
+    , λ i less. elim (before-or-at i k (omega only (less, next))) [
+        | inl under ↦ subst (Is i) (sym (ap (λ it. tables.item it i) push ∙ get_or-append list (x ∷ []) tables.nought i (omega only (under, long)))) (before i under)
+        | inr same ↦
+            let past : length list ≤ i = omega only (same, long) in
+            let offset : i - length list ≡ 0 = omega only (same, long) in
+            subst (Is i)
+              (sym (ap (λ it. tables.item it i) push ∙ get_or-append_right list (x ∷ []) tables.nought i past ∙ ap (tables.item (x ∷ [])) offset))
+              (subst (λ it. Is it x) (sym same) now)
+        ] )
+  where
+    joined : length (list ++ x ∷ []) ≡ length list + 1
+    joined = length-append list (x ∷ [])
+
+pub impl-MatrixView-a-row_product-loop-k-preserved : goal.impl-MatrixView-a-row_product-loop-k-preserved-goal
+impl-MatrixView-a-row_product-loop-k-preserved known =
+    let self = known.args.self.now in
+    let row = specs.grid self.matrix.now self.flipped self.top self.left known.args.i in
+    let vector = known.args.vector.now in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let test = known.loop-k-test.is in
+    record {
+      inside = omega only (test, next);
+      done = known.sum.is
+        ∙ ap₂ (add binary64) known.loop-k.invariant.done
+            (ap₂ (mul binary64) (known.new.ensures.value ∙ ap tables.number known.entry.ensures.value)
+              (known.new-2.ensures.value ∙ ap tables.number (sym (read vector k known.element-vector.value known.element-vector.is))))
+        ∙ sym (ap (tables.dotted row (tables.item vector)) next);
+    }
+
+pub impl-MatrixView-a-apply-loop-i-preserved : goal.impl-MatrixView-a-apply-loop-i-preserved-goal
+impl-MatrixView-a-apply-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let self = known.args.self.now in
+    let grid = specs.grid self.matrix.now self.flipped self.top self.left in
+    let vector = known.args.vector.now in
+    let i = known.loop-i.i in
+    let test = known.loop-i-test.is in
+    let next = known.i.is in
+    let more = longer-by (λ k x. tables.number x ≡ tables.dotted (grid k) (tables.item vector) self.width)
+      known.loop-i.out known.borrow-push.new known.plain.result i known.i.result next known.push.ensures.value
+      old.long old.done (known.plain.ensures.value ∙ known.row_product.ensures.value) in
+    record { inside = omega only (test, next); long = more.0; done = more.1; }

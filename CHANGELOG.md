@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Multiply a borrowed rectangle or transpose by a vector with
+  `MatrixView::apply`. Use `MatrixView::to_matrix` for an owned copy.
+  See the [sensor example](examples/window.rt).
+
 - Add [`MatrixView`](API.md#matrix-views) to slice, transpose and read
   rectangles without copying cells.
 
