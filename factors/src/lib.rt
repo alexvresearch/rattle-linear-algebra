@@ -950,6 +950,38 @@ fn replay_windows(work: &mut [Scalar], by: &[f64], order: &[usize], size: usize,
     }
 }
 
+fn band_value(values: &[f64], i: usize) -> f64
+    requires inside { i < length values.now }
+    ensures { result ≡ tables.item values.now i }
+{
+    values[i]
+}
+
+/// Form three slots per row, leaving space for a second upper diagonal
+/// after exchanges. No dense coefficient matrix is needed.
+fn three_bands(lower: &[f64], diagonal: &[f64], upper: &[f64]) -> Result<Matrix, Error>
+    ensures packed { (it : _) → result ≡ Ok it → specs.Three lower.now diagonal.now upper.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.ThreeFault lower.now diagonal.now upper.now error }
+{
+    let size = diagonal.len();
+    let count = span(size);
+    if lower.len() != count || upper.len() != count {
+        return Err(Error::Shape);
+    }
+    let Some(area) = size.checked_mul(3) else {
+        return Err(Error::Shape);
+    };
+    let mut cells = Vec::with_capacity(area);
+    let mut i = 0usize;
+    while i < size {
+        cells.push(if i > 0 { band_value(lower, i - 1) } else { 0. });
+        cells.push(band_value(diagonal, i));
+        cells.push(if i < upper.len() { band_value(upper, i) } else { 0. });
+        i += 1;
+    }
+    Matrix::new(size, 3, cells)
+}
+
 /// Reusable LU factors for a square system with a band on each side of
 /// the diagonal. Pivot searches stay inside the lower band.
 #[derive(Clone, Debug, Drop)]
@@ -965,6 +997,34 @@ pub struct BandLu {
 }
 
 impl BandLu {
+    /// Factor a tridiagonal system with adjacent row pivoting. Each outer
+    /// slice has one fewer entry than the diagonal, or none for size zero.
+    pub fn from_tridiagonal(lower: &[f64], diagonal: &[f64], upper: &[f64]) -> Result<Self, Error>
+        ensures factored {
+            (it : _) → result ≡ Ok it
+              → (it.lower ≡ 1) × (it.upper.height ≡ length diagonal.now) × (it.upper.width ≡ 3)
+                × (length it.upper.values ≡ length diagonal.now * 3) × (length it.by ≡ length diagonal.now)
+                × (length it.order ≡ length diagonal.now) × specs.Finite it.upper.values
+                × ((bands : _) × specs.Three lower.now diagonal.now upper.now bands
+                    × window.Factored bands 1 it.upper it.by it.order)
+        }
+        ensures adjacent { (it : _) → result ≡ Ok it → specs.Adjacent it.order it.upper.height }
+        ensures told { (error : _) → result ≡ Err error → specs.PivotFailure lower.now diagonal.now upper.now error }
+    {
+        let bands = three_bands(lower, diagonal, upper)?;
+        Self::new(&bands, 1)
+    }
+
+    /// Row selected at each step before the swap, in the current row order.
+    pub fn pivot_rows(&self) -> &[usize]
+        ensures { result.now ≡ self.now.order }
+    { &self.order }
+
+    /// Upper triangle in compact form, starting with the diagonal in each row.
+    pub fn upper_band(&self) -> &Matrix
+        ensures { result.now ≡ self.now.upper }
+    { &self.upper }
+
     /// Slot `lower` holds the diagonal. Slots to its left and right hold
     /// the earlier and later columns of that row, in ascending order.
     /// Ignore slots outside the system, even if they contain NaNs.
@@ -972,6 +1032,11 @@ impl BandLu {
         ensures factored {
             (it : _) → result ≡ Ok it → (it.lower ≡ lower)
               × window.Factored bands.now lower it.upper it.by it.order × specs.Finite it.upper.values
+        }
+        ensures storage {
+            (it : _) → result ≡ Ok it
+              → (length it.upper.values ≡ bands.now.height * bands.now.width)
+                × (length it.by ≡ bands.now.height * lower) × (length it.order ≡ bands.now.height)
         }
         ensures told { (error : _) → result ≡ Err error → specs.WindowFailure bands.now lower error }
     {

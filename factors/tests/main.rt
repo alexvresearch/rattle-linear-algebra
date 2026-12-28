@@ -110,6 +110,69 @@ fn triangular_solves() {
     assert_eq!(solve_upper(&huge, &[1.0, 1e200]).unwrap_err(), Error::NonFinite);
 }
 
+fn pivoted_tridiagonal() {
+    let pivoted = BandLu::from_tridiagonal(&[3., 6.], &[0., 1., 1.], &[2., 4.]).unwrap();
+    let loads = Matrix::new(3, 2, vec![4., 6., 17., 8., 15., 20.]).unwrap();
+    assert_eq!(pivoted.pivot_rows(), &[1usize, 2, 2][..]);
+    assert_eq!(pivoted.upper_band().get(0, 2), Some(4.));
+    let expected = [1., -1., 2., 3., 3., 2.];
+    let solved = pivoted.solve(&loads).unwrap();
+    for i in 0..6 { assert!(near(solved.data()[i], expected[i])); }
+    let none = Matrix::new(3, 0, vec![]).unwrap();
+    assert_eq!(pivoted.solve(&none).unwrap(), none);
+    let empty = BandLu::from_tridiagonal(&[], &[], &[]).unwrap();
+    let blank = Matrix::new(0, 2, vec![]).unwrap();
+    assert_eq!(empty.solve(&blank).unwrap(), blank);
+    assert_eq!(pivoted.solve(&blank).unwrap_err(), Error::Shape);
+    assert_eq!(BandLu::from_tridiagonal(&[1.], &[0.], &[]).unwrap_err(), Error::Shape);
+    assert_eq!(BandLu::from_tridiagonal(&[], &[f64::NAN], &[1.]).unwrap_err(), Error::Shape);
+    assert_eq!(BandLu::from_tridiagonal(&[], &[-0.], &[]).unwrap_err(), Error::Singular);
+    assert_eq!(BandLu::from_tridiagonal(&[1.], &[1., 1.], &[1.]).unwrap_err(), Error::Singular);
+    assert_eq!(BandLu::from_tridiagonal(&[f64::NAN], &[1., 1.], &[1.]).unwrap_err(), Error::NonFinite);
+    assert_eq!(BandLu::from_tridiagonal(&[0.], &[1., 1.], &[f64::INFINITY]).unwrap_err(), Error::NonFinite);
+    let single = BandLu::from_tridiagonal(&[], &[0.5], &[]).unwrap();
+    assert_eq!(single.solve(&Matrix::new(1, 1, vec![1e308]).unwrap()).unwrap_err(), Error::NonFinite);
+    let tie = BandLu::from_tridiagonal(&[-2.], &[2., 3.], &[1.]).unwrap();
+    assert_eq!(tie.pivot_rows(), &[0usize, 1][..]);
+
+    // Each pivot but the last exchanges rows. An odd size instead
+    // leaves a singular final row after the same sequence of swaps.
+    for n in 2usize..13 {
+        let lower = vec![2.; n - 1];
+        let diagonal = vec![0.; n];
+        let upper = vec![1.; n - 1];
+        let mut cells = vec![0.; n * n];
+        for i in 1..n {
+            cells[i * n + i - 1] = 2.;
+            cells[(i - 1) * n + i] = 1.;
+        }
+        let dense = Matrix::new(n, n, cells).unwrap();
+        let result = BandLu::from_tridiagonal(&lower, &diagonal, &upper);
+        if n % 2 == 1 {
+            assert_eq!(result.unwrap_err(), Error::Singular);
+            assert_eq!(Lu::new(&dense).unwrap_err(), Error::Singular);
+        } else {
+            let factor = result.unwrap();
+            let reference = Lu::new(&dense).unwrap();
+            assert_eq!(factor.size(), n);
+            assert_eq!(factor.upper_band().data().len(), n * 3);
+            for i in 0..n - 1 {
+                assert_eq!(factor.pivot_rows()[i], i + 1);
+                if i + 2 < n { assert_eq!(factor.upper_band().get(i, 2), Some(1.)); }
+            }
+            assert_eq!(factor.pivot_rows()[n - 1], n - 1);
+            for width in 1usize..4 {
+                let mut values = Vec::new();
+                for k in 0..n * width { values.push((k as f64 - 2.5) / 7.); }
+                let rhs = Matrix::new(n, width, values).unwrap();
+                let expected = reference.solve_matrix_finite(&rhs).unwrap();
+                let actual = factor.solve(&rhs).unwrap();
+                for k in 0..n * width { assert!(near(actual.data()[k], expected.data()[k])); }
+            }
+        }
+    }
+}
+
 fn tridiagonal_solves() {
     let factor = TridiagonalLu::new(&[2.0, -4.0], &[4.0, 5.0, 4.0], &[2.0, -2.0]).unwrap();
     assert_eq!(factor.size(), 3);
@@ -516,6 +579,7 @@ fn main() {
     triangular_band_edges();
     compare_triangular_bands();
     long_triangular_bands();
+    pivoted_tridiagonal();
     tridiagonal_solves();
     triangular_solves();
 

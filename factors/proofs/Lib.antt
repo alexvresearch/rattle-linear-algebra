@@ -8,7 +8,7 @@ use Rattle.factors.specs as specs
 use Rattle.factors.specs.Window as window
 from Rattle.core.specs.Numbers.F64 use abs
 use Rattle.matrices.specs as tables
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.factors.crate.proofs.Triangles use
@@ -1553,3 +1553,43 @@ triangle_columns-loop-j-preserved known =
                 ∙ known.write_column.ensures.done i (omega only (long, row)))
         ];
     }
+
+pub band_value-returns : goal.band_value-returns-goal
+band_value-returns known =
+    sym (read known.args.values.now known.args.i known.element-values.value known.element-values.is)
+
+-- Each further comparison either keeps the earlier winner or takes
+-- the last candidate. No column can select a row beyond the search.
+winner-bounds : (flag : Bool) (k count p : ℕ)
+    → (k ≤ p) × (p ≤ k + (count - 1))
+    → (k ≤ cond flag (k + count) p) × (cond flag (k + count) p ≤ k + (suc count - 1))
+winner-bounds true k count p old = (omega, omega)
+winner-bounds false k count p old = (old.0, omega only old.1)
+
+best-bounds : (work : List Float) (width k count : ℕ)
+    → (k ≤ window.best work width k count) × (window.best work width k count ≤ k + (count - 1))
+best-bounds work width k zero = (omega, omega)
+best-bounds work width k (suc count) =
+    let p = window.best work width k count in
+    let test = lt (abs (tables.cells width work p 0)) (abs (tables.cells width work (k + count) 0)) in
+    winner-bounds test k count p (best-bounds work width k count)
+
+pub impl-BandLu-from_tridiagonal-returns-clause-adjacent : goal.impl-BandLu-from_tridiagonal-returns-clause-adjacent-goal
+impl-BandLu-from_tridiagonal-returns-clause-adjacent known it is k inside =
+    let bands = known.in_ok-bands.field-0 in
+    let factor = (known.new.ensures.factored it is).1 in
+    let work = (window.rounds (window.initial bands 1) bands.height bands.width 1 k).0 in
+    let bounds = best-bounds work bands.width k (window.limit bands.height 1 k - k) in
+    let picked = factor.5 k (omega only (factor.1, inside)) in
+    (omega only (picked, bounds.0), omega only (picked, bounds.1), omega only (picked, bounds.1, inside, factor.1))
+
+pub impl-BandLu-from_tridiagonal-returns-clause-factored : goal.impl-BandLu-from_tridiagonal-returns-clause-factored-goal
+impl-BandLu-from_tridiagonal-returns-clause-factored known it is =
+    let bands = known.in_ok-bands.field-0 in
+    let input = known.three_bands-bands.ensures.packed bands known.in_ok-bands.is in
+    let result = known.new.ensures.factored it is in
+    let storage = known.new.ensures.storage it is in
+    (result.0, result.1.1 ∙ input.1, result.1.2 ∙ input.2,
+     storage.0 ∙ ap₂ (λ n w. n * w) input.1 input.2,
+     omega only (storage.1, input.1), storage.2 ∙ input.1, result.2,
+     (bands, input, result.1))

@@ -339,3 +339,12 @@ triangle_columns = record {
     done : specs.SolvedColumns now.upper now.matrix.now now.target.now now.out.old now.j;
   };
 }
+
+abbrev pub three_bands : goal.three_bands-given {0}
+three_bands = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.cells ≡ now.i * 3;
+    done : now.cells ≡ specs.three_rows now.lower.now now.diagonal.now now.upper.now now.i;
+  };
+}

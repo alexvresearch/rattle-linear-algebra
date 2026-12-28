@@ -1,0 +1,19 @@
+//! Two load cases for a chain whose first equation needs a row exchange.
+use linear_algebra::{BandLu, Matrix};
+
+fn main() {
+    // 2y = a, 3x + y + 4z = b, 6y + z = c.
+    let system = BandLu::from_tridiagonal(&[3., 6.], &[0., 1., 1.], &[2., 4.]).unwrap();
+    // The first exchange moves 4 into the second superdiagonal.
+    assert_eq!(system.pivot_rows(), &[1usize, 2, 2][..]);
+    assert_eq!(system.upper_band().get(0, 2), Some(4.));
+    let loads = Matrix::new(3, 2, vec![4., 6., 17., 8., 15., 20.]).unwrap();
+    let answers = system.solve(&loads).unwrap();
+    for i in 0..system.size() {
+        let row = answers.row(i);
+        println!("unknown {}: {:.3} {:.3}", i + 1, row[0], row[1]);
+    }
+    let revised = Matrix::new(3, 1, vec![2., 12., 8.]).unwrap();
+    let x = system.solve(&revised).unwrap();
+    println!("revised: {:.3} {:.3} {:.3}", x.data()[0], x.data()[1], x.data()[2]);
+}

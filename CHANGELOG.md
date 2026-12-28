@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `BandLu::from_tridiagonal` for [three diagonals with row exchanges](examples/pivoted.rt).
+  Inspect the chosen rows with `pivot_rows` and the upper factor with `upper_band`.
+
 - Multiply two borrowed rectangles with `MatrixView::multiply`. Either
   input can be transposed. See the [Gram matrix example](examples/gram.rt).
 

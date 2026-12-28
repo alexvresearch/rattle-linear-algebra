@@ -131,8 +131,8 @@ the multiplier `m[k] = lower[k] / p[k]` and the next pivot
 `p[k + 1] = diagonal[k + 1] - m[k] * upper[k]`. The first invalid pivot
 in row order determines the error. Infinity or NaN gives `NonFinite`,
 either signed zero gives `Singular`. A nonsingular matrix can still require
-a row exchange. Use [`BandLu`](#general-bands) for pivoting
-in compact storage. A tiny finite pivot passes this check and can amplify
+a row exchange. Use [the pivoted constructor](#pivoted-tridiagonal-systems)
+in that case. A tiny finite pivot passes the zero check and can amplify
 rounding error.
 
 `solve` checks the target length first (`Shape`). Forward substitution starts
@@ -142,6 +142,26 @@ Back substitution divides the last `y` by its pivot, then computes
 Each arithmetic operation rounds to `f64`. Any infinite or NaN entry of
 the solution gives `NonFinite`.
 
+### Pivoted tridiagonal systems
+
+On `main` after 0.2.1, `BandLu::from_tridiagonal(&lower, &diagonal, &upper)`
+accepts the same three slices. The result is a reusable [`BandLu`](#general-bands).
+Pass a target `Matrix` to `solve`, with one column per right-hand side.
+See the [row exchange example](examples/pivoted.rt).
+
+The constructor returns `Shape` for incorrect band lengths or if `3 * n`
+overflows `usize`. Each pivot search compares the current row with the
+next one when it exists. The larger absolute value wins, with ties going
+to the current row. A nonfinite candidate gives `NonFinite`. A column
+with no nonzero candidate gives `Singular`. After elimination, a nonfinite
+upper factor gives `NonFinite`.
+
+A swap can move a coefficient two columns above the diagonal. The factor
+keeps three upper slots per row for the diagonal and its next two entries,
+plus one multiplier slot and one pivot index per row. Factorization and
+storage are linear in `n`. Each solve takes linear work per target column.
+Zero rows and zero target columns are supported.
+
 ## General bands
 
 Available on `main` after `0.2.1`. The [plate example](examples/plate.rt)
@@ -150,6 +170,9 @@ solves a five-diagonal system for two columns of edge temperatures.
 | Call | Result |
 | --- | --- |
 | `BandLu::new(&bands, lower)` | Reusable factors with partial pivoting inside the band. |
+| `BandLu::from_tridiagonal(&lower, &diagonal, &upper)` | Factor three unpadded slices with adjacent row exchanges. |
+| `pivot_rows()` | Zero-based row selected at each step in the current row order, before that swap. |
+| `upper_band()` | Borrow the upper factor in [upper band layout](#triangular-bands), with its diagonal at offset zero. |
 | `size()` | The number of equations. |
 | `solve(&target)` | One solution per column, with the same shape as the target. The factors and target stay unchanged. |
 

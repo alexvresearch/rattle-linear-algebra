@@ -20,7 +20,7 @@ floats in [Rattle](https://github.com/anthropics/rattle).
 
 - **Square systems** with `Lu`, plus inverses and determinants
 - **Banded systems** with row swaps and multiple targets using [`BandLu`](API.md#general-bands) on `main`
-- **Tridiagonal systems** stored as three slices with [`TridiagonalLu`](API.md#tridiagonal-systems) on `main`
+- **Tridiagonal systems** from [three slices](API.md#tridiagonal-systems) with optional row exchanges on `main`
 - **Symmetric, positive definite systems** with `Cholesky`
 - **Triangular systems** with one or more target columns using
   [dense triangles](API.md#triangular-systems) or [compact bands](API.md#triangular-bands) on `main`
@@ -87,6 +87,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | --- | --- |
 | Find the currents in a circuit | [Quick start](examples/quickstart.rt) |
 | Find steady temperatures on a plate (main) | [General bands](examples/plate.rt) |
+| Solve a tridiagonal system with a zero leading pivot (main) | [Row exchanges](examples/pivoted.rt) |
 | Find temperatures along a rod (main) | [Tridiagonal systems](examples/tridiagonal.rt) |
 | Recover weekly counts from running totals (main) | [Triangular systems](examples/triangular.rt) |
 | Recover daily orders for two shops from rolling totals (main) | [Triangular bands](examples/rolling.rt) |

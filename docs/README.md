@@ -8,6 +8,7 @@
 | --- | --- |
 | As many equations as unknowns | `Lu` |
 | Several diagonals on either side or a need for row swaps in a band (`main` after `0.2.1`) | [`BandLu`](../API.md#general-bands) |
+| Three adjacent diagonals where a row exchange may be needed (`main` after `0.2.1`) | [`BandLu::from_tridiagonal`](../API.md#pivoted-tridiagonal-systems) |
 | Three adjacent diagonals and no need for row swaps (`main` after `0.2.1`) | `TridiagonalLu` |
 | A dense triangular system (`main` after `0.2.1`) | `solve_lower` or `solve_upper` for a vector, `solve_lower_matrix` or `solve_upper_matrix` for several columns |
 | A triangular band with one or more target columns (`main` after `0.2.1`) | `solve_lower_band` or `solve_upper_band` |
@@ -44,6 +45,22 @@ The interior temperatures are 20, 40 and 60 degrees in the morning,
 then 50, 40 and 30 in the evening. Run the [example](../examples/tridiagonal.rt)
 with `./run examples/tridiagonal.rt` on `main`. The [pivot checks](../API.md#tridiagonal-systems)
 allow negative pivots but stop on zero because the method never swaps rows.
+
+### When the first diagonal entry is zero
+
+Consider the equations `2y = a`, `3x + y + 4z = b` and `6y + z = c`.
+The first equation has no `x` term. Pivoting brings the second equation
+to the top and preserves the coefficient of `z` in the second superdiagonal.
+
+```rust
+let system = BandLu::from_tridiagonal(&[3., 6.], &[0., 1., 1.], &[2., 4.]).unwrap();
+let loads = Matrix::new(3, 2, vec![4., 6., 17., 8., 15., 20.]).unwrap();
+let answers = system.solve(&loads).unwrap();
+```
+
+The columns give `(1, 2, 3)` and `(-1, 3, 2)`. Run
+[`./run examples/pivoted.rt`](../examples/pivoted.rt) to inspect the swaps
+and solve a revised load with the same factors.
 
 ## Solve a banded system
 
