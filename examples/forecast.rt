@@ -1,0 +1,19 @@
+//! Each unit of output in one industry needs a quarter unit from the other.
+//! Solve (I - A) x = demand for two months, then reuse the factors for a revision.
+use linear_algebra::{Lu, Matrix};
+
+fn main() {
+    let system = Matrix::new(2, 2, vec![1.0, -0.25, -0.25, 1.0]).unwrap();
+    let factor = Lu::new(&system).unwrap();
+    let demand = Matrix::new(2, 2, vec![70.0, 15.0, 20.0, 60.0]).unwrap();
+    let production = factor.solve_matrix_finite(&demand).unwrap();
+    let balance = system.multiply(&production).unwrap().subtract(&demand).unwrap();
+    assert!(balance.norm() < 1e-10);
+    for row in 0..2 {
+        let months = production.row(row);
+        println!("industry {}: {:.2} {:.2}", row + 1, months[0], months[1]);
+    }
+    let revised = factor.solve_finite(&[45.0, 45.0]).unwrap();
+    assert_eq!(revised, vec![60.0, 60.0]);
+    println!("revised second month: {:.2} {:.2}", revised[0], revised[1]);
+}

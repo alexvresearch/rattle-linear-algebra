@@ -118,14 +118,29 @@ let monday = factor.solve(&first)?;
 let tuesday = factor.solve(&second)?;
 ```
 
+On `main` after 0.2.1, switch to `solve_finite` and `solve_matrix_finite`
+to catch overflow or NaN before using the result. Both report
+`Error::NonFinite` if even one result is infinite or NaN.
+
+Run [the production forecast](../examples/forecast.rt) with
+`./run examples/forecast.rt`. Each row is an industry and each column is a
+month. The example solves for both months together, checks the balance
+against demand, then reuses the factor for one revised month.
+
+```text
+industry 1: 80.00 32.00
+industry 2: 40.00 68.00
+revised second month: 60.00 60.00
+```
+
 You rarely need the inverse. `solve` does less work and rounds less often.
 
 ## Judge an answer
 
 Each floating-point operation rounds to `f64`. A matrix that is close to singular
-can turn small errors into large ones. Check each entry with `is_finite()`
-first. The [square system solvers](../API.md#square-systems) can return
-infinity or NaN without an error.
+can turn small errors into large ones. When using the original
+[`Lu::solve` or `Lu::solve_matrix`](../API.md#square-systems), check each
+entry with `is_finite()` first.
 
 Put the answer back into the equations to see how well it fits.
 

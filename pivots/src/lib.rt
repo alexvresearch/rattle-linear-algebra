@@ -640,6 +640,52 @@ impl Lu {
         Matrix::new(self.size, target.cols(), solved(self, target.data(), target.cols()))
     }
 
+    /// Solve and reject any infinite or NaN answer.
+    pub fn solve_finite(&self, target: &[f64]) -> Result<Vec<f64>, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it
+              → specs.VectorAnswer self.now.size (specs.numbers self.now.size self.now.cells)
+                    (specs.place self.now.order) target.now it × specs.Finite it
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.SolveFault (length target.now) self.now.size
+                  ((out : _) × specs.VectorAnswer self.now.size (specs.numbers self.now.size self.now.cells)
+                      (specs.place self.now.order) target.now out × specs.Broken out) error
+              | Ok _ ↦ tables.pair_fault (length target.now) self.now.size ≡ None
+              ]
+        }
+    {
+        let out = self.solve(target)?;
+        if !all_finite(&out) {
+            return Err(Error::NonFinite);
+        }
+        Ok(out)
+    }
+
+    /// Solve all columns, rejecting the whole batch if any answer is infinite or NaN.
+    pub fn solve_matrix_finite(&self, target: &Matrix) -> Result<Matrix, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it
+              → specs.MatrixAnswer self.now.size (specs.numbers self.now.size self.now.cells)
+                    (specs.place self.now.order) target.now it × specs.Finite it.values
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.SolveFault target.now.height self.now.size
+                  ((out : _) × specs.MatrixAnswer self.now.size (specs.numbers self.now.size self.now.cells)
+                      (specs.place self.now.order) target.now out × specs.Broken out.values) error
+              | Ok _ ↦ tables.pair_fault target.now.height self.now.size ≡ None
+              ]
+        }
+    {
+        let out = self.solve_matrix(target)?;
+        if !all_finite(out.data()) {
+            return Err(Error::NonFinite);
+        }
+        Ok(out)
+    }
+
     /// The matrix whose product with this one is the identity.
     pub fn inverse(&self) -> Matrix
         ensures size { (result.height ≡ self.now.size) × (result.width ≡ self.now.size) }

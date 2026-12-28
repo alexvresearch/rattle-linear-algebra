@@ -1,9 +1,10 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from Rattle.matrices.specs use Grid, cell, cells, item, nought, number, one
+from Rattle.matrices.specs use Grid, cell, cells, item, nought, number, one, pair_fault
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NonFinite, Shape, Singular
+from RattleGenerated.Prelude use None, Some
 from RattleIeee.Arithmetic use div, mul, sub
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use lt
@@ -203,3 +204,26 @@ abbrev pub Tail : (from to : ℕ) → List Float → Grid → Type 0
 Tail from to stash rows =
     (n m c : ℕ) → from + n * 36 + 16 ≤ to → to < from + n * 36 + 36 → m < 6 → c < 16
     → item stash (n * 216 + m * 16 + c) ≡ rows m (from + n * 36 + c)
+
+abbrev pub Finite : List Float → Type 0
+Finite out = (k : ℕ) → k < length out → is_finite (item out k) ≡ true
+
+abbrev pub Broken : List Float → Type 0
+Broken out = (k : ℕ) × (k < length out) × (is_finite (item out k) ≡ false)
+
+abbrev pub VectorAnswer : ℕ → Grid → (ℕ → ℕ) → List Float → List Float → Type 0
+VectorAnswer size grid order target out =
+    (length out ≡ size) × Solves size grid order (λ i. number (item target i)) (λ i. number (item out i))
+
+abbrev pub MatrixAnswer : ℕ → Grid → (ℕ → ℕ) → Matrix → Matrix → Type 0
+MatrixAnswer size grid order target out =
+    (out.height ≡ size) × (out.width ≡ target.width)
+      × ((j : ℕ) → j < target.width → Solves size grid order
+          (λ i. number (cell target i j)) (λ i. number (cell out i j)))
+
+-- A bad shape precludes substitution. Otherwise a rejected solution must
+-- contain a nonfinite entry in the specified rounded result.
+abbrev pub SolveFault : ℕ → ℕ → Type 0 → Error → Type 0
+SolveFault count size broken error =
+    (pair_fault count size ≡ Some error)
+      ⊎ ((pair_fault count size ≡ None) × (error ≡ NonFinite) × broken)

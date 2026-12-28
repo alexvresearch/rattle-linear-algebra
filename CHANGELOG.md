@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `Lu::solve_finite` and `Lu::solve_matrix_finite`. Both return
+  `Error::NonFinite` for an infinite or NaN answer. The original solves
+  keep their behavior. See the [production forecast](examples/forecast.rt).
+
 - Advance through the packed pivot rows during LU factorization.
   Each 36-column update now reads from fixed offsets in the current
   block. The arithmetic order and solver are unchanged.

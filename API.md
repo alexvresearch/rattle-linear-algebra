@@ -41,6 +41,8 @@ factor to solve several systems with the same coefficients.
 | `Lu::new(&matrix)` | Factor a matrix. `Shape` if it is not square, `Singular` if a column has no pivot, `NonFinite` if a cell is or becomes infinite or NaN. |
 | `solve(&target)` | The vector whose product with the matrix is `target`. `Shape` if the length is wrong. |
 | `solve_matrix(&target)` | The same for every column of a matrix at once. |
+| `solve_finite(&target)` | Like `solve`, with a finite result check on `main` after 0.2.1. |
+| `solve_matrix_finite(&target)` | Like `solve_matrix`, with a finite result check on every column on `main` after 0.2.1. |
 | `inverse()` | The inverse. To solve a system, `solve` is faster and more exact. |
 | `determinant()` | The product of the pivots, with the sign of the row swaps. |
 | `size()`, `order()` | The number of rows, and the row of the matrix that each row came from. |
@@ -49,6 +51,13 @@ factor to solve several systems with the same coefficients.
 `Lu::solve`, `Lu::solve_matrix` and `Lu::inverse` can return infinite or NaN
 entries without an error. The `NonFinite` check in `Lu::new` covers only
 the factorization.
+
+The two checked solves return `Shape` first if the target length or row
+count differs from `size()`. They scan the result once and return
+`NonFinite` if any entry is infinite or NaN, even if all inputs were
+finite. A failure in one column rejects the entire batch. On success,
+every bit matches the corresponding unchecked solve. Empty results keep
+their original dimensions. See the [forecast example](examples/forecast.rt).
 
 `determinant(&matrix)` is a shortcut that also gives `0.0` for a singular
 matrix. Rounding can hide that a matrix is singular, so a tiny pivot or a very
