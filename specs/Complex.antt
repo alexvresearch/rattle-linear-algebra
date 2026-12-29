@@ -1,0 +1,53 @@
+-- Split real and imaginary planes. Every intermediate is a rounded matrix.
+mod Complex where
+use Rattle.matrices.specs as tables
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use NonFinite, Shape
+from Rattle.factors.specs use Broken
+from RattleGenerated.Prelude use Some
+from RattleIeee.Bits use of_bits
+from RattleIeee.Float use binary64
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub Invalid : Matrix → Matrix → Error → Type 0
+Invalid r i error =
+    ((error ≡ Shape) × ((r.height ≢ i.height) ⊎ (r.width ≢ i.width)))
+    ⊎ ((error ≡ NonFinite) × (r.height ≡ i.height) × (r.width ≡ i.width)
+       × (Broken r.values ⊎ Broken i.values))
+
+abbrev pub Flipped : Matrix → Matrix → Type 0
+Flipped a out = tables.Holds a.width a.height (λ x. x) (λ i j. tables.cell a j i) out
+
+abbrev pub Adjoint : Matrix → Matrix → Matrix → Matrix → Type 0
+Adjoint a b r i =
+    Flipped a r × ((t : Matrix) × Flipped b t
+      × tables.Holds t.height t.width tables.number
+        (λ p q. tables.times (tables.cell t p q) (of_bits binary64 13830554455654793216)) i)
+
+abbrev pub Times : Matrix → Matrix → Matrix → Type 0
+Times a b out = tables.Holds a.height b.width tables.number
+    (tables.product (tables.cell a) (tables.cell b) a.width) out
+
+abbrev pub Difference : Matrix → Matrix → Matrix → Type 0
+Difference a b out = tables.Holds a.height a.width tables.number
+    (λ p q. tables.minus (tables.cell a p q) (tables.cell b p q)) out
+
+abbrev pub Sum : Matrix → Matrix → Matrix → Type 0
+Sum a b out = tables.Holds a.height a.width tables.number
+    (λ p q. tables.plus (tables.cell a p q) (tables.cell b p q)) out
+
+abbrev pub Product : Matrix → Matrix → Matrix → Matrix → Matrix → Matrix → Type 0
+Product a b c d r i =
+    ((ac bd : Matrix) × Times a c ac × Times b d bd × Difference ac bd r)
+    × ((ad bc : Matrix) × Times a d ad × Times b c bc × Sum ad bc i)
+
+abbrev pub Failed : Matrix → Matrix → Matrix → Matrix → Error → Type 0
+Failed a b c d error =
+    (tables.product_fault a c ≡ Some error)
+    ⊎ ((tables.product_fault b d ≡ Some error)
+    ⊎ ((tables.product_fault a d ≡ Some error)
+    ⊎ ((tables.product_fault b c ≡ Some error)
+    ⊎ (((ac bd : Matrix) × Times a c ac × Times b d bd × (tables.same_fault ac bd ≡ Some error))
+    ⊎ (((ad bc : Matrix) × Times a d ad × Times b c bc × (tables.same_fault ad bc ≡ Some error))
+    ⊎ ((r i : Matrix) × Product a b c d r i × Invalid r i error))))))

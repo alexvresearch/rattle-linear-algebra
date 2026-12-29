@@ -14,6 +14,9 @@ use matrices::plain;
 use std::num::MaybeNan;
 
 ghost { use Rattle.squares.specs as fits };
+ghost { use Rattle.factors.specs as checked };
+ghost { use Rattle.linear_algebra.specs.Complex as complex };
+ghost { use Rattle.matrices.types as dense };
 ghost { use Rattle.matrices.specs as tables };
 ghost { from native.List use length };
 ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌ };
@@ -323,3 +326,84 @@ impl<'a> MatrixView<'a> {
 fn as_number(value: f64) -> MaybeNan<f64>
     ensures { result ≡ tables.number value }
 { MaybeNan::new(value) }
+
+fn finite_plane(cells: &[f64]) -> bool
+    ensures yes { result ≡ true → checked.Finite cells.now }
+    ensures no { result ≡ false → checked.Broken cells.now }
+{
+    let mut k = 0usize;
+    while k < cells.len() {
+        if !cells[k].is_finite() {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// A finite complex matrix with one real and one imaginary plane.
+#[derive(Clone, Debug, Drop)]
+pub struct ComplexMatrix {
+    real: Matrix,
+    imag: Matrix,
+    ghost paired: { (real.height ≡ imag.height) × (real.width ≡ imag.width) },
+    ghost finite: { checked.Finite real.values × checked.Finite imag.values },
+}
+
+impl ComplexMatrix {
+    /// Check shape first, then reject nonfinite components.
+    pub fn new(real: Matrix, imag: Matrix) -> Result<Self, Error>
+        ensures parts { (it : _) → result ≡ Ok it → (it.real ≡ real) × (it.imag ≡ imag) }
+        ensures told { (error : _) → result ≡ Err error → complex.Invalid real imag error }
+    {
+        if real.rows() != imag.rows() || real.cols() != imag.cols() {
+            return Err(Error::Shape);
+        }
+        if !finite_plane(real.data()) || !finite_plane(imag.data()) {
+            return Err(Error::NonFinite);
+        }
+        Ok(Self { real, imag })
+    }
+
+    pub fn real(&self) -> &Matrix
+        ensures { result.now ≡ self.now.real }
+    { &self.real }
+
+    pub fn imag(&self) -> &Matrix
+        ensures { result.now ≡ self.now.imag }
+    { &self.imag }
+
+    /// Transpose both planes, then negate the transposed imaginary part.
+    pub fn adjoint(&self) -> Result<Self, Error>
+        ensures parts { (it : _) → result ≡ Ok it → complex.Adjoint self.now.real self.now.imag it.real it.imag }
+        ensures told {
+            (error : _) → result ≡ Err error → (r i : dense.Matrix) × complex.Adjoint self.now.real self.now.imag r i × complex.Invalid r i error
+        }
+    {
+        let real = self.real.transpose();
+        let flipped = self.imag.transpose();
+        let imag = flipped.scale(-1.0);
+        Self::new(real, imag)
+    }
+
+    /// (A + iB)(C + iD) = (AC - BD) + i(AD + BC).
+    /// Each real product finishes before combining the two planes.
+    pub fn multiply(&self, right: &Self) -> Result<Self, Error>
+        ensures parts {
+            (it : _) → result ≡ Ok it
+              → complex.Product self.now.real self.now.imag right.now.real right.now.imag it.real it.imag
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → complex.Failed self.now.real self.now.imag right.now.real right.now.imag error
+        }
+    {
+        let ac = self.real.multiply(&right.real)?;
+        let bd = self.imag.multiply(&right.imag)?;
+        let real = ac.subtract(&bd)?;
+        let ad = self.real.multiply(&right.imag)?;
+        let bc = self.imag.multiply(&right.real)?;
+        let imag = ad.add(&bc)?;
+        Self::new(real, imag)
+    }
+}

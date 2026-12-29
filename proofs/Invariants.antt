@@ -8,6 +8,8 @@ use Rattle.squares.specs as fits
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from native.List use length
 from std.Path use ◌≡◌
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from std.Bool use true
 
 abbrev pub impl-MatrixView-a-to_matrix : goal.impl-MatrixView-a-to_matrix-given {0}
 impl-MatrixView-a-to_matrix = record {
@@ -95,5 +97,13 @@ impl-MatrixView-a-least_squares = record {
         (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left)
         (specs.grid now.target.now.matrix.now now.target.now.flipped now.target.now.top now.target.now.left) now.i)
       now.upper.cells;
+  };
+}
+
+abbrev pub finite_plane : goal.finite_plane-given {0}
+finite_plane = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.cells.now;
+    done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
   };
 }

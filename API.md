@@ -19,6 +19,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Matrices](#matrix) and [errors](#errors) | `Matrix`, `dot`, `norm`, `Error` |
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
+| Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
 | main | [Views](#matrix-views) and [repeated fits](#repeated-responses-with-the-same-design) | `MatrixView`, `Qr` |
 | main | [Add design rows in blocks](#blocked-qr) | `BlockedQr` |
 | main | [Tridiagonal](#tridiagonal-systems) and [banded](#general-bands) systems | `TridiagonalLu`, `BandLu`, `pack_scipy_banded` |
@@ -58,6 +59,35 @@ row exists. Without proofs nothing checks it.
 Two functions work on slices. `dot(a, b)` adds the products from left to right
 and returns `Shape` if the lengths differ. `norm(values)` is the Euclidean
 length. Both can overflow for very large numbers.
+
+## Complex matrices
+
+Unreleased. `ComplexMatrix` owns two dense `Matrix` values of the same
+shape. Each entry is the corresponding real value plus *i* times the
+imaginary value. See [Compare complex signals](docs/README.md#compare-complex-signals)
+for a complete Gram matrix example.
+
+| Call | Result |
+| --- | --- |
+| `ComplexMatrix::new(real, imag)` | Takes ownership of both parts. Checks dimensions first (`Error::Shape`), then rejects any infinity or NaN (`Error::NonFinite`). |
+| `z.real()`, `z.imag()` | Borrow the corresponding `&Matrix`. Read the dimensions with `z.real().rows()` and `z.real().cols()`. |
+| `z.adjoint()` | Returns a new matrix with both parts transposed and the transposed imaginary part multiplied by −1, including a sign change for zero. |
+| `z.multiply(&w)` | Returns the ordinary matrix product without conjugating either input. Incompatible inner dimensions or overflow of the output cell count give `Error::Shape`. |
+
+Construction, adjoint and multiplication return `Result<ComplexMatrix, Error>`.
+Both result parts must be finite. Empty dimensions are valid. An *m* × 0
+matrix times a 0 × *n* matrix gives an *m* × *n* matrix of complex zeros
+when the output fits.
+
+For inputs A + iB and C + iD, the implementation forms AC and BD, subtracts
+BD from AC, then forms AD and BC and adds them. Each real product uses
+`Matrix::multiply` with binary64 sums in increasing inner-index order.
+Rounding each real dot product before combining them can change cancellation
+and overflow. For example, multiplying the row [10²⁰ + 10²⁰i, 1] by the
+column [1 + i, 1] gives real part 0 because 10²⁰ + 1 rounds to 10²⁰ before
+the subtraction. Combining each complex term first would give 1.
+A nonfinite result in either part returns `Error::NonFinite`.
+Complex LU and Hermitian factorizations are outside this API.
 
 ## Matrix views
 

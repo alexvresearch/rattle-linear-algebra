@@ -6,6 +6,7 @@
 
 | You have | Use |
 | --- | --- |
+| Complex signal columns to compare (unreleased) | [`ComplexMatrix`](#compare-complex-signals) |
 | As many equations as unknowns | `Lu` |
 | Several diagonals on either side or a need for row swaps in a band (`main` after `0.2.1`) | [`BandLu`](../API.md#general-bands) |
 | Three adjacent diagonals where a row exchange may be needed (`main` after `0.2.1`) | [`BandLu::from_tridiagonal`](../API.md#pivoted-tridiagonal-systems) |
@@ -28,6 +29,57 @@
 `Cholesky::new`, `Eigen::new` and `symmetric_sqrt` use the diagonal and the
 cells below it. If you fill both halves of the matrix, check that they
 agree. These functions ignore the upper triangle.
+
+## Compare complex signals
+
+Unreleased. Suppose each column of X is a signal and each row is a sample.
+To measure the overlap of each pair, form the Gram matrix XᴴX. The adjoint
+on the left conjugates the first signal in each inner product. Its diagonal
+entries are the sums of squared magnitudes of the individual signals.
+
+```rust
+use linear_algebra::{ComplexMatrix, Matrix};
+
+fn main() {
+    let real = Matrix::new(2, 3, vec![1., 0., 4., 2., -5., 0.]).unwrap();
+    let imag = Matrix::new(2, 3, vec![2., -3., -1., -1., 3., 2.]).unwrap();
+    let x = ComplexMatrix::new(real, imag).unwrap();
+    let h = x.adjoint().unwrap();
+    let gram = h.multiply(&x).unwrap();
+    assert_eq!(gram.real().get(0, 0), Some(10.0));
+    assert_eq!(gram.real().get(0, 1), Some(-19.0));
+    assert_eq!(gram.imag().get(0, 1), Some(-2.0));
+    assert_eq!(gram.imag().get(1, 0), Some(2.0));
+}
+```
+
+The first two signals have inner product −19 − 2i. Reversing their order
+gives its complex conjugate. For a general product use `x.multiply(&y)`
+directly. To take the adjoint of a product, reverse the factor order,
+(XY)ᴴ = YᴴXᴴ. See the [arithmetic and error rules](../API.md#complex-matrices).
+
+### Check against NumPy
+
+From the repository root, run the [example](../examples/complex.rt) and
+pass its standard output to the [checker](../benches/complex.py). Python
+with NumPy is needed only for the comparison. Keep compiler diagnostics
+on standard error.
+
+```sh
+./run examples/complex.rt > complex.txt && python3 benches/complex.py < complex.txt
+```
+
+The checker compares all entries and dimensions with NumPy `complex128`.
+These small integer inputs give exact results for all three matrices.
+
+```text
+adjoint Frobenius residual 0.0
+product Frobenius residual 0.0
+gram Frobenius residual 0.0
+```
+
+Other inputs can round differently because the two implementations may
+combine terms in different orders.
 
 ## Solve a tridiagonal system
 
