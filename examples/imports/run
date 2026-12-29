@@ -1,0 +1,36 @@
+#!/bin/sh
+# Build a consumer from two sibling source checkouts.
+set -eu
+cd "$(dirname "$0")/../.."
+. ./toolchain.sh
+. ./crates.sh
+
+case "${1-}" in
+    dataframe|tensor) name=$1 ;;
+    *) echo "usage: examples/imports/run dataframe|tensor" >&2; exit 2 ;;
+esac
+parent=${RATTLE_IMPORTS:-..}
+other=rattle-$name
+test -f "$parent/$other/crates.sh" || { echo "missing $parent/$other/crates.sh" >&2; exit 1; }
+set -- "$other/crates.sh" "$other/src"
+for crate in $(cd "$parent/$other"; . ./crates.sh; echo "$names"); do
+    set -- "$@" "$other/$crate/src"
+done
+
+COPYFILE_DISABLE=1 tar -cf - crates.sh src $sources "examples/imports/$name.rt" -C "$parent" "$@" |
+    with_rattle sh -ec '
+        tar --no-same-owner --warning=no-unknown-keyword -xf -
+        . ./crates.sh
+        name=$1
+        set -- build --unproved --table-space 16777216 --crate-name app --output "$PWD/app" \
+            --library-crates core,os,access,heap,global,alloc,std
+        for dep in core os access heap global alloc std; do
+            set -- "$@" "$dep=$RATTLE_HOME/lib/std/$dep/$dep.rti"
+        done
+        # Tensor normally links a packaged copy of the same algebra crates.
+        # Use this checkout for both consumers.
+        extra=$(cd "rattle-$name"; . ./crates.sh; links | grep -Ev "^(matrices|pivots|rotations|spectra|singular)=")
+        rattle "$@" $(links) $extra \
+            "app=$PWD/examples/imports/$name.rt,core,os,std,linear_algebra,$name"
+        exec timeout -k 3s 120s "$PWD/app"
+    ' sh "$name"

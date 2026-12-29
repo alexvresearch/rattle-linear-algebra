@@ -82,6 +82,9 @@ penalty on every coefficient and pivot test as dense `least_squares`.
 For `n` features it reuses a buffer of `n + 1` values alongside the
 `n × (n + 1)` triangle. It never copies either input in full.
 
+See the [optional DataFrame and Tensor examples](examples/imports/README.md)
+for nullable measurements and strided feature columns.
+
 ## Square systems
 
 `Lu` works for any square matrix that is not singular. It chooses

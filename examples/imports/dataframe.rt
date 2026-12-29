@@ -1,0 +1,42 @@
+//! Fit temperature against elapsed time, skipping the sensor ID column.
+use dataframe::DataFrame;
+use linear_algebra::{Matrix, MatrixView, least_squares};
+
+fn main() {
+    let readings = DataFrame::new(vec![
+        (Some(0.), 73usize, Some(30.)),
+        (Some(2.), 73, Some(29.)),
+        (Some(4.), 73, Some(28.)),
+        (Some(6.), 73, Some(27.)),
+    ]);
+    let table = pack(&readings).unwrap();
+    let view = MatrixView::new(&table);
+    let features = view.slice(0, 0, table.rows(), 2).unwrap();
+    let response = view.slice(0, 2, table.rows(), 1).unwrap();
+    let fit = features.least_squares(&response, 0.).unwrap();
+    let dense = least_squares(&features.to_matrix(), response.to_matrix().data(), 0.).unwrap();
+    assert_eq!(fit[0].to_bits(), dense[0].to_bits());
+    assert_eq!(fit[1].to_bits(), dense[1].to_bits());
+    assert!((fit[0] - 30.).abs() < 1e-9);
+    assert!((fit[1] + 0.5).abs() < 1e-9);
+
+    let missing_time = DataFrame::new(vec![(None, 73usize, Some(30.))]);
+    let missing_temp = DataFrame::new(vec![(Some(0.), 73usize, Some(30.)), (Some(2.), 73, None)]);
+    assert!(pack(&missing_time).is_none());
+    assert!(pack(&missing_temp).is_none());
+    println!("temperature change: {:.2} degrees C per minute", fit[1]);
+}
+
+// Rows contain elapsed minutes, sensor ID and temperature. Reject the
+// entire table on a missing measurement so features and targets stay paired.
+fn pack(readings: &DataFrame<(Option<f64>, usize, Option<f64>)>) -> Option<Matrix> {
+    let mut cells = Vec::new();
+    for row in readings.rows() {
+        let Some(minutes) = row.0 else { return None };
+        let Some(temperature) = row.2 else { return None };
+        cells.push(1.);
+        cells.push(minutes);
+        cells.push(temperature);
+    }
+    Some(Matrix::new(readings.len(), 3, cells).unwrap())
+}
