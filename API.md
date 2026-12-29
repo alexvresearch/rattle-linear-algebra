@@ -4,6 +4,30 @@ Import from `linear_algebra`. Each function's [contract](CONTRIBUTING.md#proof-c
 is in the source next to it. Cells are `f64` and are stored row by row. Rows
 and columns count from zero.
 
+## Choose a version
+
+The table compares v0.2.1 with [main at 76855ed](https://github.com/alexvresearch/rattle-linear-algebra/tree/76855ed7baf02e1182f51e366c855270e6f026d5).
+For the release see the [v0.2.1 reference](https://github.com/alexvresearch/rattle-linear-algebra/blob/v0.2.1/API.md).
+These are the public names in [`src/lib.rt`](src/lib.rt). Import them
+from `linear_algebra`. Main includes all the v0.2.1 names.
+
+| Available from | Task | Imports |
+| --- | --- | --- |
+| v0.2.1 | [Matrices](#matrix) and [errors](#errors) | `Matrix`, `dot`, `norm`, `Error` |
+| v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
+| v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
+| main | [Views](#matrix-views) and [repeated fits](#repeated-responses-with-the-same-design) | `MatrixView`, `Qr` |
+| main | [Tridiagonal](#tridiagonal-systems) and [banded](#general-bands) systems | `TridiagonalLu`, `BandLu`, `pack_scipy_banded` |
+| main | [Dense triangles](#triangular-systems) | `solve_lower`, `solve_upper`, `solve_lower_matrix`, `solve_upper_matrix` |
+| main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
+| main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
+| main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
+
+A shared type can gain methods on main. For example, both versions have
+`Lu::solve` and `Lu::solve_matrix`. Only main has `Lu::solve_finite` and
+`Lu::solve_matrix_finite`. The [external circuit](docs/install.md#call-the-library-from-proved-code)
+uses the shared API.
+
 ## Matrix
 
 | Call | Result |
@@ -656,5 +680,20 @@ See the [sensor covariance example](examples/covariance.rt).
 
 ## Errors
 
-Every error is an `Error`: `Shape`, `NotPositive`, `Singular`, `NonFinite`,
-`InvalidPenalty` or `NoConvergence`. It can be copied and compared.
+Both versions export the same six `Error` variants. You can copy and compare
+them. The operation determines which checks run and in what order.
+
+| Variant | What to check |
+| --- | --- |
+| `Shape` | Check dimensions, storage length and whether the cell count fits in `usize`. |
+| `NotPositive` | Cholesky needs positive finite pivots. On main, `symmetric_sqrt` allows zero but rejects even a tiny negative computed eigenvalue. |
+| `Singular` | Inspect the pivots or dependent columns. For a rank-deficient fit, consider [`Svd::solve`](#singular-values). |
+| `NonFinite` | A checked value was infinite or NaN. Inspect the input and the scale of intermediate results. |
+| `InvalidPenalty` | Supply a finite, nonnegative penalty for least squares. |
+| `NoConvergence` | The iteration ran out of steps. Do not treat it as a completed decomposition. |
+
+A successful `Lu::new` only checks the factorization. On both versions,
+`Lu::solve` can still return `Ok` with infinite or NaN currents. Inspect
+the result if finiteness matters, or use the finite variants on main.
+A failed precondition such as an out-of-range `Matrix::row` is outside
+this error model. Guard the call or use `Matrix::get` for a single cell.

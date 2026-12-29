@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "meter",
+    proved = False,
+    deps = [
+        "//mesh:mesh",
+        "@rattle_linear_algebra//:linear_algebra",
+        "@rattle//library/std",
+    ],
+)

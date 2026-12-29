@@ -1,0 +1,29 @@
+//! Solve a nonempty circuit and recompute the voltage across its first loop.
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use linear_algebra::{Error, Lu, Matrix, dot};
+
+ghost { from Prim.Native.Nat use ◌<◌ };
+ghost { from RattleGenerated.Prelude use Ok };
+ghost { from native.List use length };
+ghost { from std.Path use ◌≡◌ };
+
+pub fn measure(resistance: &Matrix, volts: &[f64]) -> Result<(Vec<f64>, f64), Error>
+    ensures loops {
+        (it : _) → result ≡ Ok it →
+          (0 < resistance.now.height) × (length it.0 ≡ resistance.now.height)
+    }
+{
+    if resistance.rows() == 0 {
+        return Err(Error::Shape);
+    }
+    let first = resistance.row(0);
+    let factor = Lu::new(resistance)?;
+    let amps = factor.solve(volts)?;
+    if amps.len() != resistance.rows() {
+        return Err(Error::Shape);
+    }
+    let drop = dot(first, &amps)?;
+    Ok((amps, drop))
+}

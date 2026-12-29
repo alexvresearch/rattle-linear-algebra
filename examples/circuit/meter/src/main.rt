@@ -1,0 +1,24 @@
+use linear_algebra::{Error, Matrix};
+use mesh::measure;
+
+fn main() {
+    let empty = Matrix::new(0, 0, vec![]).unwrap();
+    assert_eq!(measure(&empty, &[]).unwrap_err(), Error::Shape);
+    let shorted = Matrix::new(1, 1, vec![0.0]).unwrap();
+    assert_eq!(measure(&shorted, &[1.0]).unwrap_err(), Error::Singular);
+
+    let resistance = Matrix::new(3, 3, vec![
+        11.0, -3.0, 0.0,
+        -3.0, 6.0, -1.0,
+        0.0, -1.0, 3.0,
+    ]).unwrap();
+    assert_eq!(measure(&resistance, &[30.0]).unwrap_err(), Error::Shape);
+    let volts = [30.0, 5.0, -25.0];
+    let (amps, drop) = measure(&resistance, &volts).unwrap();
+    assert_eq!(amps.len(), 3);
+    assert!((drop - volts[0]).abs() < 1e-12);
+    assert!((amps[0] - 3.0).abs() < 1e-12);
+    assert!((amps[1] - 1.0).abs() < 1e-12);
+    assert!((amps[2] + 8.0).abs() < 1e-12);
+    println!("currents: {:.3} {:.3} {:.3} A", amps[0], amps[1], amps[2]);
+}

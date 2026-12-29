@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "mesh",
+    visibility = ["//meter:__pkg__"],
+    deps = [
+        "@rattle_linear_algebra//:linear_algebra",
+        "@rattle//library/std",
+    ],
+)

@@ -1,5 +1,11 @@
 # Use Rattle Linear Algebra in a project
 
+See [the export table](../API.md#choose-a-version) for the differences
+between v0.2.1 and main and [the error guide](../API.md#errors) for the
+checks each caller needs. A local path override uses the files on disk.
+Both revisions declare version `0.2.1`, so the Bazel version alone cannot
+tell you which exports you have.
+
 ## Try a program with Docker
 
 Use Git, tar and Docker with Linux x86-64 and AVX2 support. On Apple silicon
@@ -125,9 +131,62 @@ Run `./run prove` in the library checkout to check it.
 
 ## Call the library from proved code
 
-The same target works in a proved library. Your proof must establish the
-conditions above. For example, a guard of `matrix.rows() > 0` supplies the
-bound for `matrix.row(0)`.
+The [circuit project](../examples/circuit) is a separate Bazel module.
+Its [mesh library](../examples/circuit/mesh/src/lib.rt) factors the resistance
+matrix, solves for the currents and computes the first voltage drop as a
+cross-check. An empty circuit has no first loop, so `measure` returns
+`Error::Shape` before calling `row(0)`. The prover checks the row bound
+and that success gives one current per loop in a nonempty circuit.
 
+Start in a fresh directory with the full, bootstrapped `upstream/` checkout
+described above. Take the application from main. The v0.2.1 tag contains
+the library it consumes, but predates this example.
+
+```sh
+git clone https://github.com/alexvresearch/rattle-linear-algebra.git source
+cp -R source/examples/circuit .
+git -C source worktree add --detach ../rattle-linear-algebra v0.2.1
+cd circuit
+bazel build --override_module=rattle="$PWD/../upstream/rattle" //mesh:mesh //meter:meter
+./bazel-bin/meter/meter
+```
+
+The successful run prints one line.
+
+```text
+currents: 3.000 1.000 -8.000 A
+```
+
+The [meter executable](../examples/circuit/meter/src/main.rt) uses
+`proved = False` for the runtime assertions and printing. It checks the
+three currents and the first drop (30 V) to within 1e-12, and exercises
+an empty circuit, a singular system and a short voltage vector. The
+numerical tolerances are runtime checks. To repeat with the main library
+snapshot, change only the external library checkout and rebuild.
+
+```sh
+git -C ../rattle-linear-algebra switch --detach 76855ed7baf02e1182f51e366c855270e6f026d5
+bazel build --override_module=rattle="$PWD/../upstream/rattle" //mesh:mesh //meter:meter
+./bazel-bin/meter/meter
+```
+
+### See the missing bound
+
+From `circuit/`, build the negative fixture in a fresh sibling directory.
+The build should fail on the `inside` precondition of `row(0)` because
+the matrix could have zero rows.
+
+```sh
+(
+  set -e
+  mkdir ../unguarded
+  cp -R MODULE.bazel mesh ../unguarded/
+  cp unguarded.rt.txt ../unguarded/mesh/src/lib.rt
+  cd ../unguarded
+  bazel build --override_module=rattle="$PWD/../upstream/rattle" //mesh:mesh
+)
+```
+
+The circuit depends only on the public target for linear algebra.
 To name terms from the contracts, such as `Rattle.matrices.specs`, also
 depend on `@rattle_linear_algebra//matrices`.

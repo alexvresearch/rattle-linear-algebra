@@ -1,0 +1,8 @@
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use linear_algebra::{Error, Matrix, dot};
+
+pub fn first_voltage(resistance: &Matrix, amps: &[f64]) -> Result<f64, Error> {
+    dot(resistance.row(0), amps)
+}
