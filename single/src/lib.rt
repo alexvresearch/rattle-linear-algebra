@@ -1,4 +1,4 @@
-//! Single-precision matrix products with a binary32 accumulator.
+//! Single-precision matrix products and triangular solves.
 #![targets("x86_64-linux")]
 #![never_panics]
 
@@ -7,6 +7,7 @@ use std::num::MaybeNan;
 use std::num::casts::FloatCast;
 
 ghost { use Rattle.matrices.specs as tables };
+ghost { from std.Bool use false, true };
 ghost { from native.List use length };
 ghost { from Prim.Native.Nat use ◌*◌, ◌<◌ };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
@@ -129,4 +130,149 @@ impl Matrix {
         }
         Matrix::new(self.height, other.width, out)
     }
+}
+
+/// Forward substitution: each entry from those before it.
+fn down(cells: &[f32], size: usize, target: &[f32]) -> Vec<f32>
+    requires square { length cells.now ≡ size * size }
+    requires paired { length target.now ≡ size }
+    ensures { specs.Down size (tables.cells size cells.now) target.now result }
+{
+    let mut out: Vec<f32> = Vec::with_capacity(size);
+    let mut i = 0usize;
+    while i < size {
+        let mut total = MaybeNan::<f32>::new(target[i]);
+        let mut k = 0usize;
+        while k < i {
+            total = total - MaybeNan::<f32>::new(cells[i * size + k]) * MaybeNan::<f32>::new(out[k]);
+            k += 1;
+        }
+        out.push(plain(total / MaybeNan::<f32>::new(cells[i * size + i])));
+        i += 1;
+    }
+    out
+}
+
+/// Read a coefficient of the upper system.
+#[inline(always)]
+fn coefficient(cells: &[f32], size: usize, i: usize, k: usize) -> f32
+    requires square { length cells.now ≡ size * size }
+    requires inside { (i < size) × (k < size) }
+    ensures { result ≡ tables.cells size cells.now i k }
+{
+    cells[i * size + k]
+}
+
+/// Back substitution: each entry from those after it.
+fn up(cells: &[f32], size: usize, line: &mut [f32])
+    requires square { length cells.now ≡ size * size }
+    requires paired { length line.old ≡ size }
+    ensures { specs.Upper size (tables.cells size cells.now) line.old line.new }
+{
+    let mut i = size;
+    while i > 0 {
+        i -= 1;
+        let mut total = MaybeNan::<f32>::new(line[i]);
+        let mut k = i + 1;
+        while k < size {
+            total = total - MaybeNan::<f32>::new(coefficient(cells, size, i, k)) * MaybeNan::<f32>::new(line[k]);
+            k += 1;
+        }
+        line[i] = plain(total / MaybeNan::<f32>::new(coefficient(cells, size, i, i)));
+    }
+}
+
+/// Back substitution with a stored upper triangle, leaving the target untouched.
+fn backward(cells: &[f32], size: usize, target: &[f32]) -> Vec<f32>
+    requires square { length cells.now ≡ size * size }
+    requires paired { length target.now ≡ size }
+    ensures { specs.Upper size (tables.cells size cells.now) target.now result }
+{
+    let mut out = target.to_vec();
+    up(cells, size, &mut out);
+    out
+}
+
+/// A square system with a matching target and finite, nonzero pivots.
+fn checked_size(matrix: &Matrix, count: usize) -> Result<usize, Error>
+    ensures {
+        elim result [
+          | Err error ↦ specs.Blocked matrix.now count error
+          | Ok size ↦ (size ≡ matrix.now.width) × specs.Ready matrix.now count
+          ]
+    }
+{
+    let size = matrix.cols();
+    if matrix.rows() != size || count != size {
+        return Err(Error::Shape);
+    }
+    let cells = matrix.data();
+    let mut i = 0usize;
+    while i < size {
+        let pivot = cells[i * size + i];
+        if !pivot.is_finite() {
+            return Err(Error::NonFinite);
+        }
+        if pivot == 0.0 {
+            return Err(Error::Singular);
+        }
+        i += 1;
+    }
+    Ok(size)
+}
+
+fn all_finite(cells: &[f32]) -> bool
+    ensures yes { result ≡ true → specs.Finite cells.now }
+    ensures no { result ≡ false → specs.Broken cells.now }
+{
+    let mut k = 0usize;
+    while k < cells.len() {
+        if !cells[k].is_finite() {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Solve using the lower triangle, including its diagonal. Ignore the cells above it.
+pub fn solve_lower(matrix: &Matrix, target: &[f32]) -> Result<Vec<f32>, Error>
+    ensures solved {
+        (it : _) → result ≡ Ok it → specs.Down matrix.now.width (specs.cell matrix.now) target.now it × specs.Finite it
+    }
+    ensures told {
+        elim result [
+          | Err error ↦ specs.Unsolved matrix.now (length target.now)
+              (specs.Down matrix.now.width (specs.cell matrix.now) target.now) error
+          | Ok _ ↦ specs.Ready matrix.now (length target.now)
+          ]
+    }
+{
+    let size = checked_size(matrix, target.len())?;
+    let out = down(matrix.data(), size, target);
+    if !all_finite(&out) {
+        return Err(Error::NonFinite);
+    }
+    Ok(out)
+}
+
+/// Solve using the upper triangle, including its diagonal. Ignore the cells below it.
+pub fn solve_upper(matrix: &Matrix, target: &[f32]) -> Result<Vec<f32>, Error>
+    ensures solved {
+        (it : _) → result ≡ Ok it → specs.Upper matrix.now.width (specs.cell matrix.now) target.now it × specs.Finite it
+    }
+    ensures told {
+        elim result [
+          | Err error ↦ specs.Unsolved matrix.now (length target.now)
+              (specs.Upper matrix.now.width (specs.cell matrix.now) target.now) error
+          | Ok _ ↦ specs.Ready matrix.now (length target.now)
+          ]
+    }
+{
+    let size = checked_size(matrix, target.len())?;
+    let out = backward(matrix.data(), size, target);
+    if !all_finite(&out) {
+        return Err(Error::NonFinite);
+    }
+    Ok(out)
 }

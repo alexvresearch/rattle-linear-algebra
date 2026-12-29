@@ -1,4 +1,4 @@
-# Single-precision products
+# Single-precision products and triangular solves
 
 This pilot is a separate Bazel target, `@rattle_linear_algebra//single:single`.
 Use the [local Bazel setup](../docs/install.md#import-the-bazel-library)
@@ -30,7 +30,28 @@ fn example() -> Result<Matrix, Error> {
   treats all NaNs alike.
 - `Error::Shape` covers inconsistent storage lengths, incompatible inner
   dimensions and cell counts that overflow `usize`. Allocation still
-  requires enough memory. Solves are outside this pilot.
+  requires enough memory.
+
+## Solve a triangular system
+
+Use `single::solve_lower(&matrix, &target)` for forward substitution or
+`single::solve_upper(&matrix, &target)` for back substitution. Each takes
+a square matrix and a slice of `f32` and returns `Result<Vec<f32>, Error>`.
+The other triangle is ignored even if it contains NaNs. The empty system
+with an empty target gives an empty vector.
+
+1. A nonsquare matrix or wrong target length gives `Error::Shape`.
+2. Both solvers scan the diagonal from the first row to the last before
+   any substitution. The first nonfinite pivot gives `Error::NonFinite`
+   and either signed zero gives `Error::Singular`. Every finite nonzero
+   pivot is accepted, including subnormals.
+3. For each row start with the target value. Visit the already solved
+   columns in increasing order, rounding each multiplication, subtraction
+   and final division to binary32. A nonfinite output entry gives
+   `Error::NonFinite`. A finite result can still be inaccurate.
+
+These functions assume the supplied triangle is the system to solve.
+They perform no pivoting or factorization of a general dense matrix.
 
 ## Check the pilot
 
@@ -42,6 +63,8 @@ check the library contracts separately from the runtime fixtures.
 bazel build --override_module=rattle="$RATTLE_SOURCE/rattle" //single:single
 ./run single/tests/main.rt > single-output.txt
 python3 single/tests/oracle.py < single-output.txt
+./run single/tests/solve.rt > solve-output.txt
+python3 single/tests/solve_oracle.py < solve-output.txt
 ```
 
 The [integer oracle](tests/oracle.py) decodes finite input words in units of
@@ -50,3 +73,8 @@ bits, respecting subnormal spacing. It checks nine two-term dot products
 including cancellation, halfway cases, underflow and overflow. The
 [runtime tests](tests/main.rt) also exercise a rectangular product, signed
 zero, conversion, empty extents and shape errors.
+
+The [triangular fixtures](tests/solve.rt) exercise both directions, error
+priority, overflow, cancellation and subnormal pivots. The [rational
+oracle](tests/solve_oracle.py) independently rounds each operation and
+checks every returned word, including the sign of zero.

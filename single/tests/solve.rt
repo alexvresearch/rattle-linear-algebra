@@ -1,0 +1,67 @@
+use single::{Error, Matrix, solve_lower, solve_upper};
+
+// Print the actual inputs and result words for the independent reference.
+fn check(upper: bool, values: Vec<f32>, target: &[f32], expected: &[u32]) {
+    let n = target.len();
+    let matrix = Matrix::new(n, n, values).unwrap();
+    let result = if upper {
+        solve_upper(&matrix, target).unwrap()
+    } else {
+        solve_lower(&matrix, target).unwrap()
+    };
+    assert_eq!(result.len(), n);
+    assert_eq!(expected.len(), n);
+    if upper { println!("upper {}", n); } else { println!("lower {}", n); }
+    for i in 0usize..n {
+        for j in 0usize..n {
+            println!("a {}", matrix.data()[i * n + j].to_bits());
+        }
+        println!("bx {} {}", target[i].to_bits(), result[i].to_bits());
+        assert_eq!(result[i].to_bits(), expected[i]);
+    }
+}
+
+fn refuse(matrix: &Matrix, target: &[f32], error: Error) {
+    assert_eq!(solve_lower(matrix, target).unwrap_err(), error);
+    assert_eq!(solve_upper(matrix, target).unwrap_err(), error);
+}
+
+fn failures() {
+    let nan = f32::NAN;
+    refuse(&Matrix::new(1, 2, vec![nan, 0.0]).unwrap(), &[0.0, 0.0], Error::Shape);
+    refuse(&Matrix::new(1, 1, vec![nan]).unwrap(), &[], Error::Shape);
+    refuse(&Matrix::new(2, 2, vec![-0.0, nan, nan, nan]).unwrap(), &[nan, nan], Error::Singular);
+    refuse(&Matrix::new(2, 2, vec![nan, nan, nan, 0.0]).unwrap(), &[0.0, 0.0], Error::NonFinite);
+    refuse(&Matrix::new(2, 2, vec![1.0, nan, nan, 0.0]).unwrap(), &[nan, nan], Error::Singular);
+    refuse(&Matrix::new(1, 1, vec![f32::INFINITY]).unwrap(), &[1.0], Error::NonFinite);
+    refuse(&Matrix::new(1, 1, vec![1.0]).unwrap(), &[nan], Error::NonFinite);
+    refuse(&Matrix::new(1, 1, vec![f32::from_bits(1)]).unwrap(), &[1.0], Error::NonFinite);
+    refuse(&Matrix::new(2, 2, vec![1.0, nan, nan, 1.0]).unwrap(), &[0.0, 0.0], Error::NonFinite);
+    let big = Matrix::new(2, 2, vec![1.0, f32::MAX, f32::MAX, 1.0]).unwrap();
+    refuse(&big, &[2.0, 2.0], Error::NonFinite);
+}
+
+fn main() {
+    failures();
+    check(false, vec![], &[], &[]);
+    check(true, vec![], &[], &[]);
+    let nan = f32::NAN;
+    let tiny = f32::from_bits(1);
+    // One third rounds up. The subnormal ratio uses no pivot tolerance.
+    check(false, vec![3.0, nan, 0.0, tiny], &[1.0, tiny], &[0x3eaaaaab, 0x3f800000]);
+    check(true, vec![2.0, 0.0, nan, -2.0], &[tiny, tiny], &[0, 0x80000000]);
+    check(false, vec![2.0], &[f32::from_bits(3)], &[2]);
+    // Rounding after each subtraction loses the unit before cancellation.
+    check(false, vec![1.0, nan, nan, 0.0, 1.0, nan, -1.0, 16777216.0, 1.0],
+        &[1.0, 1.0, 16777216.0], &[0x3f800000, 0x3f800000, 0]);
+    check(true, vec![1.0, -1.0, 16777216.0, nan, 1.0, 0.0, nan, nan, 1.0],
+        &[16777216.0, 1.0, 1.0], &[0, 0x3f800000, 0x3f800000]);
+    // The exact product differs from one. Fusing the subtraction would change the answer.
+    let hi = f32::from_bits(0x3f800001);
+    let lo = f32::from_bits(0x3f7ffffe);
+    check(false, vec![1.0, nan, hi, 1.0], &[lo, 1.0], &[0x3f7ffffe, 0]);
+    check(true, vec![1.0, hi, nan, 1.0], &[1.0, lo], &[0, 0x3f7ffffe]);
+    check(true, vec![2.0, 3.0, nan, -4.0], &[5.0, 4.0], &[0x40800000, 0xbf800000]);
+    check(false, vec![2.0, nan, 3.0, -4.0], &[8.0, 16.0], &[0x40800000, 0xbf800000]);
+    println!("triangular checks passed");
+}

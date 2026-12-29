@@ -1,14 +1,20 @@
 use Rattle.matrices.specs as tables
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
 from Rattle.single.types use Matrix
 from Rattle.matrices.types use Error
 from RattleGenerated.Prelude use None, Option, Some
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Arithmetic use add, mul, sub, div
 from RattleIeee.Convert use rounded
 from RattleIeee.Float use Float, binary32
+from RattleIeee.Compare use eq
+from Rattle.matrices.types.Error use Shape, Singular, NonFinite
+from Rattle.matrices.specs use Grid, number, item, nought
+from native.List use length
+from std.List use List
+from std.Logic use ◌⊎◌, ◌≢◌
 from native.Bool use eqb
-from std.Bool use cond, false
+from std.Bool use cond, false, true
 from std.Path use ◌≡◌
 
 abbrev pub narrow : Float → Option Float
@@ -32,3 +38,58 @@ product left right zero i j = tables.nought
 product left right (suc k) i j =
     add binary32 (product left right k i j)
       (mul binary32 (tables.number (left i k)) (tables.number (right k j)))
+
+-- `start` minus the first `count` cells of row `i` times the entries found so far.
+abbrev pub before : Grid → List Float → (i count : ℕ) → Float → Float
+before lower out i zero start = number start
+before lower out i (suc count) start =
+    sub binary32 (before lower out i count start) (mul binary32 (number (lower i count)) (number (item out count)))
+
+abbrev pub Down : ℕ → Grid → List Float → List Float → Type 0
+Down size lower target out =
+    (length out ≡ size)
+      × ((i : ℕ) → i < size
+          → number (item out i) ≡ div binary32 (before lower out i i (item target i)) (number (lower i i)))
+
+-- `start` minus row `i` after the diagonal times the entries after `i`.
+abbrev pub after : Grid → List Float → (i count : ℕ) → Float → Float
+after upper out i zero start = number start
+after upper out i (suc count) start =
+    sub binary32 (after upper out i count start)
+      (mul binary32 (number (upper i (i + 1 + count))) (number (item out (i + 1 + count))))
+
+abbrev pub Upper : ℕ → Grid → List Float → List Float → Type 0
+Upper size upper target out =
+    (length out ≡ size)
+      × ((i : ℕ) → i < size
+          → number (item out i) ≡ div binary32 (after upper out i (size - suc i) (item target i)) (number (upper i i)))
+
+-- Check the diagonal in row order, even for a backward solve.
+abbrev pub Pivots : Matrix → ℕ → Type 0
+Pivots matrix count =
+    (i : ℕ) → i < count → (is_finite (cell matrix i i) ≡ true) × (eq (cell matrix i i) nought ≡ false)
+
+abbrev pub Paired : Matrix → ℕ → Type 0
+Paired matrix count = (matrix.height ≡ matrix.width) × (count ≡ matrix.width)
+
+abbrev pub Ready : Matrix → ℕ → Type 0
+Ready matrix count = Paired matrix count × Pivots matrix matrix.width
+
+abbrev pub Blocked : Matrix → ℕ → Error → Type 0
+Blocked matrix count error =
+    ((error ≡ Shape) × ((matrix.height ≢ matrix.width) ⊎ (count ≢ matrix.width)))
+      ⊎ (Paired matrix count × ((i : ℕ) × (i < matrix.width) × Pivots matrix i
+        × (((error ≡ NonFinite) × (is_finite (cell matrix i i) ≡ false))
+          ⊎ ((error ≡ Singular) × (is_finite (cell matrix i i) ≡ true) × (eq (cell matrix i i) nought ≡ true)))))
+
+abbrev pub Finite : List Float → Type 0
+Finite out = (k : ℕ) → k < length out → is_finite (item out k) ≡ true
+
+abbrev pub Broken : List Float → Type 0
+Broken out = (k : ℕ) × (k < length out) × (is_finite (item out k) ≡ false)
+
+-- Once the diagonal passes, only a non-finite entry of the specified solution can fail.
+abbrev pub Unsolved : Matrix → ℕ → (List Float → Type 0) → Error → Type 0
+Unsolved matrix count steps error =
+    Blocked matrix count error
+      ⊎ ((error ≡ NonFinite) × Ready matrix count × ((out : List Float) × steps out × Broken out))
