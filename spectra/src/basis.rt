@@ -1,0 +1,306 @@
+//! The real Schur form of a matrix together with its orthogonal basis.
+
+use crate::{Float, Hessenberg, active_block, aim, connected, entry, finite_input, finite_pair, float, francis_sweep, qr_matrix, qr_read, restored, schur_values, shown, tilt, transposed};
+use matrices::{Error, Matrix, plain};
+
+ghost { use Rattle.matrices.specs as tables };
+ghost { from Prim.Native.Nat use zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌ };
+ghost { from RattleGenerated.Prelude use Err, Ok };
+ghost { from native.List use length };
+ghost { from std.Bool use false, true };
+ghost { from std.Path use ◌≡◌ };
+
+type Four = (Float, Float, Float, Float);
+type Way = (Float, Float);
+
+/// Whether both are negative or neither is.
+fn alike(x: Float, y: Float) -> bool
+    ensures { result ≡ specs.alike x y }
+{
+    if x < float(0.) { y < float(0.) } else { !(y < float(0.)) }
+}
+
+// The block has two real roots. `gap` is how far the first lies from `d`.
+fn parted(b: Float, c: Float, d: Float, big: Float, small: Float, gap: Float) -> (Way, Four)
+    ensures { result ≡ specs.parted b c d big small gap }
+{
+    (aim(gap, c), (d + gap, b - c, float(0.), d - big / gap * small))
+}
+
+// Both diagonal entries are `t`, but the roots are real after all.
+fn parted_again(cs: Float, sn: Float, t: Float, b: Float, c: Float) -> (Way, Four)
+    ensures { result ≡ specs.parted_again cs sn t b c }
+{
+    let x = b.abs().sqrt();
+    let y = c.abs().sqrt();
+    let size = x * y;
+    let gap = if c < float(0.) { -size } else { size };
+    let tau = float(1.) / (b + c).abs().sqrt();
+    let c1 = x * tau;
+    let s1 = y * tau;
+    ((cs * c1 - sn * s1, -(cs * s1 + sn * c1)), (t + gap, b - c, float(0.), t - gap))
+}
+
+fn levelled(cs: Float, sn: Float, t: Float, b: Float, c: Float) -> (Way, Four)
+    ensures { result ≡ specs.levelled cs sn t b c }
+{
+    if c == float(0.) {
+        return ((cs, -sn), (t, b, float(0.), t));
+    }
+    if b == float(0.) {
+        return ((-sn, -cs), (t, -c, float(0.), t));
+    }
+    if alike(b, c) {
+        return parted_again(cs, sn, t, b, c);
+    }
+    ((cs, -sn), (t, b, c, t))
+}
+
+// Turn the block by `cs` and `sn`, then give both diagonal entries their mean.
+fn level(a: Float, b: Float, c: Float, d: Float, cs: Float, sn: Float) -> (Way, Four)
+    ensures { result ≡ specs.level a b c d cs sn }
+{
+    let aa = a * cs + b * sn;
+    let bb = b * cs - a * sn;
+    let cc = c * cs + d * sn;
+    let dd = d * cs - c * sn;
+    let t = (aa * cs + cc * sn) * float(0.5) + (dd * cs - bb * sn) * float(0.5);
+    levelled(cs, sn, t, bb * cs + dd * sn, cc * cs - aa * sn)
+}
+
+// The half angle that makes the diagonal entries equal.
+fn half_turn(sum: Float, gap: Float) -> Way
+    ensures { result ≡ specs.half_turn sum gap }
+{
+    let full = aim(sum.abs(), gap);
+    let cs = (float(0.5) * (float(1.) + full.0.abs())).sqrt();
+    let sn = float(0.5) * full.1.abs() / cs;
+    (cs, if alike(gap, sum) { -sn } else { sn })
+}
+
+// The largest entry of the block is one in magnitude.
+fn scaled_standard(a: Float, b: Float, c: Float, d: Float) -> (Way, Four)
+    ensures { result ≡ specs.scaled_standard a b c d }
+{
+    let p = float(0.5) * a - float(0.5) * d;
+    let big = b.abs().max(c.abs());
+    let less = if b.abs() < c.abs() { b.abs() } else { c.abs() };
+    let small = if alike(b, c) { less } else { -less };
+    let scale = p.abs().max(big);
+    let z = p / scale * p + big / scale * small;
+    if float(4.) * float(f64::EPSILON) <= z {
+        let root = scale.sqrt() * z.sqrt();
+        let gap = p + if p < float(0.) { -root } else { root };
+        return parted(b, c, d, big, small, gap);
+    }
+    let way = half_turn(b + c, a - d);
+    level(a, b, c, d, way.0, way.1)
+}
+
+fn grown(it: (Way, Four), m: Float) -> (Way, Four)
+    ensures { result ≡ specs.grown it m }
+{
+    let four = it.1;
+    (it.0, (four.0 * m, four.1 * m, four.2 * m, four.3 * m))
+}
+
+/// The rotation that brings a 2 × 2 block to standard form, and its new entries.
+/// The lower one is zero, or the diagonal is constant and the others differ in sign.
+fn standard(a: Float, b: Float, c: Float, d: Float) -> (Way, Four)
+    ensures { result ≡ specs.standard a b c d }
+{
+    if c == float(0.) {
+        return ((float(1.), float(0.)), (a, b, c, d));
+    }
+    if b == float(0.) {
+        return ((float(0.), float(-1.)), (d, -c, float(0.), a));
+    }
+    if a == d && !alike(b, c) {
+        return ((float(1.), float(0.)), (a, b, c, d));
+    }
+    let m = a.abs().max(b.abs()).max(c.abs().max(d.abs()));
+    grown(scaled_standard(a / m, b / m, c / m, d / m), m)
+}
+
+fn picked(four: Four, down: bool, right: bool) -> Float
+    ensures { result ≡ specs.picked four down right }
+{
+    if down {
+        if right { four.3 } else { four.2 }
+    } else {
+        if right { four.1 } else { four.0 }
+    }
+}
+
+fn settled_cell(work: &[Float], size: usize, p: usize, four: Four, i: usize, j: usize) -> Float
+    requires square { length work.now ≡ size * size }
+    requires inside { (i < size) × (j < size) × (p + 1 < size) }
+    ensures { result ≡ specs.settled_cell p four (tables.cells size work.now) i j }
+{
+    let q = p + 1;
+    if (i == p || i == q) && (j == p || j == q) {
+        return picked(four, i == q, j == q);
+    }
+    shown(true, i, j + 1, qr_read(work, size, j, i))
+}
+
+fn settled_matrix(work: &[Float], size: usize, p: usize, four: Four) -> Matrix
+    requires square { length work.now ≡ size * size }
+    requires inside { p + 1 < size }
+    ensures { tables.Holds size size tables.number (specs.settled_cell p four (tables.cells size work.now)) result }
+{
+    let mut out = Vec::with_capacity(work.len());
+    let mut i = 0usize;
+    while i < size {
+        let mut j = 0usize;
+        while j < size {
+            out.push(plain(settled_cell(work, size, p, four, i, j)));
+            j += 1;
+        }
+        i += 1;
+    }
+    let Ok(matrix) = Matrix::new(size, size, out) else { unreachable!() };
+    matrix
+}
+
+fn standard_at(values: &[f64], size: usize, p: usize) -> (Way, Four)
+    requires square { length values.now ≡ size * size }
+    requires inside { p + 1 < size }
+    ensures { result ≡ specs.standard_at (tables.cells size values.now) p }
+{
+    let q = p + 1;
+    standard(entry(values, size, p, p), entry(values, size, p, q), entry(values, size, q, p), entry(values, size, q, q))
+}
+
+// Bring the block at rows `p` and `p + 1` to standard form.
+fn settle(h: &Matrix, turns: &mut [Float], p: usize) -> Result<Matrix, Error>
+    requires square { (h.now.height ≡ h.now.width) × (length turns.old ≡ h.now.height * h.now.height) }
+    requires inside { p + 1 < h.now.height }
+    ensures long { length turns.new ≡ length turns.old }
+    ensures moved { (it : _) → result ≡ Ok it → specs.Settle h.now turns.old p it turns.new }
+    ensures told { (error : _) → result ≡ Err error → specs.SettleFault h.now turns.old p error }
+{
+    let size = h.rows();
+    let values = h.data();
+    let made = standard_at(values, size, p);
+    let mut work = transposed(values, size);
+    tilt(&mut work, turns, size, size, p, p + 1, made.0);
+    let out = settled_matrix(&work, size, p, made.1);
+    if !finite_input(out.data()) {
+        return Err(Error::NonFinite);
+    }
+    Ok(out)
+}
+
+// Every converged block in turn, from the top.
+fn settle_all(h: Matrix, turns: &mut [Float]) -> Result<Matrix, Error>
+    requires square { (h.height ≡ h.width) × (length turns.old ≡ h.height * h.height) }
+    ensures long { length turns.new ≡ length turns.old }
+    ensures moved { (it : _) → result ≡ Ok it → specs.Settled h turns.old (h.height - 1) it turns.new }
+    ensures told { (error : _) → result ≡ Err error → specs.SettledFault h turns.old error }
+{
+    let size = h.rows();
+    let mut current = h;
+    let mut p = 0usize;
+    while p + 1 < size {
+        if connected(current.data(), size, p + 1) {
+            current = settle(&current, turns, p)?;
+        }
+        p += 1;
+    }
+    Ok(current)
+}
+
+// One double-shift sweep that also turns the basis.
+fn sweep(h: &Matrix, turns: &mut [Float], lo: usize, hi: usize) -> Result<Matrix, Error>
+    requires square { (h.now.height ≡ h.now.width) × (length turns.old ≡ h.now.height * h.now.height) }
+    requires inside { (lo + 1 < hi) × (hi < h.now.height) }
+    ensures long { length turns.new ≡ length turns.old }
+    ensures moved { (it : _) → result ≡ Ok it → specs.Sweep h.now turns.old lo hi it turns.new }
+    ensures told { (error : _) → result ≡ Err error → specs.SweepFault h.now turns.old lo hi error }
+{
+    let size = h.rows();
+    let values = h.data();
+    let mut work = transposed(values, size);
+    francis_sweep(&mut work, turns, values, size, size, lo, hi);
+    if !finite_pair(&work, turns) {
+        return Err(Error::NonFinite);
+    }
+    Ok(qr_matrix(&work, size, lo, hi))
+}
+
+// Sweep until no block of order three or more is left.
+fn iterate(h: Matrix, turns: &mut [Float], budget: usize) -> Result<Matrix, Error>
+    requires square { (h.height ≡ h.width) × (length turns.old ≡ h.height * h.height) }
+    ensures long { length turns.new ≡ length turns.old }
+    ensures moved { (it : _) → result ≡ Ok it → specs.Iterated h turns.old budget it turns.new }
+    ensures kept { (it : _) → result ≡ Ok it → (it.height ≡ it.width) × (it.height ≡ h.height) }
+    ensures told { (error : _) → result ≡ Err error → specs.IteratedFault h turns.old budget error }
+{
+    let mut current = h;
+    let mut steps = 0usize;
+    while steps < budget {
+        let block = active_block(&current);
+        if block.0 == block.1 {
+            return Ok(current);
+        }
+        current = sweep(&current, turns, block.0, block.1)?;
+        steps += 1;
+    }
+    let block = active_block(&current);
+    if block.0 != block.1 {
+        return Err(Error::NoConvergence);
+    }
+    Ok(current)
+}
+
+/// The real Schur form of a square matrix. Up to rounding, A = Z T Zᵀ.
+#[derive(Clone, Debug, Drop)]
+pub struct Schur {
+    t: Matrix,
+    z: Matrix,
+    values: Vec<(f64, f64)>,
+}
+
+impl Hessenberg {
+    /// Continue to the real Schur form with at most `budget` double-shift
+    /// sweeps. `NoConvergence` means that a block of order three or more is left.
+    pub fn schur(self, budget: usize) -> Result<Schur, Error>
+        ensures formed { (it : _) → result ≡ Ok it → specs.Formed self.h self.q budget it }
+        ensures told { (error : _) → result ≡ Err error → specs.FormFault self.h self.q budget error }
+    {
+        let size = self.h.rows();
+        let mut turns = transposed(self.q.data(), size);
+        let h = iterate(self.h, &mut turns, budget)?;
+        let t = settle_all(h, &mut turns)?;
+        let values = schur_values(&t)?;
+        let Ok(z) = Matrix::new(size, size, restored(&turns, size, false)) else { unreachable!() };
+        Ok(Schur { t, z, values })
+    }
+}
+
+impl Schur {
+    /// Reduce to Hessenberg form, then sweep at most `budget` times.
+    pub fn new(matrix: &Matrix, budget: usize) -> Result<Self, Error>
+        ensures formed { (it : _) → result ≡ Ok it → specs.SchurOf matrix.now budget it }
+        ensures told { (error : _) → result ≡ Err error → specs.SchurOfFault matrix.now budget error }
+    {
+        Hessenberg::new(matrix)?.schur(budget)
+    }
+
+    /// Upper triangular except for 2 × 2 blocks. Each has a constant diagonal,
+    /// off-diagonal entries of opposite sign and one conjugate pair of eigenvalues.
+    pub fn t(&self) -> &Matrix
+        ensures { result.now ≡ self.now.t }
+    { &self.t }
+
+    /// The orthogonal basis.
+    pub fn z(&self) -> &Matrix
+        ensures { result.now ≡ self.now.z }
+    { &self.z }
+
+    /// The real and imaginary part of each eigenvalue, in the order of T's diagonal.
+    pub fn eigenvalues(&self) -> &[(f64, f64)]
+        ensures { result.now ≡ self.now.values }
+    { &self.values }
+}

@@ -18,6 +18,7 @@
 | Equations that arrive one by one, or too many for memory | `Triangle` |
 | Columns that may depend on each other, or fewer equations than unknowns | `Svd` |
 | A matrix already in standard real Schur form (`main` after `0.2.1`) | [`schur_values`](../API.md#real-schur-eigenvalues) |
+| A real square matrix, and you want its eigenvalues with an orthogonal basis (`main` after `0.2.1`) | [`Schur`](../API.md#real-schur-form) |
 | A real square matrix to reduce to upper Hessenberg form (`main` after `0.2.1`) | [`Hessenberg`](../API.md#hessenberg-reduction) |
 | A symmetric matrix, and you want its main directions | `Eigen` |
 | A symmetric positive semidefinite matrix whose square root you need (`main` after `0.2.1`) | [`symmetric_sqrt`](../API.md#symmetric-square-root) |

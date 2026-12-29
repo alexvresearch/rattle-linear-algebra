@@ -4,7 +4,7 @@ from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
 from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, item, nought, number, one, unit
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NoConvergence, NonFinite, NotPositive, Shape
-from Rattle.spectra.types use Eigen
+from Rattle.spectra.types use Eigen, basis-Schur
 pub from Rattle.rotations.specs use Arranged, columns, cosine, largest, less, more, place, rows, sine, tangent
 from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
 from RattleIeee.Bits use of_bits
@@ -12,7 +12,7 @@ from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, neg
 from native.Bool use eqb, leb, ltb
 from native.List use get_or, length, set
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
@@ -523,32 +523,27 @@ seed grid lo hi =
     scaled_seed (at lo lo) (at lo q) (at q lo) (at q q) (at (lo + 2) q)
       (at r r) (at r hi) (at hi r) (at hi hi)
 
-abbrev pub tilt : ℕ → ℕ → Float × Float → Grid → Grid
-tilt p q way grid = rows p q way.0 way.1 (columns p q way.0 way.1 grid)
-
-abbrev pub launch : ℕ → Seed → Grid → Grid
-launch lo v grid =
+-- One double-shift sweep on the transposed matrix and its rotations.
+abbrev pub launch : ℕ → Seed → Pair → Pair
+launch lo v pair =
     let first = aim v.0 v.2 in
     let x = less first.0 first.1 v.0 v.2 in
-    tilt lo (lo + 1) (aim x v.1) (tilt lo (lo + 2) first grid)
+    turned lo (lo + 1) (aim x v.1) (turned lo (lo + 2) first pair)
 
-abbrev pub clear : ℕ → ℕ → Grid → Grid
-clear p q grid = (bent p q (grid, unit)).0
-
-abbrev pub chasing : ℕ → Seed → ℕ → Grid → Grid
-chasing lo v zero grid = launch lo v grid
-chasing lo v (suc count) grid =
+abbrev pub chasing : ℕ → Seed → ℕ → Pair → Pair
+chasing lo v zero pair = launch lo v pair
+chasing lo v (suc count) pair =
     let p = lo + 1 + count in
-    clear p (p + 1) (clear p (p + 2) (chasing lo v count grid))
+    bent p (p + 1) (bent p (p + 2) (chasing lo v count pair))
 
-abbrev pub francis : ℕ → ℕ → Seed → Grid → Grid
-francis lo hi v grid = clear (hi - 1) hi (chasing lo v (hi - (lo + 2)) grid)
+abbrev pub francis : ℕ → ℕ → Seed → Pair → Pair
+francis lo hi v pair = bent (hi - 1) hi (chasing lo v (hi - (lo + 2)) pair)
 
 abbrev pub Swept : Bool → Matrix → ℕ → ℕ → List Float → Type 0
 Swept paired h lo hi work =
     (length work ≡ h.height * h.height)
       × Agrees h.height h.height (cond paired
-        (francis lo hi (seed (cell h) lo hi) (transposed (cell h)))
+        (francis lo hi (seed (cell h) lo hi) (transposed (cell h), unit)).0
         (sweeping lo hi (hi - (lo + 1)) (transposed (cell h)))) work
 
 abbrev pub QrStep : Bool → Matrix → ℕ → ℕ → Matrix → Type 0
@@ -582,3 +577,192 @@ QrFailure paired input budget error =
     ((steps : ℕ) × (h : Matrix) × Stop paired input budget steps h × DeflationFault h error)
       ⊎ ((steps lo hi : ℕ) × (h : Matrix) × (steps < budget) × Trajectory paired input steps h
           × Active h lo hi × (lo < hi) × QrOverflow paired h lo hi error)
+
+-- ---- Schur form with its basis
+
+abbrev pub Four : Type 0
+Four = Float × Float × Float × Float
+
+abbrev pub Way : Type 0
+Way = Float × Float
+
+-- The part of a step after its rotation. (`.1` would be the first entry.)
+abbrev pub block : Way × Four → Four
+block (way, four) = four
+
+abbrev pub half : Float
+half = number (of_bits binary64 4602678819172646912)
+
+abbrev pub alike : Float → Float → Bool
+alike x y = cond (lt x nought) (lt y nought) (not (lt y nought))
+
+-- The sign of `x` is dropped or turned round.
+abbrev pub signed : Bool → Float → Float
+signed minus x = cond minus (number (neg x)) x
+
+abbrev pub parted : (b c d big small gap : Float) → Way × Four
+parted b c d big small gap =
+    (aim gap c, (add binary64 d gap, sub binary64 b c, nought, sub binary64 d (mul binary64 (div binary64 big gap) small)))
+
+abbrev pub parted_again : (cs sn t b c : Float) → Way × Four
+parted_again cs sn t b c =
+    let x = sqrt binary64 (abs b) in
+    let y = sqrt binary64 (abs c) in
+    let gap = signed (lt c nought) (mul binary64 x y) in
+    let tau = div binary64 one (sqrt binary64 (abs (add binary64 b c))) in
+    let c1 = mul binary64 x tau in
+    let s1 = mul binary64 y tau in
+    ( (sub binary64 (mul binary64 cs c1) (mul binary64 sn s1), number (neg (add binary64 (mul binary64 cs s1) (mul binary64 sn c1))))
+    , (add binary64 t gap, sub binary64 b c, nought, sub binary64 t gap) )
+
+abbrev pub levelled : (cs sn t b c : Float) → Way × Four
+levelled cs sn t b c =
+    cond (eq c nought) ((cs, number (neg sn)), (t, b, nought, t))
+      (cond (eq b nought) ((number (neg sn), number (neg cs)), (t, number (neg c), nought, t))
+        (cond (alike b c) (parted_again cs sn t b c) ((cs, number (neg sn)), (t, b, c, t))))
+
+abbrev pub level : (a b c d cs sn : Float) → Way × Four
+level a b c d cs sn =
+    let aa = add binary64 (mul binary64 a cs) (mul binary64 b sn) in
+    let bb = sub binary64 (mul binary64 b cs) (mul binary64 a sn) in
+    let cc = add binary64 (mul binary64 c cs) (mul binary64 d sn) in
+    let dd = sub binary64 (mul binary64 d cs) (mul binary64 c sn) in
+    let t = add binary64 (mul binary64 (add binary64 (mul binary64 aa cs) (mul binary64 cc sn)) half)
+              (mul binary64 (sub binary64 (mul binary64 dd cs) (mul binary64 bb sn)) half) in
+    levelled cs sn t (add binary64 (mul binary64 bb cs) (mul binary64 dd sn)) (sub binary64 (mul binary64 cc cs) (mul binary64 aa sn))
+
+abbrev pub half_turn : (sum gap : Float) → Way
+half_turn sum gap =
+    let full = aim (abs sum) gap in
+    let cs = sqrt binary64 (mul binary64 half (add binary64 one (abs full.0))) in
+    (cs, signed (alike gap sum) (div binary64 (mul binary64 half (abs full.1)) cs))
+
+abbrev pub scaled_standard : (a b c d : Float) → Way × Four
+scaled_standard a b c d =
+    let p = sub binary64 (mul binary64 half a) (mul binary64 half d) in
+    let big = greatest (abs b) (abs c) in
+    let small = signed (not (alike b c)) (cond (lt (abs b) (abs c)) (abs b) (abs c)) in
+    let scale = greatest (abs p) big in
+    let z = add binary64 (mul binary64 (div binary64 p scale) p) (mul binary64 (div binary64 big scale) small) in
+    let root = mul binary64 (sqrt binary64 scale) (sqrt binary64 z) in
+    let way = half_turn (add binary64 b c) (sub binary64 a d) in
+    cond (le (mul binary64 (number (of_bits binary64 4616189618054758400)) epsilon) z)
+      (parted b c d big small (add binary64 p (signed (lt p nought) root)))
+      (level a b c d way.0 way.1)
+
+abbrev pub grown : Way × Four → Float → Way × Four
+grown it m =
+    let four = block it in
+    (it.0, (mul binary64 four.0 m, mul binary64 four.1 m, mul binary64 four.2 m, mul binary64 four.3 m))
+
+-- The rotation that brings a block to standard form, and its new entries.
+abbrev pub standard : (a b c d : Float) → Way × Four
+standard a b c d =
+    let m = greatest (greatest (abs a) (abs b)) (greatest (abs c) (abs d)) in
+    let over : Float → Float = λ x. div binary64 x m in
+    cond (eq c nought) ((one, nought), (a, b, c, d))
+      (cond (eq b nought) ((nought, number (of_bits binary64 13830554455654793216)), (d, number (neg c), nought, a))
+        (cond (eq a d && not (alike b c)) ((one, nought), (a, b, c, d))
+          (grown (scaled_standard (over a) (over b) (over c) (over d)) m)))
+
+abbrev pub picked : Four → Bool → Bool → Float
+picked four down right = cond down (cond right four.3 four.2) (cond right four.1 four.0)
+
+abbrev pub settled_cell : ℕ → Four → Grid → Grid
+settled_cell p four work i j =
+    cond ((eqb i p || eqb i (p + 1)) && (eqb j p || eqb j (p + 1)))
+      (picked four (eqb i (p + 1)) (eqb j (p + 1))) (restored true work i j)
+
+abbrev pub standard_at : Grid → ℕ → Way × Four
+standard_at h p = standard (number (h p p)) (number (h p (p + 1))) (number (h (p + 1) p)) (number (h (p + 1) (p + 1)))
+
+-- The transposed matrix, and the rotations of a basis so far.
+abbrev pub begun : Matrix → List Float → Pair
+begun h basis = (transposed (cell h), cells h.height basis)
+
+-- Both tables of `pair`, one after the other. `turns` is the basis afterwards.
+abbrev pub Tables : ℕ → Pair → List Float → List Float → Type 0
+Tables size pair work turns =
+    (length work ≡ size * size) × (length turns ≡ size * size) × Agree size size pair work turns
+
+abbrev pub Settle : Matrix → List Float → ℕ → Matrix → List Float → Type 0
+Settle h basis p out turns =
+    (out.height ≡ h.height) × (out.width ≡ h.height) × Finite out.values
+      × ((work : List Float) × Tables h.height (turned p (p + 1) (standard_at (cell h) p).0 (begun h basis)) work turns
+          × Holds h.height h.height number (settled_cell p (block (standard_at (cell h) p)) (cells h.height work)) out)
+
+abbrev pub SettleFault : Matrix → List Float → ℕ → Error → Type 0
+SettleFault h basis p error =
+    (error ≡ NonFinite) × ((out : Matrix) × (work turns : List Float)
+      × Tables h.height (turned p (p + 1) (standard_at (cell h) p).0 (begun h basis)) work turns
+      × Holds h.height h.height number (settled_cell p (block (standard_at (cell h) p)) (cells h.height work)) out
+      × Broken out.values)
+
+-- The first `count` pairs of neighbouring rows, from the top. Only connected ones turn.
+abbrev pub Settled : Matrix → List Float → ℕ → Matrix → List Float → Type 0
+Settled h basis zero out turns = (h ≡ out) × (basis ≡ turns)
+Settled h basis (suc p) out turns =
+    (prev : Matrix) × (before : List Float) × Settled h basis p prev before
+      × (((connected (cell prev) h.height (p + 1) ≡ true) × Settle prev before p out turns)
+        ⊎ ((connected (cell prev) h.height (p + 1) ≡ false) × (prev ≡ out) × (before ≡ turns)))
+
+abbrev pub SettledFault : Matrix → List Float → Error → Type 0
+SettledFault h basis error =
+    (p : ℕ) × (prev : Matrix) × (before : List Float) × (p + 1 < h.height) × Settled h basis p prev before
+      × (connected (cell prev) h.height (p + 1) ≡ true) × SettleFault prev before p error
+
+abbrev pub Sweep : Matrix → List Float → ℕ → ℕ → Matrix → List Float → Type 0
+Sweep h basis lo hi out turns =
+    (out.height ≡ h.height) × (out.width ≡ h.height)
+      × ((work : List Float) × Tables h.height (francis lo hi (seed (cell h) lo hi) (begun h basis)) work turns
+          × Finite work × Finite turns
+          × Holds h.height h.height number (qr_cell lo hi (cells h.height work)) out)
+
+abbrev pub SweepFault : Matrix → List Float → ℕ → ℕ → Error → Type 0
+SweepFault h basis lo hi error =
+    (error ≡ NonFinite) × ((work turns : List Float)
+      × Tables h.height (francis lo hi (seed (cell h) lo hi) (begun h basis)) work turns
+      × (Broken work ⊎ Broken turns))
+
+-- One sweep of the last connected block for each step.
+abbrev pub Route : Matrix → List Float → ℕ → Matrix → List Float → Type 0
+Route h basis zero out turns = (h ≡ out) × (basis ≡ turns)
+Route h basis (suc count) out turns =
+    (prev : Matrix) × (before : List Float) × (lo hi : ℕ) × Route h basis count prev before
+      × Active prev lo hi × (lo < hi) × Sweep prev before lo hi out turns
+
+abbrev pub Iterated : Matrix → List Float → ℕ → Matrix → List Float → Type 0
+Iterated h basis budget out turns =
+    (steps : ℕ) × (steps ≤ budget) × Route h basis steps out turns × ((k : ℕ) × Active out k k)
+
+abbrev pub IteratedFault : Matrix → List Float → ℕ → Error → Type 0
+IteratedFault h basis budget error =
+    ((error ≡ NoConvergence) × ((out : Matrix) × (turns : List Float) × (lo hi : ℕ)
+        × Route h basis budget out turns × Active out lo hi × (lo < hi)))
+      ⊎ ((steps lo hi : ℕ) × (out : Matrix) × (turns : List Float) × (steps < budget)
+          × Route h basis steps out turns × Active out lo hi × (lo < hi) × SweepFault out turns lo hi error)
+
+-- Row `i` of the starting rotations is column `i` of `q`.
+abbrev pub Opening : Matrix → List Float → Type 0
+Opening q basis = (length basis ≡ q.height * q.height) × Agrees q.height q.height (transposed (cell q)) basis
+
+abbrev pub Formed : (h q : Matrix) → ℕ → basis-Schur → Type 0
+Formed h q budget it =
+    (basis : List Float) × Opening q basis × ((quasi : Matrix) × (between turns : List Float)
+      × Iterated h basis budget quasi between × Settled quasi between (quasi.height - 1) it.t turns
+      × Schur it.t it.values
+      × Holds h.height h.height number (restored false (cells h.height turns)) it.z)
+
+abbrev pub FormFault : (h q : Matrix) → ℕ → Error → Type 0
+FormFault h q budget error =
+    (basis : List Float) × Opening q basis × (IteratedFault h basis budget error
+      ⊎ ((quasi : Matrix) × (between : List Float) × Iterated h basis budget quasi between
+          × (SettledFault quasi between error
+            ⊎ ((t : Matrix) × (turns : List Float) × Settled quasi between (quasi.height - 1) t turns × SchurFault t error))))
+
+abbrev pub SchurOf : Matrix → ℕ → basis-Schur → Type 0
+SchurOf matrix budget it = (h q : Matrix) × Reduced matrix h q × Formed h q budget it
+
+abbrev pub SchurOfFault : Matrix → ℕ → Error → Type 0
+SchurOfFault matrix budget error =
+    Rejected matrix error ⊎ ((h q : Matrix) × Reduced matrix h q × FormFault h q budget error)

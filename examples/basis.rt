@@ -1,0 +1,25 @@
+//! Water circulates between three tanks and leaks a little from each.
+//! The size of the largest eigenvalue says whether the system settles.
+//! The first columns of the basis span the slowest pattern.
+use linear_algebra::{Error, Matrix, Schur};
+
+fn main() -> Result<(), Error> {
+    let flow = Matrix::new(3, 3, vec![
+        0.10, 0.05, 0.80,
+        0.85, 0.10, 0.05,
+        0.00, 0.80, 0.10,
+    ])?;
+    let form = Schur::new(&flow, 90)?;
+    let mut slowest = 0.0f64;
+    for &(real, imaginary) in form.eigenvalues() {
+        println!("Eigenvalue {real:.4} {imaginary:+.4}i");
+        slowest = slowest.max((real * real + imaginary * imaginary).sqrt());
+    }
+    println!("Each step keeps {:.1}% of the slowest pattern", 100.0 * slowest);
+
+    // A Z and Z T agree up to rounding.
+    let left = flow.multiply(form.z())?;
+    let right = form.z().multiply(form.t())?;
+    assert!(left.subtract(&right)?.norm() < 1e-14);
+    Ok(())
+}

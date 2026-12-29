@@ -479,7 +479,7 @@ sets `c` to zero only when both of the following inequalities hold.
 
 The second test guards against splitting a strongly coupled pair when
 `b` is large. Each sweep costs O(n²) time and O(n²) scratch space.
-No Schur basis or eigenvectors are returned. The iteration can stall,
+It returns values only. [`Schur`](#real-schur-form) also keeps the basis. The iteration can stall,
 for example on a three-cycle permutation with zero diagonal. The budget
 bounds work and gives no accuracy guarantee for ill-conditioned roots.
 
@@ -513,6 +513,36 @@ and 1e-150, companion matrices, graded rows and near-permutations. Double
 shifts returned every spectrum, within 5e-15 of NumPy relative to the
 largest absolute row sum. Single shifts stalled on 303 of them. No proof
 covers convergence.
+
+### Real Schur form
+
+Available on `main` after `0.2.1`. `Schur::new(&flow, 90)?` writes a real
+square matrix as `A ≈ Z T Zᵀ` with an orthogonal `Z`, using at most 90
+[double-shift](#double-shifts) sweeps. The [flow example](examples/basis.rt)
+uses it to see whether three connected tanks settle.
+
+| Call | Result |
+| --- | --- |
+| `Schur::new(&matrix, budget)` | Reduce to Hessenberg form, sweep, then bring each 2 × 2 block to standard form. |
+| `Hessenberg::new(&matrix)?.schur(budget)` | The same from a reduction that you already have. |
+| `t()` | Upper triangular except for 2 × 2 blocks. |
+| `z()` | The orthogonal basis. Its first columns span an invariant subspace when they end at a block boundary. |
+| `eigenvalues()` | One `(real, imaginary)` pair per row, in the order of T's diagonal. |
+
+Every 2 × 2 block that remains has a constant diagonal and off-diagonal
+entries of opposite sign, so it holds one conjugate pair. A block with real
+roots is split into two rows. [`schur_values`](#real-schur-eigenvalues)
+checks this for the returned `T`, and its reading is what `eigenvalues()` gives.
+
+The order of the eigenvalues is the order in which they converged. There is no
+reordering, and no eigenvectors are computed. The error is `Shape` for a
+nonsquare matrix, `NonFinite` for a nonfinite input or result and
+`NoConvergence` when a block of three or more rows is left after the last
+sweep. A budget of 30 sweeps per row was enough for every matrix in the tests.
+
+The contract gives each rotation in order, in both tables. It gives no bound
+on rounding. The [tests](spectra/tests/main.rt) rebuild 240 awkward matrices of
+up to 19 rows from `Z T Zᵀ`, within 5e-14 of the largest entry.
 
 ### Isolated Hessenberg blocks
 

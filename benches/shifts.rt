@@ -1,4 +1,5 @@
-//! Eigenvalues of 672 awkward matrices with single and with double shifts.
+//! Eigenvalues of 672 awkward matrices with single shifts, with double shifts
+//! and from the Schur form.
 //! `shifts.py` builds the same matrices and compares the values with NumPy.
 use linear_algebra::{Error, Hessenberg, Matrix};
 
@@ -38,8 +39,9 @@ fn main() {
                 }
                 let reduced = Hessenberg::new(&Matrix::new(n, n, values).unwrap()).unwrap();
                 let single = reduced.clone().eigenvalues(30 * n);
-                let double = reduced.double_shift_eigenvalues(30 * n);
-                for (name, answer) in [("single", single), ("double", double)] {
+                let double = reduced.clone().double_shift_eigenvalues(30 * n);
+                let schur = reduced.schur(30 * n).map(|form| form.eigenvalues().to_vec());
+                for (name, answer) in [("single", single), ("double", double), ("schur", schur)] {
                     print!("{name}");
                     match answer {
                         Ok(roots) => for root in &roots { print!(" {:e} {:e}", root.0, root.1); },

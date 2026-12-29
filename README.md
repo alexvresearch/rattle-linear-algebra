@@ -29,6 +29,7 @@ floats in [Rattle](https://github.com/anthropics/rattle).
 - **Singular values**, rank and pseudo-inverse of any matrix, and least squares
   when columns depend on each other
 - **Hessenberg reduction** of real square matrices with [`Hessenberg`](API.md#hessenberg-reduction) on `main`
+- **Real Schur form** of any real square matrix, with its orthogonal basis, with [`Schur`](API.md#real-schur-form) on `main`
 - **Eigenvalues** of matrices already in standard real Schur form with [`schur_values`](API.md#real-schur-eigenvalues) on `main`
 - **Eigenvalues and eigenvectors** of symmetric matrices
 - **Matrix square roots** of symmetric positive semidefinite matrices with
@@ -96,6 +97,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | Average selected sensor readings without copying the table (main) | [Matrix views](examples/window.rt) |
 | Fit two sensor trends to the same times (main) | [Two probes](examples/qr.rt) |
 | Fit data when two columns say the same thing | [Overlap](examples/overlap.rt) |
+| See whether a circulating flow settles (main) | [Real Schur form](examples/basis.rt) |
 | Track water between three tanks in a new basis (main) | [Hessenberg reduction](examples/hessenberg.rt) |
 | Find how weights on springs swing | [Axes](examples/axes.rt) |
 

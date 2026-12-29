@@ -1,0 +1,300 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Basis {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.matrices.specs as tables
+use Rattle.spectra.crate.needs {𝓁} as goal
+use Rattle.spectra.specs as specs
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.types use Error, Matrix
+from Rattle.rotations.specs.Lines use grown
+from Rattle.spectra.types use basis-Schur
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIeee.Float use Float
+from native.List use length, length-append, length-set
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append, length-set)
+
+pub basis-settled_matrix-loop-j-preserved : goal.basis-settled_matrix-loop-j-preserved-goal
+basis-settled_matrix-loop-j-preserved known =
+    let old = known.loop-j.invariant in
+    let args = known.args in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    record {
+      inside = omega only (test, next);
+      done = grown args.size tables.number (specs.settled_cell args.p args.four (tables.cells args.size args.work.now)) i j known.j.result
+        known.loop-j.out known.borrow-push.new known.plain.result test next known.push.ensures.value
+        (known.plain.ensures.value ∙ known.settled_cell.ensures.value) old.done;
+    }
+
+-- The two tables that a turn of the opened matrix leaves.
+opened-tables : (h : Matrix) (size : ℕ) (values : List Float) (basis start : List Float) → size ≡ h.height → size ≡ h.width → values ≡ h.values
+    → tables.Agrees size size (specs.transposed (tables.cells size values)) start
+    → specs.Agree size size (specs.begun h basis) start basis
+opened-tables h size values basis start tall wide same agree =
+    ( subst (λ w. tables.Agrees size size (specs.transposed (tables.cells w h.values)) start) wide
+        (subst (λ v. tables.Agrees size size (specs.transposed (tables.cells size v)) start) same agree)
+    , subst (λ n. tables.Agrees size size (tables.cells n basis) basis) tall (λ i j _ _. refl) )
+
+-- The turn of a block, told in terms of the matrix itself.
+settle-tables : (h : Matrix) (basis : List Float) (p size : ℕ) (values : List Float) (made : specs.Way × specs.Four) (work turns : List Float)
+    → size ≡ h.height → made ≡ specs.standard_at (tables.cell h) p
+    → length work ≡ size * size → length turns ≡ size * size
+    → specs.Agree size size (specs.turned p (p + 1) made.0 (specs.begun h basis)) work turns
+    → specs.Tables h.height (specs.turned p (p + 1) (specs.standard_at (tables.cell h) p).0 (specs.begun h basis)) work turns
+settle-tables h basis p size values made work turns tall same long kept agree =
+    subst (λ n. specs.Tables n (specs.turned p (p + 1) (specs.standard_at (tables.cell h) p).0 (specs.begun h basis)) work turns) tall
+      (long, kept, subst (λ (it : specs.Way × specs.Four). specs.Agree size size (specs.turned p (p + 1) it.0 (specs.begun h basis)) work turns) same agree)
+
+settle-cells : (h : Matrix) (p size : ℕ) (made : specs.Way × specs.Four) (work : List Float) (out : Matrix)
+    → size ≡ h.height → made ≡ specs.standard_at (tables.cell h) p
+    → tables.Holds size size tables.number (specs.settled_cell p (specs.block made) (tables.cells size work)) out
+    → tables.Holds h.height h.height tables.number (specs.settled_cell p (specs.block (specs.standard_at (tables.cell h) p)) (tables.cells h.height work)) out
+settle-cells h p size made work out tall same holds =
+    subst (λ n. tables.Holds n n tables.number (specs.settled_cell p (specs.block (specs.standard_at (tables.cell h) p)) (tables.cells n work)) out) tall
+      (subst (λ it. tables.Holds size size tables.number (specs.settled_cell p (specs.block it) (tables.cells size work)) out) same holds)
+
+pub basis-settle-returns-clause-moved : goal.basis-settle-returns-clause-moved-goal
+basis-settle-returns-clause-moved known it is =
+    let h = known.args.h.now in
+    let basis = known.args.turns.old in
+    let p = known.args.p in
+    let size = known.rows-size.result in
+    let tall : size ≡ h.height = known.rows-size.ensures.value in
+    let wide : size ≡ h.width = tall ∙ known.requires.square.0 in
+    let full = known.data-values.ensures.value in
+    let made = known.standard_at-made.result in
+    let made-is : made ≡ specs.standard_at (tables.cell h) p =
+      known.standard_at-made.ensures.value ∙ ap₂ (λ w v. specs.standard_at (tables.cells w v) p) wide full in
+    let ready = opened-tables h size known.data-values.result.now basis known.transposed-work.result tall wide full known.transposed-work.ensures.cells in
+    let moved = known.tilt.ensures.moved (specs.begun h basis)
+      (subst (λ list. specs.Agree size size (specs.begun h basis) list basis) (sym known.deref_mut.ensures.before) ready) in
+    let work = known.deref.result.now in
+    let after = known.deref_mut.ensures.after ∙ sym known.deref.ensures.value in
+    let pair = specs.turned p (p + 1) made.0 (specs.begun h basis) in
+    let agree = subst (λ turns. specs.Agree size size pair work turns) (sym known.end-turns)
+      (subst (λ list. specs.Agree size size pair list known.borrow-tilt.new) after moved) in
+    let long : length work ≡ size * size = ap length (sym after) ∙ known.tilt.ensures.long.0 ∙ ap length known.deref_mut.ensures.before ∙ known.transposed-work.ensures.long in
+    let kept : length known.args.turns.new ≡ size * size = known.ranges.turns-last_length ∙ known.requires.square.1 ∙ ap (λ n. n * n) (sym tall) in
+    let cells = settle-cells h p size made work known.settled_matrix-out.result tall made-is known.settled_matrix-out.ensures.value in
+    let fine = subst specs.Finite known.data.ensures.value (known.finite_input.ensures.yes known.if-not-finite_input.is) in
+    let same : known.settled_matrix-out.result ≡ it = grind only is in
+    subst (λ out. specs.Settle h basis p out known.args.turns.new) same
+      (cells.0, cells.1, fine, (work, settle-tables h basis p size work made work known.args.turns.new tall made-is long kept agree, cells))
+
+pub basis-settle-returns-then-not-finite_input-clause-told : goal.basis-settle-returns-then-not-finite_input-clause-told-goal
+basis-settle-returns-then-not-finite_input-clause-told known error is =
+    let h = known.args.h.now in
+    let basis = known.args.turns.old in
+    let p = known.args.p in
+    let size = known.rows-size.result in
+    let tall : size ≡ h.height = known.rows-size.ensures.value in
+    let wide : size ≡ h.width = tall ∙ known.requires.square.0 in
+    let full = known.data-values.ensures.value in
+    let made = known.standard_at-made.result in
+    let made-is : made ≡ specs.standard_at (tables.cell h) p =
+      known.standard_at-made.ensures.value ∙ ap₂ (λ w v. specs.standard_at (tables.cells w v) p) wide full in
+    let ready = opened-tables h size known.data-values.result.now basis known.transposed-work.result tall wide full known.transposed-work.ensures.cells in
+    let moved = known.tilt.ensures.moved (specs.begun h basis)
+      (subst (λ list. specs.Agree size size (specs.begun h basis) list basis) (sym known.deref_mut.ensures.before) ready) in
+    let work = known.deref.result.now in
+    let after = known.deref_mut.ensures.after ∙ sym known.deref.ensures.value in
+    let pair = specs.turned p (p + 1) made.0 (specs.begun h basis) in
+    let agree = subst (λ turns. specs.Agree size size pair work turns) (sym known.end-turns)
+      (subst (λ list. specs.Agree size size pair list known.borrow-tilt.new) after moved) in
+    let long : length work ≡ size * size = ap length (sym after) ∙ known.tilt.ensures.long.0 ∙ ap length known.deref_mut.ensures.before ∙ known.transposed-work.ensures.long in
+    let kept : length known.args.turns.new ≡ size * size = known.ranges.turns-last_length ∙ known.requires.square.1 ∙ ap (λ n. n * n) (sym tall) in
+    let cells = settle-cells h p size made work known.settled_matrix-out.result tall made-is known.settled_matrix-out.ensures.value in
+    let bad = subst specs.Broken known.data.ensures.value (known.finite_input.ensures.no known.if-not-finite_input.is) in
+    (grind only is, (known.settled_matrix-out.result, work, known.args.turns.new,
+      settle-tables h basis p size work made work known.args.turns.new tall made-is long kept agree, cells, bad))
+
+-- The same for a sweep, whose shifts come from the matrix.
+sweep-tables : (h : Matrix) (basis : List Float) (lo hi size : ℕ) (values work turns : List Float)
+    → size ≡ h.height → size ≡ h.width → values ≡ h.values
+    → length work ≡ size * size → length turns ≡ size * size
+    → specs.Agree size size (specs.francis lo hi (specs.seed (tables.cells size values) lo hi) (specs.begun h basis)) work turns
+    → specs.Tables h.height (specs.francis lo hi (specs.seed (tables.cell h) lo hi) (specs.begun h basis)) work turns
+sweep-tables h basis lo hi size values work turns tall wide same long kept agree =
+    let at : tables.Grid → specs.Pair = λ grid. specs.francis lo hi (specs.seed grid lo hi) (specs.begun h basis) in
+    subst (λ n. specs.Tables n (at (tables.cell h)) work turns) tall
+      (long, kept, subst (λ grid. specs.Agree size size (at grid) work turns) (ap₂ tables.cells wide same) agree)
+
+pub basis-sweep-returns-clause-moved : goal.basis-sweep-returns-clause-moved-goal
+basis-sweep-returns-clause-moved known it is =
+    let h = known.args.h.now in
+    let basis = known.args.turns.old in
+    let lo = known.args.lo in
+    let hi = known.args.hi in
+    let size = known.rows-size.result in
+    let tall : size ≡ h.height = known.rows-size.ensures.value in
+    let wide : size ≡ h.width = tall ∙ known.requires.square.0 in
+    let values = known.data-values.result.now in
+    let full = known.data-values.ensures.value in
+    let ready = opened-tables h size values basis known.transposed-work.result tall wide full known.transposed-work.ensures.cells in
+    let moved = known.francis_sweep.ensures.moved (specs.begun h basis)
+      (subst (λ list. specs.Agree size size (specs.begun h basis) list basis) (sym known.deref_mut.ensures.before) ready) in
+    let work = known.deref-2.result.now in
+    let after = known.deref_mut.ensures.after ∙ sym known.deref-2.ensures.value in
+    let pair = specs.francis lo hi (specs.seed (tables.cells size values) lo hi) (specs.begun h basis) in
+    let turns-is = sym known.end-turns in
+    let agree = subst (λ turns. specs.Agree size size pair work turns) turns-is
+      (subst (λ list. specs.Agree size size pair list known.borrow-francis_sweep.new) after moved) in
+    let long : length work ≡ size * size = ap length (sym after) ∙ known.francis_sweep.ensures.long.0 ∙ ap length known.deref_mut.ensures.before ∙ known.transposed-work.ensures.long in
+    let kept : length known.args.turns.new ≡ size * size = known.ranges.turns-last_length ∙ known.requires.square.1 ∙ ap (λ n. n * n) (sym tall) in
+    let fine = known.finite_pair.ensures.yes known.if-not-finite_pair.is in
+    let cells = subst (λ n. tables.Holds n n tables.number (specs.qr_cell lo hi (tables.cells n work)) known.qr_matrix.result) tall known.qr_matrix.ensures.value in
+    let same : known.qr_matrix.result ≡ it = grind only is in
+    subst (λ out. specs.Sweep h basis lo hi out known.args.turns.new) same
+      (cells.0, cells.1, (work, sweep-tables h basis lo hi size values work known.args.turns.new tall wide full long kept agree,
+        subst specs.Finite (known.deref.ensures.value ∙ sym known.deref-2.ensures.value) fine.0, subst specs.Finite turns-is fine.1, cells))
+
+pub basis-sweep-returns-then-not-finite_pair-clause-told : goal.basis-sweep-returns-then-not-finite_pair-clause-told-goal
+basis-sweep-returns-then-not-finite_pair-clause-told known error is =
+    let h = known.args.h.now in
+    let basis = known.args.turns.old in
+    let lo = known.args.lo in
+    let hi = known.args.hi in
+    let size = known.rows-size.result in
+    let tall : size ≡ h.height = known.rows-size.ensures.value in
+    let wide : size ≡ h.width = tall ∙ known.requires.square.0 in
+    let values = known.data-values.result.now in
+    let full = known.data-values.ensures.value in
+    let ready = opened-tables h size values basis known.transposed-work.result tall wide full known.transposed-work.ensures.cells in
+    let moved = known.francis_sweep.ensures.moved (specs.begun h basis)
+      (subst (λ list. specs.Agree size size (specs.begun h basis) list basis) (sym known.deref_mut.ensures.before) ready) in
+    let work = known.deref.result.now in
+    let turns = known.borrow-francis_sweep.new in
+    let after = known.deref_mut.ensures.after ∙ sym known.deref.ensures.value in
+    let pair = specs.francis lo hi (specs.seed (tables.cells size values) lo hi) (specs.begun h basis) in
+    let agree = subst (λ list. specs.Agree size size pair list turns) after moved in
+    let long : length work ≡ size * size = ap length (sym after) ∙ known.francis_sweep.ensures.long.0 ∙ ap length known.deref_mut.ensures.before ∙ known.transposed-work.ensures.long in
+    let kept : length turns ≡ size * size = known.francis_sweep.ensures.long.1 ∙ known.requires.square.1 ∙ ap (λ n. n * n) (sym tall) in
+    (grind only is, (work, turns, sweep-tables h basis lo hi size values work turns tall wide full long kept agree,
+      known.finite_pair.ensures.no known.if-not-finite_pair.is))
+
+pub basis-settle_all-loop-p-preserved : goal.basis-settle_all-loop-p-preserved-goal
+basis-settle_all-loop-p-preserved known =
+    let old = known.loop-p.invariant in
+    let p = known.loop-p.p in
+    let args = known.args in
+    let step : known.p.result ≡ suc p = omega only known.p.is in
+    let size-is : known.rows-size.result ≡ args.h.height = known.rows-size.ensures.value in
+    let wide : known.rows-size.result ≡ known.loop-p.current.width = sym old.tall ∙ old.square in
+    let link : known.connected.result ≡ specs.connected (tables.cell known.loop-p.current) args.h.height (p + 1) =
+      known.connected.ensures.active
+        ∙ ap (λ n. specs.connected (tables.cells known.rows-size.result known.data.result.now) n (p + 1)) size-is
+        ∙ ap₂ (λ w v. specs.connected (tables.cells w v) args.h.height (p + 1)) wide known.data.ensures.value in
+    let Next : Matrix → List Float → Type 0 = λ out turns. specs.Settled args.h args.turns.old (suc p) out turns in
+    elim known.if-connected.branch [
+      | inl way ↦
+          let out = way.in_ok-current.field-0 in
+          let moved = way.settle-current.ensures.moved out way.in_ok-current.is in
+          let next : Next out way.borrow-settle.new = (known.loop-p.current, known.loop-p.turns, old.done, inl (sym link ∙ way.if-connected.is, moved)) in
+          record {
+            inside = omega only (step, known.loop-p-test.is);
+            tall = ap (λ (m : Matrix). m.height) way.current-is ∙ moved.0 ∙ old.tall;
+            square = ap (λ (m : Matrix). m.height) way.current-is ∙ moved.0 ∙ sym moved.1 ∙ sym (ap (λ (m : Matrix). m.width) way.current-is);
+            long = known.if-connected.turns-keeps_length ∙ old.long;
+            done = subst (λ n. specs.Settled args.h args.turns.old n known.if-connected.current known.if-connected.turns) (sym step)
+              (subst (λ out. Next out known.if-connected.turns) (sym way.current-is) (subst (Next out) (sym way.turns-is) next));
+          }
+      | inr way ↦
+          let next : Next known.loop-p.current known.loop-p.turns = (known.loop-p.current, known.loop-p.turns, old.done, inr (sym link ∙ way.if-connected.is, refl, refl)) in
+          record {
+            inside = omega only (step, known.loop-p-test.is);
+            tall = ap (λ (m : Matrix). m.height) way.current-is ∙ old.tall;
+            square = ap (λ (m : Matrix). m.height) way.current-is ∙ old.square ∙ sym (ap (λ (m : Matrix). m.width) way.current-is);
+            long = known.if-connected.turns-keeps_length ∙ old.long;
+            done = subst (λ n. specs.Settled args.h args.turns.old n known.if-connected.current known.if-connected.turns) (sym step)
+              (subst (λ out. Next out known.if-connected.turns) (sym way.current-is) (subst (Next known.loop-p.current) (sym way.turns-is) next));
+          }
+      ]
+
+pub basis-settle_all-returns-clause-moved : goal.basis-settle_all-returns-clause-moved-goal
+basis-settle_all-returns-clause-moved known it is =
+    let old = known.loop-p.invariant in
+    let args = known.args in
+    let count : known.loop-p.p ≡ args.h.height - 1 = omega only (old.inside, known.loop-p-test.is, known.rows-size.ensures.value) in
+    let same : known.loop-p.current ≡ it = grind only is in
+    subst (λ n. specs.Settled args.h args.turns.old n it args.turns.new) count
+      (subst (λ out. specs.Settled args.h args.turns.old known.loop-p.p out args.turns.new) same
+        (subst (specs.Settled args.h args.turns.old known.loop-p.p known.loop-p.current) (sym known.end-turns) old.done))
+
+pub basis-iterate-returns-in_err-current-clause-told : goal.basis-iterate-returns-in_err-current-clause-told-goal
+basis-iterate-returns-in_err-current-clause-told known error is =
+    let old = known.loop-steps.invariant in
+    let block = known.active_block-block.result in
+    let active = known.active_block-block.ensures.found in
+    let less : block.0 < block.1 = omega only (active.2, known.if-block-block.is) in
+    let same : known.in_err-current.field-0 ≡ error = grind only is in
+    let failed = known.sweep-current.ensures.told known.in_err-current.field-0 known.in_err-current.is in
+    inr (known.loop-steps.steps, block.0, block.1, known.loop-steps.current, known.loop-steps.turns,
+      known.loop-steps-test.is, old.done, active, less,
+      subst (specs.SweepFault known.loop-steps.current known.loop-steps.turns block.0 block.1) same failed)
+
+-- The basis starts as the rotations of the reduction.
+opening : (q : Matrix) (size : ℕ) (values basis : List Float) → size ≡ q.height → size ≡ q.width → values ≡ q.values
+    → length basis ≡ size * size → tables.Agrees size size (specs.transposed (tables.cells size values)) basis → specs.Opening q basis
+opening q size values basis tall wide same long agree =
+    subst (λ n. (length basis ≡ n * n) × tables.Agrees n n (specs.transposed (tables.cell q)) basis) tall
+      (long, subst (λ grid. tables.Agrees size size (specs.transposed grid) basis) (ap₂ tables.cells wide same) agree)
+
+pub basis-impl-Hessenberg-schur-returns-in_err-values-clause-told : goal.basis-impl-Hessenberg-schur-returns-in_err-values-clause-told-goal
+basis-impl-Hessenberg-schur-returns-in_err-values-clause-told known error is =
+    let h = known.args.self.h in
+    let q = known.args.self.q in
+    let paired = known.ranges.self-invariant.paired in
+    let size = known.rows-size.result in
+    let tall : size ≡ h.height = known.rows-size.ensures.value in
+    let basis = known.transposed-turns.result in
+    let ready = opening q size known.data.result.now basis (tall ∙ sym paired.2) (tall ∙ sym paired.1) known.data.ensures.value known.transposed-turns.ensures.long known.transposed-turns.ensures.cells in
+    let quasi = known.in_ok-h.field-0 in
+    let t = known.in_ok-t.field-0 in
+    let between = known.deref_mut-2.result.old in
+    let same-between : known.deref_mut.result.new ≡ between = known.deref_mut.ensures.after ∙ sym known.deref_mut-2.ensures.before in
+    let first = subst (specs.Iterated h basis known.args.budget quasi) same-between
+      (subst (λ b. specs.Iterated h b known.args.budget quasi known.deref_mut.result.new) known.deref_mut.ensures.before
+        (known.iterate-h.ensures.moved quasi known.in_ok-h.is)) in
+    let rest = known.settle_all-t.ensures.moved t known.in_ok-t.is in
+    let same : known.in_err-values.field-0 ≡ error = grind only is in
+    (basis, ready, inr (quasi, between, first, inr (t, known.deref_mut-2.result.new, rest,
+      subst (specs.SchurFault t) same (known.schur_values-values.ensures.told known.in_err-values.field-0 known.in_err-values.is))))
+
+pub basis-impl-Hessenberg-schur-returns-clause-formed : goal.basis-impl-Hessenberg-schur-returns-clause-formed-goal
+basis-impl-Hessenberg-schur-returns-clause-formed known it is =
+    let h = known.args.self.h in
+    let q = known.args.self.q in
+    let paired = known.ranges.self-invariant.paired in
+    let size = known.rows-size.result in
+    let tall : size ≡ h.height = known.rows-size.ensures.value in
+    let basis = known.transposed-turns.result in
+    let ready = opening q size known.data.result.now basis (tall ∙ sym paired.2) (tall ∙ sym paired.1) known.data.ensures.value known.transposed-turns.ensures.long known.transposed-turns.ensures.cells in
+    let quasi = known.in_ok-h.field-0 in
+    let t = known.in_ok-t.field-0 in
+    let z = known.in-Ok.field-0 in
+    let values = known.in_ok-values.field-0 in
+    let between = known.deref_mut-2.result.old in
+    let turns = known.deref_mut-2.result.new in
+    let same-between : known.deref_mut.result.new ≡ between = known.deref_mut.ensures.after ∙ sym known.deref_mut-2.ensures.before in
+    let first = subst (specs.Iterated h basis known.args.budget quasi) same-between
+      (subst (λ b. specs.Iterated h b known.args.budget quasi known.deref_mut.result.new) known.deref_mut.ensures.before
+        (known.iterate-h.ensures.moved quasi known.in_ok-h.is)) in
+    let rest = known.settle_all-t.ensures.moved t known.in_ok-t.is in
+    let kept = known.new-z.ensures.kept z known.in-Ok.is in
+    let turns-is : known.deref.result.now ≡ turns = known.deref.ensures.value ∙ sym known.deref_mut-2.ensures.after in
+    let cells : (i j : ℕ) → i < size → j < size → tables.number (tables.cell z i j) ≡ specs.restored false (tables.cells size turns) i j =
+      λ i j row column. ap₂ (λ w v. tables.number (tables.cells w v i j)) kept.1 kept.2
+        ∙ known.restored.ensures.cells i j row column ∙ ap (λ list. specs.restored false (tables.cells size list) i j) turns-is in
+    let holds = subst (λ n. tables.Holds n n tables.number (specs.restored false (tables.cells n turns)) z) tall (kept.0, kept.1, cells) in
+    let made : basis-Schur = record { t = t; z = z; values = values; } in
+    let same : made ≡ it = grind only is in
+    subst (specs.Formed h q known.args.budget) same
+      (basis, ready, (quasi, between, turns, first, rest, known.schur_values-values.ensures.values values known.in_ok-values.is, holds))

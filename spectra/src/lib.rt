@@ -7,6 +7,10 @@
 #![targets("x86_64-linux")]
 #![never_panics]
 
+mod basis;
+
+pub use basis::Schur;
+
 use matrices::{Error, Matrix, plain};
 use rotations::{arranged, cosine, largest, tangent, turn};
 use std::num::MaybeNan;
@@ -1039,79 +1043,86 @@ fn seed(values: &[f64], size: usize, lo: usize, hi: usize) -> (Float, Float, Flo
                 entry(values, size, hi, r), entry(values, size, hi, hi))
 }
 
-fn tilt(work: &mut [Float], size: usize, p: usize, q: usize, way: (Float, Float))
-    requires square { length work.old ≡ size * size }
+fn tilt(work: &mut [Float], turns: &mut [Float], size: usize, stored: usize, p: usize, q: usize, way: (Float, Float))
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ stored * stored) }
     requires inside { (p < q) × (q < size) }
-    ensures long { length work.new ≡ length work.old }
+    ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
     ensures moved {
-        (grid : tables.Grid) → tables.Agrees size size grid work.old
-          → tables.Agrees size size (specs.tilt p q way grid) work.new
+        (pair : specs.Pair) → specs.Agree size stored pair work.old turns.old
+          → specs.Agree size stored (specs.turned p q way pair) work.new turns.new
     }
 {
     turn(work, p, q, size, size, way.0, way.1);
     record_turn(work, size, p, q, way.0, way.1);
+    record_turn(turns, stored, p, q, way.0, way.1);
 }
 
-fn launch(work: &mut [Float], size: usize, lo: usize, v: (Float, Float, Float))
-    requires square { length work.old ≡ size * size }
+fn launch(work: &mut [Float], turns: &mut [Float], size: usize, stored: usize, lo: usize, v: (Float, Float, Float))
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ stored * stored) }
     requires inside { lo + 2 < size }
-    ensures long { length work.new ≡ length work.old }
+    ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
     ensures moved {
-        (grid : tables.Grid) → tables.Agrees size size grid work.old
-          → tables.Agrees size size (specs.launch lo v grid) work.new
+        (pair : specs.Pair) → specs.Agree size stored pair work.old turns.old
+          → specs.Agree size stored (specs.launch lo v pair) work.new turns.new
     }
 {
     let first = aim(v.0, v.2);
     let x = first.0 * v.0 - first.1 * v.2;
-    tilt(work, size, lo, lo + 2, first);
-    tilt(work, size, lo, lo + 1, aim(x, v.1));
+    tilt(work, turns, size, stored, lo, lo + 2, first);
+    tilt(work, turns, size, stored, lo, lo + 1, aim(x, v.1));
 }
 
-fn clear(work: &mut [Float], size: usize, p: usize, q: usize)
-    requires square { length work.old ≡ size * size }
+fn clear(work: &mut [Float], turns: &mut [Float], size: usize, stored: usize, p: usize, q: usize)
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ stored * stored) }
     requires inside { (0 < p) × (p < q) × (q < size) }
-    ensures long { length work.new ≡ length work.old }
+    ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
     ensures moved {
-        (grid : tables.Grid) → tables.Agrees size size grid work.old
-          → tables.Agrees size size (specs.clear p q grid) work.new
+        (pair : specs.Pair) → specs.Agree size stored pair work.old turns.old
+          → specs.Agree size stored (specs.bent p q pair) work.new turns.new
     }
 {
-    bend(work, &mut Vec::new(), size, 0, p, q);
+    bend(work, turns, size, stored, p, q);
 }
 
 // Work stores H transposed. Chase the two extra entries of each column
 // before the last column with only one extra entry.
-fn francis(work: &mut [Float], size: usize, lo: usize, hi: usize, v: (Float, Float, Float))
-    requires square { length work.old ≡ size * size }
+fn francis(work: &mut [Float], turns: &mut [Float], size: usize, stored: usize, lo: usize, hi: usize, v: (Float, Float, Float))
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ stored * stored) }
     requires inside { (lo + 1 < hi) × (hi < size) }
-    ensures long { length work.new ≡ length work.old }
+    ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
     ensures moved {
-        (grid : tables.Grid) → tables.Agrees size size grid work.old
-          → tables.Agrees size size (specs.francis lo hi v grid) work.new
+        (pair : specs.Pair) → specs.Agree size stored pair work.old turns.old
+          → specs.Agree size stored (specs.francis lo hi v pair) work.new turns.new
     }
 {
-    launch(work, size, lo, v);
+    launch(work, turns, size, stored, lo, v);
     let mut p = lo + 1;
     while p + 1 < hi {
-        clear(work, size, p, p + 2);
-        clear(work, size, p, p + 1);
+        clear(work, turns, size, stored, p, p + 2);
+        clear(work, turns, size, stored, p, p + 1);
         p += 1;
     }
-    clear(work, size, hi - 1, hi);
+    clear(work, turns, size, stored, hi - 1, hi);
 }
 
 // One sweep with both shifts taken from the trailing block of `values`.
-fn francis_sweep(work: &mut [Float], values: &[f64], size: usize, lo: usize, hi: usize)
-    requires square { (length work.old ≡ size * size) × (length values.now ≡ size * size) }
+fn francis_sweep(work: &mut [Float], turns: &mut [Float], values: &[f64], size: usize, stored: usize, lo: usize, hi: usize)
+    requires mode { (stored ≡ 0) ⊎ (stored ≡ size) }
+    requires square { (length work.old ≡ size * size) × (length turns.old ≡ stored * stored) }
+    requires table { length values.now ≡ size * size }
     requires inside { (lo + 1 < hi) × (hi < size) }
-    ensures long { length work.new ≡ length work.old }
+    ensures long { (length work.new ≡ length work.old) × (length turns.new ≡ length turns.old) }
     ensures moved {
-        (grid : tables.Grid) → tables.Agrees size size grid work.old
-          → tables.Agrees size size (specs.francis lo hi (specs.seed (tables.cells size values.now) lo hi) grid) work.new
+        (pair : specs.Pair) → specs.Agree size stored pair work.old turns.old
+          → specs.Agree size stored (specs.francis lo hi (specs.seed (tables.cells size values.now) lo hi) pair) work.new turns.new
     }
 {
     let v = seed(values, size, lo, hi);
-    francis(work, size, lo, hi, v);
+    francis(work, turns, size, stored, lo, hi, v);
 }
 
 fn swept(h: &Matrix, lo: usize, hi: usize, paired: bool) -> Vec<Float>
@@ -1123,7 +1134,7 @@ fn swept(h: &Matrix, lo: usize, hi: usize, paired: bool) -> Vec<Float>
     let values = h.data();
     let mut work = transposed(values, size);
     if paired {
-        francis_sweep(&mut work, values, size, lo, hi);
+        francis_sweep(&mut work, &mut Vec::new(), values, size, 0, lo, hi);
         return work;
     }
     qr_sweep(&mut work, size, lo, hi);

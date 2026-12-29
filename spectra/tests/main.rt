@@ -1,4 +1,4 @@
-use linear_algebra::{Eigen, Error, Hessenberg, Matrix, hessenberg_values, schur_values, symmetric_sqrt, symmetric_values, symmetric_values_in};
+use linear_algebra::{Eigen, Error, Hessenberg, Matrix, Schur, hessenberg_values, schur_values, symmetric_sqrt, symmetric_values, symmetric_values_in};
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-9 * (1.0 + b.abs()) }
 
@@ -435,6 +435,7 @@ fn values_only() {
 }
 
 fn main() {
+    schur_forms();
     values_only();
     bounded_qr();
     isolated_blocks();
@@ -559,4 +560,113 @@ fn main() {
     assert_eq!(Eigen::new(&Matrix::new(3, 3, vec![1.7e308; 9]).unwrap()).unwrap_err(), Error::NonFinite);
 
     println!("spectra: ok");
+}
+
+fn greatest_size(values: &[f64]) -> f64 {
+    let mut out = 0.0f64;
+    let mut i = 0usize;
+    while i < values.len() {
+        let x = values[i].abs();
+        if x > out { out = x; }
+        i += 1;
+    }
+    out
+}
+
+// The largest entry of A - Z T Zᵀ over that of A, and of ZᵀZ - I.
+fn errors(a: &Matrix, it: &Schur) -> (f64, f64) {
+    let n = a.rows();
+    let back = it.z().multiply(it.t()).unwrap().multiply(&it.z().transpose()).unwrap();
+    let one = it.z().transpose().multiply(it.z()).unwrap();
+    let unit = Matrix::identity(n).unwrap();
+    let scale = greatest_size(a.data());
+    let (mut far, mut turned) = (0.0f64, 0.0f64);
+    let mut i = 0usize;
+    while i < n * n {
+        let x = ((back.data()[i] - a.data()[i]) / (if scale > 0.0 { scale } else { 1.0 })).abs();
+        let y = (one.data()[i] - unit.data()[i]).abs();
+        if x > far { far = x; }
+        if y > turned { turned = y; }
+        i += 1;
+    }
+    (far, turned)
+}
+
+fn draw(seed: &mut u64) -> f64 {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    (*seed >> 11) as f64 / 9007199254740992.0 - 0.5
+}
+
+fn awkward(kind: usize, n: usize, seed: &mut u64) -> Matrix {
+    let mut out = Vec::with_capacity(n * n);
+    let mut i = 0usize;
+    while i < n {
+        let mut j = 0usize;
+        while j < n {
+            let x = draw(seed);
+            let near = if i > j { i - j } else { j - i };
+            out.push(match kind {
+                0 => x,
+                1 => (x * 6.0) as i64 as f64,
+                2 => if i == (j + 1) % n { 1.0 } else { 0.0 },
+                3 => if i == j { 2.0 } else if j == i + 1 { 1.0 } else { 0.0 },
+                4 => if near == 1 { if i > j { 1.0 } else { -1.0 } } else { 0.0 },
+                5 => x * 1e150,
+                6 => x * 1e-150,
+                7 => if i == j { 1.0 } else { x * 1e-13 },
+                8 => if j >= i { x } else if i == j + 1 { x * 1e-9 } else { 0.0 },
+                9 => 1.0,
+                10 => if i / 2 == j / 2 { if i == j { 1.0 } else if i < j { 3.0 } else { -3.0 } } else if j > i { x } else { 0.0 },
+                _ => if near % 3 == 0 { x } else { 0.0 },
+            });
+            j += 1;
+        }
+        i += 1;
+    }
+    Matrix::new(n, n, out).unwrap()
+}
+
+
+// Twelve kinds of matrices, including cycles, defective and nearly singular ones.
+fn schur_forms() {
+    let mut seed = 88172645463325252u64;
+    let mut kind = 0usize;
+    while kind < 12 {
+        let mut n = 0usize;
+        while n < 20 {
+            let a = awkward(kind, n, &mut seed);
+            let it = Schur::new(&a, 30 * n).unwrap();
+            let e = errors(&a, &it);
+            assert!(e.0 < 5e-14 && e.1 < 5e-14);
+            // Standard form is checked again, and gives the same values.
+            assert_eq!(schur_values(it.t()).unwrap(), it.eigenvalues());
+            n += 1;
+        }
+        kind += 1;
+    }
+    let wide = Matrix::new(1, 2, vec![1., 2.]).unwrap();
+    assert_eq!(Schur::new(&wide, 9).unwrap_err(), Error::Shape);
+    let broken = Matrix::new(2, 2, vec![1., f64::NAN, 0., 1.]).unwrap();
+    assert_eq!(Schur::new(&broken, 9).unwrap_err(), Error::NonFinite);
+    let cycle = Matrix::new(3, 3, vec![0., 0., 1., 1., 0., 0., 0., 1., 0.]).unwrap();
+    assert_eq!(Schur::new(&cycle, 0).unwrap_err(), Error::NoConvergence);
+    // Two real roots, two equal roots, a pair, a swap and a block that is left alone.
+    let blocks = [
+        ([2., 1., 1., 2.], [(3., 0.), (1., 0.)]),
+        ([3., 1., -1., 1.], [(2., 0.), (2., 0.)]),
+        ([1., -5., 1., -3.], [(-1., 1.), (-1., -1.)]),
+        ([1., 0., 5., 2.], [(2., 0.), (1., 0.)]),
+        ([1., 4., -1., 1.], [(1., 2.), (1., -2.)]),
+    ];
+    let mut k = 0usize;
+    while k < blocks.len() {
+        let (cells, roots) = blocks[k];
+        let a = Matrix::new(2, 2, cells.to_vec()).unwrap();
+        let it = Schur::new(&a, 0).unwrap();
+        check_spectrum(it.eigenvalues(), &roots);
+        assert!(errors(&a, &it).0 < 1e-15);
+        k += 1;
+    }
 }

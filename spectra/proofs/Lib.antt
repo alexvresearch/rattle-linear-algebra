@@ -1,5 +1,6 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Basis
 use Rattle.matrices.specs as tables
 use Rattle.spectra.crate.needs {𝓁} as goal
 use Rattle.spectra.specs as specs
@@ -1516,24 +1517,44 @@ tilt-turn-requires-clause-apart known m l m-in l-in same =
     absurd (omega only (both.1, known.requires.inside))
 
 pub tilt-returns-clause-moved : goal.tilt-returns-clause-moved-goal
-tilt-returns-clause-moved known grid agree =
+tilt-returns-clause-moved known pair agree =
     let args = known.args in
     let n = args.size in
+    let k = args.stored in
     let p = args.p in
     let q = args.q in
     let pin : p < n = omega only known.requires.inside in
     let qin = known.requires.inside.1 in
     let way = args.way in
     let turn = known.turn.ensures in
-    let columns = columns-agree n p q way.0 way.1 grid args.work.old known.borrow-turn.new pin qin agree (turn.firsts, turn.seconds, turn.rest) in
-    let rows = known.record_turn.ensures.recorded (specs.columns p q way.0 way.1 grid) columns in
-    subst (tables.Agrees n n (specs.tilt p q way grid)) (sym known.end-work) rows
+    let columns = columns-agree n p q way.0 way.1 pair.0 args.work.old known.borrow-turn.new pin qin agree.0 (turn.firsts, turn.seconds, turn.rest) in
+    let rows = known.record_turn.ensures.recorded (specs.columns p q way.0 way.1 pair.0) columns in
+    let basis = known.record_turn-2.ensures.recorded pair.1 agree.1 in
+    ( subst (tables.Agrees n n (specs.turned p q way pair).0) (sym known.end-work) rows
+    , subst (tables.Agrees k k (specs.turned p q way pair).1) (sym known.end-turns) basis )
 
-pub clear-returns-clause-moved : goal.clear-returns-clause-moved-goal
-clear-returns-clause-moved known grid agree =
+pub launch-returns-clause-moved : goal.launch-returns-clause-moved-goal
+launch-returns-clause-moved known pair agree =
     let args = known.args in
-    let bent = known.bend.ensures.bent (grid, tables.unit) (agree, λ i j _ less. absurd (omega only less)) in
-    subst (tables.Agrees args.size args.size (specs.clear args.p args.q grid)) (sym known.end-work) bent.0
+    let lo = args.lo in
+    let v = args.v in
+    let Done : specs.Pair → Type 0 = λ it. specs.Agree args.size args.stored it args.work.new args.turns.new in
+    let one = known.tilt.ensures.moved pair agree in
+    let two = known.tilt-2.ensures.moved (specs.turned lo (lo + 2) known.aim-first.result pair) one in
+    let After : Float × Float → Float → Type 0 = λ first x.
+      Done (specs.turned lo (lo + 1) (specs.aim x v.1) (specs.turned lo (lo + 2) first pair)) in
+    let x-is : known.x.result ≡ specs.less known.aim-first.result.0 known.aim-first.result.1 v.0 v.2 = known.x.is in
+    subst (λ first. After first (specs.less first.0 first.1 v.0 v.2)) known.aim-first.ensures.value
+      (subst (After known.aim-first.result) x-is (grind only (two, known.end-work, known.end-turns, known.aim.ensures.value)))
+
+pub francis-returns-clause-moved : goal.francis-returns-clause-moved-goal
+francis-returns-clause-moved known pair agree =
+    let args = known.args in
+    let old = known.loop-p.invariant in
+    let count-is : known.loop-p.p - (args.lo + 1) ≡ args.hi - (args.lo + 2) = omega only (old.inside, old.after, known.loop-p-test.is) in
+    let before = subst (λ k. specs.Agree args.size args.stored (specs.chasing args.lo args.v k pair) known.loop-p.work known.loop-p.turns) count-is (old.done pair agree) in
+    let last = known.clear-3.ensures.moved (specs.chasing args.lo args.v (args.hi - (args.lo + 2)) pair) before in
+    grind only (last, known.end-work, known.end-turns)
 
 pub francis-loop-p-preserved : goal.francis-loop-p-preserved-goal
 francis-loop-p-preserved known =
@@ -1547,14 +1568,15 @@ francis-loop-p-preserved known =
     record {
       after = omega only (step, old.after);
       inside = omega;
-      long = known.clear-2.ensures.long ∙ known.clear.ensures.long ∙ old.long;
-      done = λ grid agree.
-        let before = specs.chasing args.lo args.v count grid in
-        let once = known.clear.ensures.moved before (old.done grid agree) in
-        let twice = known.clear-2.ensures.moved (specs.clear p (p + 2) before) once in
-        let same = ap (λ k. specs.chasing args.lo args.v k grid) next
-             ∙ ap (λ k. specs.clear k (k + 1) (specs.clear k (k + 2) before)) place in
-        subst (λ g. tables.Agrees args.size args.size g known.borrow-clear-2.new) (sym same) twice;
+      long = known.clear-2.ensures.long.0 ∙ known.clear.ensures.long.0 ∙ old.long;
+      kept = known.clear-2.ensures.long.1 ∙ known.clear.ensures.long.1 ∙ old.kept;
+      done = λ pair agree.
+        let before = specs.chasing args.lo args.v count pair in
+        let once = known.clear.ensures.moved before (old.done pair agree) in
+        let twice = known.clear-2.ensures.moved (specs.bent p (p + 2) before) once in
+        let same = ap (λ k. specs.chasing args.lo args.v k pair) next
+             ∙ ap (λ k. specs.bent k (k + 1) (specs.bent k (k + 2) before)) place in
+        subst (λ g. specs.Agree args.size args.stored g known.borrow-clear-3.new known.borrow-clear-4.new) (sym same) twice;
     }
 
 pub swept-returns-then-paired : goal.swept-returns-then-paired-goal
@@ -1564,18 +1586,17 @@ swept-returns-then-paired known =
     let tall : known.rows-size.result ≡ h.height = known.rows-size.ensures.value in
     let wide : known.rows-size.result ≡ h.width = tall ∙ known.requires.square in
     let Moved : ℕ → tables.Grid → List Float → Type 0 = λ n grid list.
-      tables.Agrees n n (specs.francis args.lo args.hi (specs.seed grid args.lo args.hi) (specs.transposed grid)) list in
-    let start = subst (tables.Agrees known.rows-size.result known.rows-size.result
-        (specs.transposed (tables.cells known.rows-size.result known.data-values.result.now)))
+      tables.Agrees n n (specs.francis args.lo args.hi (specs.seed grid args.lo args.hi) (specs.transposed grid, tables.unit)).0 list in
+    let grid = tables.cells known.rows-size.result known.data-values.result.now in
+    let start = subst (tables.Agrees known.rows-size.result known.rows-size.result (specs.transposed grid))
       (sym known.deref_mut.ensures.before) known.transposed-work.ensures.cells in
-    let moved = known.francis_sweep.ensures.moved
-      (specs.transposed (tables.cells known.rows-size.result known.data-values.result.now)) start in
+    let moved = (known.francis_sweep.ensures.moved (specs.transposed grid, tables.unit)
+      (start, λ i j less _. absurd (omega only less))).0 in
     let same = ap₂ tables.cells wide known.data-values.ensures.value in
-    let long = ap length (sym known.deref_mut.ensures.after) ∙ known.francis_sweep.ensures.long
+    let long = ap length (sym known.deref_mut.ensures.after) ∙ known.francis_sweep.ensures.long.0
       ∙ ap length known.deref_mut.ensures.before ∙ known.transposed-work.ensures.long in
     subst (λ paired. specs.Swept paired h args.lo args.hi known.borrow-deref_mut.new) (sym known.if-paired.is)
       ( long ∙ ap (λ n. n * n) tall
       , subst (λ n. Moved n (tables.cell h) known.borrow-deref_mut.new) tall
           (subst (λ grid. Moved known.rows-size.result grid known.borrow-deref_mut.new) same
-            (subst (Moved known.rows-size.result (tables.cells known.rows-size.result known.data-values.result.now))
-              known.deref_mut.ensures.after moved)))
+            (subst (Moved known.rows-size.result grid) known.deref_mut.ensures.after moved)))

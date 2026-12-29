@@ -30,7 +30,7 @@ def cell(kind, n, i, j, x):
     ][kind]
 
 
-rows = (line.split() for line in sys.stdin if line.startswith(("single", "double")))
+rows = (line.split() for line in sys.stdin if line.startswith(("single", "double", "schur")))
 seen = collections.defaultdict(lambda: {"runs": 0, "stall": 0, "error": 0, "worst": 0.0})
 for kind, name in enumerate(NAMES):
     for n in (3, 4, 5, 8, 13, 24, 40):
@@ -38,7 +38,7 @@ for kind, name in enumerate(NAMES):
             a = np.array([[cell(kind, n, i, j, draw()) for j in range(n)] for i in range(n)])
             expected = np.linalg.eigvals(a)
             size = np.abs(a).sum(axis=1).max() or 1.0
-            for method in ("single", "double"):
+            for method in ("single", "double", "schur"):
                 row = next(rows)
                 assert row[0] == method
                 entry = seen[name, method]

@@ -285,7 +285,42 @@ francis = record {
     after : now.lo + 1 ≤ now.p;
     inside : now.p < now.hi;
     long : length now.work.old ≡ now.size * now.size;
-    done : (grid : tables.Grid) → tables.Agrees now.size now.size grid now.args.work.old
-      → tables.Agrees now.size now.size (specs.chasing now.lo now.v (now.p - (now.lo + 1)) grid) now.work.old;
+    kept : length now.turns.old ≡ now.stored * now.stored;
+    done : (pair : specs.Pair) → specs.Agree now.size now.stored pair now.args.work.old now.args.turns.old
+      → specs.Agree now.size now.stored (specs.chasing now.lo now.v (now.p - (now.lo + 1)) pair) now.work.old now.turns.old;
+  };
+}
+
+abbrev pub basis-settled_matrix : goal.basis-settled_matrix-given {0}
+basis-settled_matrix = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : Filled now.size tables.number (specs.settled_cell now.p now.four (tables.cells now.size now.work.now)) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.size;
+    done : Filled now.size tables.number (specs.settled_cell now.p now.four (tables.cells now.size now.work.now)) now.i now.j now.out;
+  };
+}
+
+abbrev pub basis-settle_all : goal.basis-settle_all-given {0}
+basis-settle_all = record {
+  loop-p = λ now. record {
+    inside : now.p ≤ now.size - 1;
+    tall : now.current.height ≡ now.size;
+    square : now.current.height ≡ now.current.width;
+    long : length now.turns.old ≡ now.size * now.size;
+    done : specs.Settled now.args.h now.args.turns.old now.p now.current now.turns.old;
+  };
+}
+
+abbrev pub basis-iterate : goal.basis-iterate-given {0}
+basis-iterate = record {
+  loop-steps = λ now. record {
+    inside : now.steps ≤ now.budget;
+    square : now.current.height ≡ now.current.width;
+    tall : now.current.height ≡ now.args.h.height;
+    long : length now.turns.old ≡ now.current.height * now.current.height;
+    done : specs.Route now.args.h now.args.turns.old now.steps now.current now.turns.old;
   };
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Compute the [real Schur form](API.md#real-schur-form) of a square matrix
+  with `Schur::new`, including its orthogonal basis and standard 2 × 2
+  blocks. See the [flow example](examples/basis.rt).
+
 - Try [double-shift QR](API.md#double-shifts) for conjugate pairs and
   stalled single shifts with `Hessenberg::double_shift_eigenvalues`.
 
