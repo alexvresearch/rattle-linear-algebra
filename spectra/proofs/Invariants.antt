@@ -324,3 +324,37 @@ basis-iterate = record {
     done : specs.Route now.args.h now.args.turns.old now.steps now.current now.turns.old;
   };
 }
+
+abbrev pub root_domain : goal.root_domain-given {0}
+root_domain = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    done : now.good ≡ specs.root_domain (tables.cells now.size now.values.now) now.size now.diagonal now.i;
+  };
+}
+
+abbrev pub root_entry : goal.root_entry-given {0}
+root_entry = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.gap - 1;
+    done : now.rest ≡ specs.root_rest now.size now.work.now now.i now.gap now.k;
+  };
+}
+
+abbrev pub root_band : goal.root_band-given {0}
+root_band = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size - now.gap;
+    long : length now.work.old ≡ now.size * now.size;
+    done : now.work.old ≡ specs.root_band now.size now.args.work.old now.gap now.i;
+  };
+}
+
+abbrev pub root_bands : goal.root_bands-given {0}
+root_bands = record {
+  loop-gap = λ now. record {
+    inside : now.gap ≤ now.size;
+    long : length now.work.old ≡ now.size * now.size;
+    done : now.work.old ≡ specs.root_bands now.size now.args.work.old now.gap;
+  };
+}

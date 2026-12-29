@@ -23,6 +23,7 @@
 | A real square matrix to reduce to upper Hessenberg form (`main` after `0.2.1`) | [`Hessenberg`](../API.md#hessenberg-reduction) |
 | A symmetric matrix, and you want its main directions | `Eigen` |
 | A symmetric positive semidefinite matrix whose square root you need (`main` after `0.2.1`) | [`symmetric_sqrt`](../API.md#symmetric-square-root) |
+| A nonsymmetric matrix with positive real eigenvalues (unreleased) | [`Schur::triangular_sqrt`](#split-a-linear-update-into-two-steps) |
 
 `Cholesky::new`, `Eigen::new` and `symmetric_sqrt` use the diagonal and the
 cells below it. If you fill both halves of the matrix, check that they
@@ -319,6 +320,31 @@ plain SVD would solve a different problem in that case.
 Column `j` of `vectors()` belongs to `values()[j]`. The smallest value comes
 first, so the main direction is the last column. The sign of a column carries
 no meaning. The [example](../examples/axes.rt) picks one to print.
+
+## Split a linear update into two steps
+
+Suppose one update maps `x` to `A x`. To apply the same half-step twice,
+compute a matrix `H` such that `H H ≈ A`. For this nonsymmetric example,
+import `Matrix` and `Schur` from `linear_algebra` and use the unreleased
+[`triangular_sqrt`](../API.md#square-root-from-a-schur-form) method.
+
+```rust
+let a = Matrix::new(2, 2, vec![5.0, 3.0, 2.0, 4.0])?;
+let form = Schur::new(&a, 120)?;
+let half = form.triangular_sqrt()?;
+let residual = half.multiply(&half)?.subtract(&a)?;
+```
+
+The first row of `half` is approximately `[2.15313621, 0.73892265]`.
+Compare the largest absolute entry of `residual` with the scale of `a`.
+The [tests](../spectra/tests/main.rt) also compare the entries of `half`
+with SciPy reference values.
+
+If `Schur::new` returns `NoConvergence`, try a larger sweep budget.
+Once the form exists, the square root uses no more sweeps. Check
+`form.t()` if that step fails. A remaining 2 × 2 block gives `Shape`.
+With only scalar blocks, any zero or negative diagonal gives
+`NotPositive`. Increasing the budget cannot change those checks.
 
 ## Generate correlated sensor errors
 

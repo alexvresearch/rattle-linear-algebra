@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Compute a [principal square root](API.md#square-root-from-a-schur-form)
+  with `Schur::triangular_sqrt` when the Schur form is upper triangular
+  with a strictly positive diagonal. The [guide](docs/README.md#split-a-linear-update-into-two-steps)
+  shows how to check the result on a nonsymmetric matrix.
+
 - Build a reusable QR factor from [successive blocks of rows](API.md#blocked-qr)
   with `BlockedQr`. The [sensor example](examples/stream_fit.rt) fits two
   responses and shows when to fall back to SVD.

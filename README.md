@@ -36,6 +36,9 @@ floats in [Rattle](https://github.com/anthropics/rattle).
 - **Real matrix exponentials** with [`matrix_exp`](API.md#real-matrix-exponential) on `main`
 - **Matrix square roots** of symmetric positive semidefinite matrices with
   [`symmetric_sqrt`](API.md#symmetric-square-root) on `main`
+- **Principal square roots** with
+  [`Schur::triangular_sqrt`](docs/README.md#split-a-linear-update-into-two-steps)
+  when the Schur form is upper triangular with a positive diagonal (unreleased)
 
 Every public function has a [proved contract](CONTRIBUTING.md#proof-coverage).
 It says exactly what the function returns and when it refuses its input.

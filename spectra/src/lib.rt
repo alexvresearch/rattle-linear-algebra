@@ -16,7 +16,7 @@ use rotations::{arranged, cosine, largest, tangent, turn};
 use std::num::MaybeNan;
 
 ghost { use Rattle.matrices.specs as tables };
-ghost { from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌ };
+ghost { from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌ };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
 ghost { from RattleIeee.Compare use le, lt };
@@ -1191,4 +1191,96 @@ impl Hessenberg {
         }
         hessenberg_values(&current)
     }
+}
+
+// Read the Schur table in row order. Test structure separately so a
+// conjugate pair is never mistaken for two nonpositive real eigenvalues.
+fn root_domain(values: &[f64], size: usize, diagonal: bool) -> bool
+    requires square { length values.now ≡ size * size }
+    ensures { result ≡ specs.root_domain (tables.cells size values.now) size diagonal size }
+{
+    let mut good = true;
+    let mut i = 0usize;
+    while i < size {
+        let valid = if diagonal {
+            float(0.) < entry(values, size, i, i)
+        } else {
+            !connected(values, size, i) && clear_row(values, size, i)
+        };
+        good = if valid { good } else { false };
+        i += 1;
+    }
+    good
+}
+
+// Work holds the transpose. Subtract the interior products from left to right.
+fn root_entry(work: &[Float], size: usize, i: usize, gap: usize) -> Float
+    requires inside { i + gap < size }
+    requires square { length work.now ≡ size * size }
+    ensures { result ≡ specs.root_entry size work.now i gap }
+{
+    let j = i + gap;
+    let mut rest = qr_read(work, size, j, i);
+    if gap == 0 {
+        return rest.sqrt();
+    }
+    let mut k = 0usize;
+    while k < gap - 1 {
+        let p = i + 1 + k;
+        rest = rest - qr_read(work, size, p, i) * qr_read(work, size, j, p);
+        k += 1;
+    }
+    rest / (qr_read(work, size, i, i) + qr_read(work, size, j, j))
+}
+
+fn root_band(work: &mut [Float], size: usize, gap: usize)
+    requires inside { gap < size }
+    requires square { length work.old ≡ size * size }
+    ensures long { length work.new ≡ length work.old }
+    ensures done { work.new ≡ specs.root_band size work.old gap (size - gap) }
+{
+    let mut i = 0usize;
+    while i < size - gap {
+        let value = root_entry(work, size, i, gap);
+        work[(i + gap) * size + i] = value;
+        i += 1;
+    }
+}
+
+fn root_bands(work: &mut [Float], size: usize)
+    requires square { length work.old ≡ size * size }
+    ensures long { length work.new ≡ length work.old }
+    ensures done { work.new ≡ specs.root_bands size work.old size }
+{
+    let mut gap = 0usize;
+    while gap < size {
+        root_band(work, size, gap);
+        gap += 1;
+    }
+}
+
+fn triangular_root(t: &Matrix) -> Result<Matrix, Error>
+    ensures root { (it : _) → result ≡ Ok it → specs.TriangularRoot t.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.TriangleFault t.now error }
+{
+    let size = t.rows();
+    if size != t.cols() { return Err(Error::Shape); }
+    let values = t.data();
+    if !finite_input(values) { return Err(Error::NonFinite); }
+    if !root_domain(values, size, false) { return Err(Error::Shape); }
+    if !root_domain(values, size, true) { return Err(Error::NotPositive); }
+    let mut work = transposed(values, size);
+    root_bands(&mut work, size);
+    if !all_finite(&work) { return Err(Error::NonFinite); }
+    let Ok(root) = Matrix::new(size, size, restored(&work, size, false)) else { unreachable!() };
+    Ok(root)
+}
+
+fn root_product(left: &Matrix, right: &Matrix) -> Result<Matrix, Error>
+    ensures product { (it : _) → result ≡ Ok it → specs.RootProduct left.now right.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.ProductFault left.now right.now error }
+{
+    let out = left.multiply(right)?;
+    if !finite_input(out.data()) { return Err(Error::NonFinite); }
+    Ok(out)
 }

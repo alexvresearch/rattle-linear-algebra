@@ -1,7 +1,8 @@
+from RattleGenerated.Prelude use Some
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
-from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, item, nought, number, one, unit
+from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, item, nought, number, one, product, product_fault, unit
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use NoConvergence, NonFinite, NotPositive, Shape
 from Rattle.spectra.types use Eigen, basis-Schur
@@ -766,3 +767,89 @@ SchurOf matrix budget it = (h q : Matrix) × Reduced matrix h q × Formed h q bu
 abbrev pub SchurOfFault : Matrix → ℕ → Error → Type 0
 SchurOfFault matrix budget error =
     Rejected matrix error ⊎ ((h q : Matrix) × Reduced matrix h q × FormFault h q budget error)
+
+-- The first pass checks all subdiagonals. The second checks the positive branch.
+abbrev pub root_domain : Grid → ℕ → Bool → ℕ → Bool
+root_domain grid size diagonal zero = true
+root_domain grid size diagonal (suc i) =
+    cond (cond diagonal (lt nought (number (grid i i)))
+            (not (connected grid size i) && cleared grid i (i - 1)))
+      (root_domain grid size diagonal i) false
+
+-- The table stores its transpose. At distance gap, only smaller distances
+-- contribute. Subtract each rounded product separately, in increasing k.
+abbrev pub root_rest : ℕ → List Float → ℕ → ℕ → ℕ → Float
+root_rest size work i gap zero = cells size work (i + gap) i
+root_rest size work i gap (suc k) =
+    let p = i + 1 + k in
+    sub binary64 (root_rest size work i gap k)
+      (mul binary64 (cells size work p i) (cells size work (i + gap) p))
+
+abbrev pub root_entry : ℕ → List Float → ℕ → ℕ → Float
+root_entry size work i gap =
+    let j = i + gap in
+    cond (eqb gap 0) (sqrt binary64 (cells size work j i))
+      (div binary64 (root_rest size work i gap (gap - 1))
+        (add binary64 (cells size work i i) (cells size work j j)))
+
+abbrev pub root_band : ℕ → List Float → ℕ → ℕ → List Float
+root_band size work gap zero = work
+root_band size work gap (suc i) =
+    let before = root_band size work gap i in
+    set before ((i + gap) * size + i) (root_entry size before i gap)
+
+abbrev pub root_bands : ℕ → List Float → ℕ → List Float
+root_bands size work zero = work
+root_bands size work (suc gap) = root_band size (root_bands size work gap) gap (size - gap)
+
+abbrev pub Eligible : Matrix → Type 0
+Eligible t = (t.height ≡ t.width) × Finite t.values
+    × (root_domain (cell t) t.height false t.height ≡ true)
+    × (root_domain (cell t) t.height true t.height ≡ true)
+
+abbrev pub RootWork : Matrix → List Float → Type 0
+RootWork t work =
+    (start : List Float) × (length start ≡ t.height * t.height)
+      × Agrees t.height t.height (transposed (cell t)) start
+      × (work ≡ root_bands t.height start t.height)
+
+abbrev pub TriangularRoot : Matrix → Matrix → Type 0
+TriangularRoot t out =
+    Eligible t × (work : List Float) × RootWork t work × Finite work
+      × Holds t.height t.height number (restored false (cells t.height work)) out
+
+abbrev pub TriangleFault : Matrix → Error → Type 0
+TriangleFault t error =
+    ((error ≡ Shape) × (t.height ≢ t.width))
+    ⊎ ((t.height ≡ t.width) × (error ≡ NonFinite) × Broken t.values)
+    ⊎ ((t.height ≡ t.width) × Finite t.values
+        × (root_domain (cell t) t.height false t.height ≡ false) × (error ≡ Shape))
+    ⊎ ((t.height ≡ t.width) × Finite t.values
+        × (root_domain (cell t) t.height false t.height ≡ true)
+        × (root_domain (cell t) t.height true t.height ≡ false) × (error ≡ NotPositive))
+    ⊎ (Eligible t × (work : List Float) × RootWork t work × Broken work × (error ≡ NonFinite))
+
+abbrev pub Multiplied : Matrix → Matrix → Matrix → Type 0
+Multiplied left right out =
+    Holds left.height right.width number (product (cell left) (cell right) left.width) out
+
+abbrev pub RootProduct : Matrix → Matrix → Matrix → Type 0
+RootProduct left right out = Multiplied left right out × Finite out.values
+
+abbrev pub ProductFault : Matrix → Matrix → Error → Type 0
+ProductFault left right error = (product_fault left right ≡ Some error)
+    ⊎ ((error ≡ NonFinite) × (out : Matrix) × Multiplied left right out × Broken out.values)
+
+abbrev pub BasisTranspose : Matrix → Matrix → Type 0
+BasisTranspose z = Holds z.width z.height (λ value. value) (λ i j. cell z j i)
+
+abbrev pub SchurRoot : basis-Schur → Matrix → Type 0
+SchurRoot form out = (root left right : Matrix) × TriangularRoot form.t root
+    × RootProduct form.z root left × BasisTranspose form.z right × RootProduct left right out
+
+abbrev pub SchurRootFault : basis-Schur → Error → Type 0
+SchurRootFault form error = TriangleFault form.t error
+    ⊎ ((root : Matrix) × TriangularRoot form.t root ×
+        (ProductFault form.z root error
+          ⊎ ((left right : Matrix) × RootProduct form.z root left × BasisTranspose form.z right
+            × ProductFault left right error)))

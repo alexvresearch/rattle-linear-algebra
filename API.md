@@ -23,6 +23,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
 | main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
 | main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
+| Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form) | `Schur` |
 | main | [Real matrix exponential](#real-matrix-exponential) | `matrix_exp` |
 
 A shared type can gain methods on main. For example, both versions have
@@ -616,6 +617,29 @@ The contract gives each rotation in order, in both tables. It gives no bound
 on rounding. The [tests](spectra/tests/main.rt) rebuild 240 awkward matrices of
 up to 19 rows from `Z T Zᵀ`, within 5e-14 of the largest entry.
 
+### Square root from a Schur form
+
+`Schur::triangular_sqrt(&self) -> Result<Matrix, Error>` (unreleased)
+uses the [real Schur form](#real-schur-form) already computed for `A`.
+It returns the principal square root in the original basis. The input
+can be nonsymmetric. The computed `T` must be upper triangular with
+strictly positive diagonal entries. Repeated entries are allowed.
+The empty form gives an empty matrix.
+
+| Error from `triangular_sqrt()` | What to check |
+| --- | --- |
+| `Shape` | A nonzero entry below the diagonal signals an unsupported 2 × 2 block. A real square root may still exist. |
+| `NotPositive` | A computed diagonal entry is negative or zero. There is no tolerance or clipping. For a symmetric positive semidefinite input, [`symmetric_sqrt`](#symmetric-square-root) allows zero. |
+| `NonFinite` | Check the scale of the entries. Even finite inputs can overflow during the recurrence or the two basis products. |
+
+The method takes positive scalar roots on the diagonal of `R`, then
+fills successive superdiagonals. For each `i < j`, start with `T[i,j]`,
+subtract `R[i,k] * R[k,j]` for increasing `k` strictly between the two
+indices, then divide by `R[i,i] + R[j,j]`. Return `(Z R) Zᵀ`.
+The [contract](spectra/src/basis.rt) specifies the rounded operations
+and their order. It gives no bound on the residual. See the
+[guide](docs/README.md#split-a-linear-update-into-two-steps) for a check.
+
 ### Isolated Hessenberg blocks
 
 Use `hessenberg_values(&h)` for an upper Hessenberg matrix whose diagonal
@@ -750,8 +774,8 @@ them. The operation determines which checks run and in what order.
 
 | Variant | What to check |
 | --- | --- |
-| `Shape` | Check dimensions, storage length and whether the cell count fits in `usize`. |
-| `NotPositive` | Cholesky needs positive finite pivots. On main, `symmetric_sqrt` allows zero but rejects even a tiny negative computed eigenvalue. |
+| `Shape` | Check dimensions, storage length and whether the cell count fits in `usize`. For [`triangular_sqrt`](#square-root-from-a-schur-form), check for 2 × 2 Schur blocks. |
+| `NotPositive` | Cholesky needs positive finite pivots. On main, `symmetric_sqrt` allows zero but rejects even a tiny negative computed eigenvalue. `triangular_sqrt` also rejects zero. |
 | `Singular` | Inspect the pivots or dependent columns. For a rank-deficient fit, consider [`Svd::solve`](#singular-values). |
 | `NonFinite` | A checked value was infinite or NaN. Inspect the input and the scale of intermediate results. |
 | `InvalidPenalty` | Supply a finite, nonnegative penalty for least squares. |

@@ -1,6 +1,6 @@
 //! The real Schur form of a matrix together with its orthogonal basis.
 
-use crate::{Float, Hessenberg, active_block, aim, connected, entry, finite_input, finite_pair, float, francis_sweep, qr_matrix, qr_read, restored, schur_values, shown, tilt, transposed};
+use crate::{Float, Hessenberg, active_block, aim, connected, entry, finite_input, finite_pair, float, francis_sweep, qr_matrix, qr_read, restored, root_product, schur_values, shown, tilt, transposed, triangular_root};
 use matrices::{Error, Matrix, plain};
 
 ghost { use Rattle.matrices.specs as tables };
@@ -293,6 +293,19 @@ impl Schur {
     pub fn t(&self) -> &Matrix
         ensures { result.now ≡ self.now.t }
     { &self.t }
+
+    /// Principal square root in the original basis for an upper triangular
+    /// Schur form with strictly positive diagonal. A conjugate block gives
+    /// Shape, a nonpositive real eigenvalue gives NotPositive and nonfinite
+    /// arithmetic gives NonFinite. Repeated eigenvalues are supported.
+    pub fn triangular_sqrt(&self) -> Result<Matrix, Error>
+        ensures root { (it : _) → result ≡ Ok it → specs.SchurRoot self.now it }
+        ensures told { (error : _) → result ≡ Err error → specs.SchurRootFault self.now error }
+    {
+        let root = triangular_root(&self.t)?;
+        let left = root_product(&self.z, &root)?;
+        root_product(&left, &self.z.transpose())
+    }
 
     /// The orthogonal basis.
     pub fn z(&self) -> &Matrix
