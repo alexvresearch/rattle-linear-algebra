@@ -1,0 +1,39 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.single.crate.given {𝓁} as goal
+use Rattle.single.specs as specs
+use Rattle.matrices.specs as tables
+from Rattle.matrices.specs.Cells use Filled
+from Prim.Native.Nat use ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub impl-Matrix-product_cell : goal.impl-Matrix-product_cell-given {0}
+impl-Matrix-product_cell = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.self.now.width;
+    done : now.sum ≡ specs.product
+      (specs.cell now.self.now)
+      (specs.cell now.other.now)
+      now.k now.i now.j;
+  };
+}
+
+abbrev pub impl-Matrix-multiply : goal.impl-Matrix-multiply-given {0}
+impl-Matrix-multiply = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.self.now.height;
+    done : Filled now.other.now.width tables.number
+      (specs.product
+        (specs.cell now.self.now)
+        (specs.cell now.other.now)
+        now.self.now.width) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.other.now.width;
+    done : Filled now.other.now.width tables.number
+      (specs.product
+        (specs.cell now.self.now)
+        (specs.cell now.other.now)
+        now.self.now.width) now.i now.j now.out;
+  };
+}

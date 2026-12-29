@@ -4,6 +4,9 @@ Import from `linear_algebra`. Each function's [contract](CONTRIBUTING.md#proof-c
 is in the source next to it. Cells are `f64` and are stored row by row. Rows
 and columns count from zero.
 
+On main, the optional [single-precision pilot](single/README.md) provides
+`single::Matrix` for products with binary32 storage and accumulation.
+
 ## Choose a version
 
 The table compares v0.2.1 with the current main branch.

@@ -7,7 +7,11 @@ cd "$(dirname "$0")"
 compile() {
     test -f "$1" || { echo "missing file $1" >&2; exit 2; }
     echo "Compiling $1" >&2
-    COPYFILE_DISABLE=1 tar -cf - crates.sh src $sources "$1" |
+    case "$1" in
+        single/*) inputs="matrices/src single/src" ;;
+        *) inputs="src $sources" ;;
+    esac
+    COPYFILE_DISABLE=1 tar -cf - crates.sh $inputs "$1" |
         with_rattle sh -ec '
             tar --no-same-owner --warning=no-unknown-keyword -xf -
             . ./crates.sh
@@ -19,7 +23,13 @@ compile() {
             for dep in core os access heap global alloc std; do
                 set -- "$@" "$dep=$RATTLE_HOME/lib/std/$dep/$dep.rti"
             done
-            rattle "$@" $(links) "app=$PWD/$main,core,os,std,linear_algebra,$all" >&2
+            case "$main" in
+                single/*)
+                    rattle "$@" "matrices=$PWD/matrices/src/lib.rt,core,os,std" \
+                        "single=$PWD/single/src/lib.rt,core,os,std,matrices" \
+                        "app=$PWD/$main,core,os,std,single" >&2 ;;
+                *) rattle "$@" $(links) "app=$PWD/$main,core,os,std,linear_algebra,$all" >&2 ;;
+            esac
             if test "$mode" = release; then exec cat "$PWD/app"; fi
             exec timeout -k 3s 120s "$PWD/app"
         ' sh "$1" "${2-debug}"
