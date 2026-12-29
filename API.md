@@ -457,6 +457,12 @@ or an overflowing value and `NoConvergence` if all 60 sweeps made rotations.
 
 `Svd` splits any matrix into `left` times the values times `right` transposed.
 
+On `main`, when the short side is at least 16 and the long side is at
+least four times as large, `Svd::new` probes two rotated rows before
+checking whether a complete Jacobi sweep would change anything. The
+[rectangular SVD benchmark](benches/rectangular.md) explains when this
+saves time and when the extra work can slow a decomposition down.
+
 | Call | Result |
 | --- | --- |
 | `Svd::new(&matrix)` | The parts of a matrix of any shape. |

@@ -124,6 +124,132 @@ summed size width p q up down pair work up-is down-is p-in q-in agree =
       ∙ ap (λ (x : Float). triple (specs.paired (grid p) (grid p) width) x (specs.paired a b width)) second
       ∙ ap (triple (specs.paired (grid p) (grid p) width) (specs.paired (grid q) (grid q) width)) third
 
+-- The matrix product adds each term in the same order as a scalar sweep.
+gram-pair : (basis across : Matrix) (a b : ℕ → Float) (i j n : ℕ)
+    → ((k : ℕ) → k < n → tables.number (tables.cell basis i k) ≡ a k)
+    → ((k : ℕ) → k < n → tables.number (tables.cell across k j) ≡ b k)
+    → tables.product (tables.cell basis) (tables.cell across) n i j ≡ specs.paired a b n
+gram-pair basis across a b i j zero x y = refl
+gram-pair basis across a b i j (suc n) x y =
+    ap₂ (add binary64)
+      (gram-pair basis across a b i j n (λ k less. x k (omega only less)) (λ k less. y k (omega only less)))
+      (ap₂ (mul binary64) (x n (omega only)) (y n (omega only)))
+
+abbrev Ready : Float → ℕ → ℕ → specs.Pair → Type 0
+Ready small width size pair = (p q : ℕ) → p < q → q < size → fits small (sums width p q pair) ≡ true
+
+checked : (basis gram : Matrix) (small : Float) (pair : specs.Pair)
+    → specs.Squared basis gram → specs.Quiet gram small
+    → ((i k : ℕ) → i < basis.height → k < basis.width → tables.number (tables.cell basis i k) ≡ pair.0 i k)
+    → Ready small basis.width basis.height pair
+checked basis gram small pair squared quiet same p q after inside =
+    let across = squared.0 in
+    let flip = squared.1 in
+    let product = squared.2 in
+    let here : (i j : ℕ) → i < basis.height → j < basis.height
+          → tables.number (tables.cell gram i j) ≡ specs.paired (pair.0 i) (pair.0 j) basis.width =
+      λ i j hi hj. product.2 i j hi (subst (λ it. j < it) (sym flip.1) hj)
+        ∙ gram-pair basis across (pair.0 i) (pair.0 j) i j basis.width (λ k less. same i k hi less)
+          (λ k less. ap tables.number (flip.2 k j less hj) ∙ same j k hj less) in
+    let first : p < basis.height = omega only (after, inside) in
+    let found = ap₂ (λ x y. triple x y (tables.number (tables.cell gram p q))) (here p p first first) (here q q inside inside)
+      ∙ ap (triple (sums basis.width p q pair).0 (sums basis.width p q pair).1) (here p q first inside) in
+    sym (ap (fits small) found) ∙ quiet p q after (subst (λ it. q < it) (sym product.0) inside)
+
+still-across : (small : Float) (width size p n : ℕ) (pair : specs.Pair)
+    → Ready small width size pair → p + 1 + n ≤ size
+    → specs.across small width p n (pair, false) ≡ (pair, false)
+still-across small width size p zero pair ready room = refl
+still-across small width size p (suc n) pair ready room =
+    let q = p + 1 + n in
+    ap (specs.levelled small width p q) (still-across small width size p n pair ready (omega only room))
+      ∙ ap (λ it. cond it (pair, false) (next width p q pair, true)) (ready p q (omega only) (omega only room))
+
+still : (small : Float) (width size n : ℕ) (pair : specs.Pair)
+    → Ready small width size pair → n ≤ size
+    → specs.swept small width size n pair ≡ (pair, false)
+still small width size zero pair ready room = refl
+still small width size (suc n) pair ready room =
+    ap (specs.across small width n (size - suc n)) (still small width size n pair ready (omega only room))
+      ∙ still-across small width size n (size - suc n) pair ready (omega only room)
+
+pub quiet-loop-p-preserved : goal.quiet-loop-p-preserved-goal
+quiet-loop-p-preserved known =
+    let p = known.loop-p.p in
+    let old = known.loop-p.invariant in
+    let inner = known.loop-q.invariant in
+    let next = known.p.is in
+    let test = known.loop-p-test.is in
+    let over = known.loop-q-test.is in
+    record {
+      inside = omega only (test, next);
+      done = λ i j less under inside. elim (last-or i p (omega only (less, next))) [
+        | inl before ↦ old.done i j before under inside
+        | inr same ↦ subst (λ n. specs.Fits known.args.gram.now known.args.small n j) (sym same)
+            (inner.done j (omega only (same, under)) (omega only (over, inside)))
+        ];
+    }
+
+pub quiet-loop-q-preserved : goal.quiet-loop-q-preserved-goal
+quiet-loop-q-preserved known =
+    let p = known.loop-p.p in
+    let q = known.loop-q.q in
+    let old = known.loop-q.invariant in
+    let next = known.q-2.is in
+    let test = known.loop-q-test.is in
+    let gram = known.args.gram.now in
+    let small = known.args.small in
+    let width = known.rows-size.ensures.value ∙ known.requires.square in
+    let at : (i j : ℕ) → tables.item known.data-cells.result.now (i * known.rows-size.result + j) ≡ tables.cell gram i j =
+      λ i j. ap₂ (λ w list. tables.cells w list i j) width known.data-cells.ensures.value in
+    let cells = known.data-cells.result.now in
+    let size = known.rows-size.result in
+    let a = known.float.ensures.value ∙ ap tables.number
+      (sym (read cells (p * size + p) known.element-cells.value tables.nought known.element-cells.is) ∙ at p p) in
+    let b = known.float-2.ensures.value ∙ ap tables.number
+      (sym (read cells (q * size + q) known.element-cells-2.value tables.nought known.element-cells-2.is) ∙ at q q) in
+    let c = known.float-both.ensures.value ∙ ap tables.number
+      (sym (read cells (p * size + q) known.element-cells-3.value tables.nought known.element-cells-3.is) ∙ at p q) in
+    let one = known.sqrt-one.ensures.value ∙ ap (sqrt binary64) a in
+    let two = known.sqrt-two.ensures.value ∙ ap (sqrt binary64) b in
+    let yes : specs.Fits gram small p q =
+      sym (ap₂ le (known.abs.ensures.value ∙ ap abs c)
+        (ap₂ (add binary64) (ap (mul binary64 small) (ap₂ (mul binary64) one two)) known.float-3.ensures.value))
+      ∙ known.if-not-abs-small.is in
+    record {
+      after = omega only (old.after, next);
+      inside = omega only (test, next);
+      done = λ j after less. elim (last-or j q (omega only (less, next))) [
+        | inl before ↦ old.done j after before
+        | inr same ↦ subst (specs.Fits gram small p) (sym same) yes
+        ];
+    }
+
+pub settle-returns-then-unchanged-clause-done : goal.settle-returns-then-unchanged-clause-done-goal
+settle-returns-then-unchanged-clause-done known pair agree =
+    let args = known.args in
+    let basis = args.basis.now in
+    let size = args.size in
+    let width = args.width in
+    let shape = known.requires.shape in
+    let passed = known.unchanged.ensures.screened known.if-unchanged.is in
+    let seen : (i k : ℕ) → i < basis.height → k < basis.width → tables.number (tables.cell basis i k) ≡ pair.0 i k =
+      λ i k hi hk.
+        let inside = in-table basis.width basis.height i k hi hk in
+        sym (known.requires.same (i * basis.width + k) (subst (λ it. i * basis.width + k < it) (sym known.ranges.basis-invariant.shape) inside))
+        ∙ ap (λ it. tables.cells it args.work.old i k) shape.1
+        ∙ agree.0 i k (subst (λ it. i < it) shape.0 hi) (subst (λ it. k < it) shape.1 hk) in
+    let ready = checked basis passed.0 args.small pair passed.1 passed.2 seen in
+    let here = subst (λ n. Ready args.small width n pair) shape.0
+      (subst (λ w. Ready args.small w basis.height pair) shape.1 ready) in
+    let one = still args.small width size size pair here (omega only) in
+    let kept : specs.Tracking size width args.stored pair args.work.new args.turns.new =
+      ( subst (tables.Agrees size width pair.0) (sym known.end-work) agree.0
+      , subst (tables.Agrees size args.stored pair.1) (sym known.end-turns) agree.1 ) in
+    ( 1, subst (λ it. specs.Tracking size width args.stored it.0 args.work.new args.turns.new) (sym one) kept
+    , λ k less. let first : k ≡ 0 = omega only less in ap (λ n. (specs.rounds args.small width size n pair).1) first
+    , ap (λ it. it.1) one )
+
 pub level-returns-then-abs-small-clause-levelled : goal.level-returns-then-abs-small-clause-levelled-goal
 level-returns-then-abs-small-clause-levelled known pair agree =
     let args = known.args in
@@ -884,9 +1010,9 @@ direct-returns-clause-done known grid old =
     let width = args.width in
     let size = args.size in
     let pair : specs.Pair = (grid, tables.unit) in
-    let step = known.settle.ensures.done pair (old, λ i j _ less. absurd (omega only less)) in
-    let moved = subst (λ s. (count : ℕ) × specs.Tracking size width 0 (specs.rounds s width size count pair).0 known.borrow-settle.new known.deref_mut.result.new
-      × specs.Busy s width size count pair × specs.Ended (specs.rounds s width size count pair).1 count known.settle.result)
+    let step = known.iterate.ensures.done pair (old, λ i j _ less. absurd (omega only less)) in
+    let moved = subst (λ s. (count : ℕ) × specs.Tracking size width 0 (specs.rounds s width size count pair).0 known.borrow-iterate.new known.deref_mut.result.new
+      × specs.Busy s width size count pair × specs.Ended (specs.rounds s width size count pair).1 count known.iterate.result)
       known.tolerance.ensures.value step in
     (moved.0, subst (tables.Agrees size width (specs.rounds (specs.tolerance width) width size moved.0 pair).0.0)
       (sym known.end-work) moved.1.0, moved.2, moved.3)

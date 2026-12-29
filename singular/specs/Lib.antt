@@ -122,6 +122,12 @@ Times left right out = Holds left.height right.width number (product (cell left)
 abbrev pub Squared : (flat gram : Matrix) → Type 0
 Squared flat gram = (across : Matrix) × Flipped flat across × Times flat across gram
 
+abbrev pub Fits : Matrix → Float → ℕ → ℕ → Type 0
+Fits gram small p q = right small (number (cell gram p p)) (number (cell gram q q)) (number (cell gram p q)) ≡ true
+
+abbrev pub Quiet : Matrix → Float → Type 0
+Quiet gram small = (p q : ℕ) → p < q → q < gram.height → Fits gram small p q
+
 -- The eigenvectors of that product are the first rotations.
 abbrev pub Begun : (flat work turns : Matrix) → Type 0
 Begun flat work turns =

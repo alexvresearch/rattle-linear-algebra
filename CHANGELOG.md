@@ -6,6 +6,10 @@
   with `matrix_exp`. The [tank example](examples/exchange.rt) applies
   one hour of exchange to an initial distribution of solute.
 
+- Check whether the first Jacobi sweep would leave the rows unchanged
+  in `Svd::new` for tall and wide matrices. The [measurements](benches/rectangular.md)
+  show faster full-rank cases and the cost of the check on dependent rows.
+
 - Compute the [real Schur form](API.md#real-schur-form) of a square matrix
   with `Schur::new`, including its orthogonal basis and standard 2 × 2
   blocks. See the [flow example](examples/basis.rt).

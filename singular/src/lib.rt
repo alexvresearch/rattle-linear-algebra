@@ -118,7 +118,7 @@ fn sweep(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, sto
 }
 
 /// Sweeps until one finds nothing to turn. False after 60 that did.
-fn settle(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, stored: usize, small: Float) -> bool
+fn iterate(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, stored: usize, small: Float) -> bool
     requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * stored) }
     ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * stored) }
     ensures done {
@@ -137,6 +137,70 @@ fn settle(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, st
         count += 1;
     }
     true
+}
+
+/// Check all pairs against a single product while the rows are unchanged.
+fn quiet(gram: &Matrix, small: Float) -> bool
+    requires square { gram.now.height ≡ gram.now.width }
+    ensures checked { result ≡ true → specs.Quiet gram.now small }
+{
+    let size = gram.rows();
+    let cells = gram.data();
+    let mut p = 0usize;
+    while p < size {
+        let one = float(cells[p * size + p]).sqrt();
+        let mut q = p + 1;
+        while q < size {
+            let two = float(cells[q * size + q]).sqrt();
+            let both = float(cells[p * size + q]);
+            if !(both.abs() <= small * (one * two) + float(1e-290)) {
+                return false;
+            }
+            q += 1;
+        }
+        p += 1;
+    }
+    true
+}
+
+fn unchanged(basis: &Matrix, small: Float, work: &[Float]) -> bool
+    ensures screened { result ≡ true → (gram : _) × specs.Squared basis.now gram × specs.Quiet gram small }
+{
+    let width = basis.cols();
+    if basis.rows() < 16 || width / 4 < basis.rows() {
+        return false;
+    }
+    // Eigenvectors are ordered by increasing eigenvalue. Probe the two
+    // shortest candidates first to avoid a full product on dependent rows.
+    if width > work.len() || width > work.len() - width {
+        return false;
+    }
+    let sums = products(work, 0, width, width);
+    if sums.0 <= small || !(sums.2.abs() <= small * (sums.0.sqrt() * sums.1.sqrt()) + float(1e-290)) {
+        return false;
+    }
+    let across = basis.transpose();
+    let Ok(gram) = basis.multiply(&across) else { return false };
+    quiet(&gram, small)
+}
+
+/// A passing check certifies one complete unchanged sweep. Otherwise start
+/// from the original rows and recompute products after each rotation.
+fn settle(work: &mut [Float], turns: &mut [Float], width: usize, size: usize, stored: usize, small: Float, basis: &Matrix) -> bool
+    requires long { (length work.old ≡ size * width) × (length turns.old ≡ size * stored) }
+    requires shape { (basis.now.height ≡ size) × (basis.now.width ≡ width) }
+    requires same { (k : ℕ) → k < length basis.now.values → tables.item work.old k ≡ tables.number (tables.item basis.now.values k) }
+    ensures long { (length work.new ≡ size * width) × (length turns.new ≡ size * stored) }
+    ensures done {
+        (pair : specs.Pair) → specs.Tracking size width stored pair work.old turns.old
+        → (count : ℕ) × specs.Tracking size width stored (specs.rounds small width size count pair).0 work.new turns.new
+          × specs.Busy small width size count pair × specs.Ended (specs.rounds small width size count pair).1 count result
+    }
+{
+    if unchanged(basis, small, work) {
+        return true;
+    }
+    iterate(work, turns, width, size, stored, small)
 }
 
 /// The length of each line.
@@ -416,7 +480,7 @@ fn direct(work: &mut [Float], width: usize, size: usize) -> bool
     }
 {
     let mut turns = Vec::new();
-    settle(work, &mut turns, width, size, 0, tolerance(width))
+    iterate(work, &mut turns, width, size, 0, tolerance(width))
 }
 
 fn measure(work: &[Float], width: usize, size: usize, back: f64) -> Result<SingularValues, Error>
@@ -536,7 +600,7 @@ impl Svd {
         let size = flat.rows();
         let mut work = lifted(start.0.data());
         let mut turns = lifted(start.1.data());
-        if !settle(&mut work, &mut turns, width, size, size, tolerance(width)) {
+        if !settle(&mut work, &mut turns, width, size, size, tolerance(width), &start.0) {
             return Err(Error::NoConvergence);
         }
         finish(&work, &turns, width, size, by.1, tall, if tall { matrix.rows() } else { matrix.cols() })

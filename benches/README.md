@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Latest comparison · LU factorization and repeated solves](workload-panel-update.md)
+[Full rectangular SVD · tall, wide and rank-deficient matrices](rectangular.md)
+
+[LU factorization and repeated solves](workload-panel-update.md)
 
 [Previous comparison · Solving 24 right-hand sides with reusable LU factors](workload-batches.md)
 

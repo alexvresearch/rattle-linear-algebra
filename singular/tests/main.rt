@@ -172,9 +172,19 @@ fn main() {
     let ratio = found.condition().unwrap();
     assert!((ratio - found.values()[0] / found.values()[1]).abs() < 1e-14);
 
+    // Long rows and columns, including a dependent basis in both orientations.
+    let tall = filled(200, 20, 4);
+    let thin = filled(200, 10, 8).multiply(&filled(10, 20, 9)).unwrap();
+    let wide = tall.transpose();
+    let broad = thin.transpose();
+
     // The four conditions that define the inverse, also with dependent columns.
-    for (a, rank) in [(a, 2usize), (filled(9, 3, 2).multiply(&filled(3, 6, 4)).unwrap(), 3), (filled(4, 8, 6), 4)] {
+    for (a, rank) in [
+        (a, 2usize), (filled(9, 3, 2).multiply(&filled(3, 6, 4)).unwrap(), 3), (filled(4, 8, 6), 4),
+        (tall, 20), (wide, 20), (thin, 10), (broad, 10),
+    ] {
         let found = Svd::new(&a).unwrap();
+        check(&a, &found);
         assert_eq!(found.rank(), rank);
         let inverse = found.pseudo_inverse().unwrap();
         assert!(inverse.rows() == a.cols() && inverse.cols() == a.rows());

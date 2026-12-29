@@ -51,8 +51,21 @@ sweep = record {
   };
 }
 
-abbrev pub settle : goal.settle-given {0}
-settle = record {
+abbrev pub quiet : goal.quiet-given {0}
+quiet = record {
+  loop-p = λ now. record {
+    inside : now.p ≤ now.size;
+    done : (p q : ℕ) → p < now.p → p < q → q < now.size → specs.Fits now.gram.now now.small p q;
+  };
+  loop-q = λ now. record {
+    after : now.p < now.q;
+    inside : now.q ≤ now.size;
+    done : (q : ℕ) → now.p < q → q < now.q → specs.Fits now.gram.now now.small now.p q;
+  };
+}
+
+abbrev pub iterate : goal.iterate-given {0}
+iterate = record {
   loop-moved = λ now. record {
     few : now.count ≤ 60;
     work : length now.work.old ≡ now.size * now.width;
