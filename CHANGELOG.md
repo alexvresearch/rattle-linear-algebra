@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Compute a [real matrix exponential](API.md#real-matrix-exponential)
+  with `matrix_exp`. The [tank example](examples/exchange.rt) applies
+  one hour of exchange to an initial distribution of solute.
+
 - Compute the [real Schur form](API.md#real-schur-form) of a square matrix
   with `Schur::new`, including its orthogonal basis and standard 2 × 2
   blocks. See the [flow example](examples/basis.rt).

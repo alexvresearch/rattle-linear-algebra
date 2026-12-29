@@ -6,7 +6,7 @@ and columns count from zero.
 
 ## Choose a version
 
-The table compares v0.2.1 with [main at 76855ed](https://github.com/alexvresearch/rattle-linear-algebra/tree/76855ed7baf02e1182f51e366c855270e6f026d5).
+The table compares v0.2.1 with the current main branch.
 For the release see the [v0.2.1 reference](https://github.com/alexvresearch/rattle-linear-algebra/blob/v0.2.1/API.md).
 These are the public names in [`src/lib.rt`](src/lib.rt). Import them
 from `linear_algebra`. Main includes all the v0.2.1 names.
@@ -22,6 +22,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
 | main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
 | main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
+| main | [Real matrix exponential](#real-matrix-exponential) | `matrix_exp` |
 
 A shared type can gain methods on main. For example, both versions have
 `Lu::solve` and `Lu::solve_matrix`. Only main has `Lu::solve_finite` and
@@ -677,6 +678,34 @@ eigenvalue gives `NotPositive`, even if rounding made it slightly negative.
 There is no cutoff. A nonfinite entry in the result gives `NonFinite`.
 
 See the [sensor covariance example](examples/covariance.rt).
+
+## Real matrix exponential
+
+On `main` after 0.2.1, `matrix_exp(&a)` returns a dense approximation
+to the matrix exponential. For constant rates in a linear system
+`y' = A y`, evaluate `matrix_exp(&a.scale(t))` and apply the resulting
+matrix to any number of initial states. The [tank example](examples/exchange.rt)
+moves solute between two tanks. The exponential of a zero matrix is
+the identity, including for a 0 × 0 input.
+
+The algorithm and error order are as follows.
+
+1. Reject a nonsquare input with `Shape`, then reject any NaN or infinity
+   with `NonFinite`.
+2. Halve every entry until the computed Frobenius norm is at most 1/64.
+   If 32 halvings do not suffice, return `NoConvergence`. This limit
+   applies even when the mathematical result would be finite.
+3. For the scaled matrix X, form the degree-three Padé terms
+   `V = 120 I + 12 X²` and `U = X (60 I + X²)`. Factor `V − U` once and
+   solve `(V − U) R = V + U` for every column using checked LU.
+   A missing pivot gives `Singular`. Nonfinite factors or answers give
+   `NonFinite`.
+4. Square R once per halving. Stop with `NonFinite` at the first
+   square containing an infinity or NaN.
+
+The contracts specify the rounded operations, scaling limit, solution
+order and finite checks. They give no error bound. Repeated squaring
+can magnify rounding errors. Underflow to zero is allowed.
 
 ## Errors
 

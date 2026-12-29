@@ -1,13 +1,14 @@
+use Rattle.matrices.specs as tables
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs use Grid, cell, cells, item, nought, number, one, pair_fault
 from Rattle.matrices.types use Error, Matrix
-from Rattle.matrices.types.Error use NonFinite, Shape, Singular
+from Rattle.matrices.types.Error use NoConvergence, NonFinite, Shape, Singular
 from RattleGenerated.Prelude use None, Some
 from RattleIeee.Arithmetic use div, mul, sub
 from RattleIeee.Bits use of_bits
-from RattleIeee.Compare use lt
+from RattleIeee.Compare use le, lt
 from RattleIeee.Float use Float, binary64
 from native.Bool use eqb, ltb
 from native.List use get_or, length
@@ -227,3 +228,82 @@ abbrev pub SolveFault : ℕ → ℕ → Type 0 → Error → Type 0
 SolveFault count size broken error =
     (pair_fault count size ≡ Some error)
       ⊎ ((pair_fault count size ≡ None) × (error ≡ NonFinite) × broken)
+
+-- Matrix exponential. Intermediate matrices carry the rounded entries,
+-- including the two polynomials before factorization.
+abbrev pub Scale : Matrix → Float → Matrix → Type 0
+Scale a by = tables.Holds a.height a.width number (λ i j. tables.times (cell a i j) by)
+
+abbrev pub Product : Matrix → Matrix → Matrix → Type 0
+Product a b = tables.Holds a.height b.width number (tables.product (cell a) (cell b) a.width)
+
+abbrev pub Sum : Matrix → Matrix → Matrix → Type 0
+Sum a b = tables.Holds a.height a.width number (λ i j. tables.plus (cell a i j) (cell b i j))
+
+abbrev pub Pade : Matrix → Matrix → Matrix → Type 0
+Pade x bottom top =
+    (unit second constant quadratic even linear sum odd : Matrix)
+      × tables.Holds x.height x.height (λ a. a) tables.unit unit
+      × Product x x second
+      × Scale unit (of_bits binary64 4638144666238189568) constant
+      × Scale second (of_bits binary64 4622945017495814144) quadratic
+      × Sum constant quadratic even
+      × Scale unit (of_bits binary64 4633641066610819072) linear
+      × Sum linear second sum × Product x sum odd
+      × tables.Holds even.height even.width number (λ i j. tables.minus (cell even i j) (cell odd i j)) bottom
+      × Sum even odd top
+
+abbrev pub Rational : Matrix → Matrix → Type 0
+Rational x out =
+    (out.height ≡ x.height) × (out.width ≡ x.width) × Finite out.values
+      × ((bottom top : Matrix) × Pade x bottom top
+          × ((n : ℕ) × (values : List Float) × (order : List ℕ) × (odd : Bool)
+            × Factored bottom n values order odd × MatrixAnswer n (numbers n values) (place order) top out))
+
+abbrev pub RationalFault : Matrix → Error → Type 0
+RationalFault x error =
+    (bottom top : Matrix) × Pade x bottom top
+      × (Refused bottom error ⊎ ((n : ℕ) × (values : List Float) × (order : List ℕ) × (odd : Bool)
+          × Factored bottom n values order odd
+          × SolveFault top.height n ((out : Matrix) × MatrixAnswer n (numbers n values) (place order) top out
+              × Broken out.values) error))
+
+abbrev pub small : Matrix → Bool
+small x = le (tables.norm (item x.values) (length x.values)) (number (of_bits binary64 4580160821035794432))
+
+abbrev pub Scaled : Matrix → ℕ → Matrix → Type 0
+Scaled input zero x = Scale input (of_bits binary64 4607182418800017408) x
+Scaled input (suc n) x =
+    (prev : Matrix) × Scaled input n prev × (small prev ≡ false) × Scale prev (of_bits binary64 4602678819172646912) x
+
+abbrev pub Squares : Matrix → ℕ → Matrix → Type 0
+Squares start zero out = start ≡ out
+Squares start (suc n) out =
+    (prev : Matrix) × Squares start n prev × Product prev prev out × Finite out.values
+
+abbrev pub Restored : Matrix → ℕ → Matrix → Type 0
+Restored start n out =
+    (out.height ≡ start.height) × (out.width ≡ start.width) × Finite out.values × Squares start n out
+
+abbrev pub Overflow : Matrix → ℕ → Error → Type 0
+Overflow start count error =
+    (error ≡ NonFinite) × ((n : ℕ) × (prev next : Matrix) × (n < count)
+      × Squares start n prev × Product prev prev next × Broken next.values)
+
+abbrev pub Ready : Matrix → ℕ → Matrix → Type 0
+Ready input n x =
+    (input.height ≡ input.width) × Finite input.values × (n ≤ 32) × Scaled input n x × (small x ≡ true)
+
+abbrev pub Exponential : Matrix → Matrix → Type 0
+Exponential input out =
+    (out.height ≡ input.height) × (out.width ≡ input.width) × Finite out.values
+      × ((n : ℕ) × (x start : Matrix) × Ready input n x × Rational x start × Restored start n out)
+
+abbrev pub ExpFault : Matrix → Error → Type 0
+ExpFault input error =
+    ((error ≡ Shape) × (input.height ≢ input.width))
+      ⊎ ((input.height ≡ input.width) × (error ≡ NonFinite) × Broken input.values
+        ⊎ ((input.height ≡ input.width) × Finite input.values × (error ≡ NoConvergence)
+              × ((x : Matrix) × Scaled input 32 x × (small x ≡ false))
+          ⊎ ((n : ℕ) × (x : Matrix) × Ready input n x
+            × (RationalFault x error ⊎ ((start : Matrix) × Rational x start × Overflow start n error)))))

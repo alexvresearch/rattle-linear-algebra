@@ -1,0 +1,13 @@
+//! One hour of exchange between two well-mixed tanks.
+use linear_algebra::{Matrix, matrix_exp};
+
+fn main() {
+    // The rates are 2 per hour from the first tank and 1 back.
+    // Each column sums to zero, so total solute should stay constant.
+    let rates = Matrix::new(2, 2, vec![-2., 1., 2., -1.]).unwrap();
+    let transition = matrix_exp(&rates).unwrap();
+    let grams = transition.apply(&[90., 0.]).unwrap();
+    assert!((grams[0] + grams[1] - 90.).abs() < 1e-9);
+    assert!((grams[0] - 32.987224102072).abs() < 1e-9);
+    println!("after one hour: {:.2} g and {:.2} g", grams[0], grams[1]);
+}

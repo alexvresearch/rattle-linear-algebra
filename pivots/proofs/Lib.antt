@@ -20,7 +20,7 @@ from Rattle.pivots.crate.proofs.Steps use
     Outside, Patched, after-same, before-same, cut, exchanged-agrees, finite-number, first-or, flipped, grown, is-same, last-or,
     lessened-all, locate, longer-by, no, not-same, patched, patched-front, read, row-agrees, same-or, seen, solves-same, swap-at-a, swap-at-b, swap-away, swap-none, swapped-inside,
     swapped-places, whole-row, written-agrees, yes
-from RattleGenerated.Prelude use Err, Ok, Result, Some
+from RattleGenerated.Prelude use Err, None, Ok, Result, Some
 from RattleIeee.Arithmetic use div, mul, sub
 from RattleIeee.Compare use le, lt
 from RattleIeee.Float use Float, binary64, fin, inf, nan
@@ -2472,3 +2472,33 @@ divide-loop-j-preserved known =
         get_or-set-ne table (start + j) at value tables.nought (λ same. here (sym same ∙ ap (λ it. it + j) start-is))
           ∙ old.rest at (λ m less. away m (omega only (less, next)));
     }
+
+-- Carry the checked substitution error with the exact denominator factor.
+pub rational-returns-in_err-answer-clause-told : goal.rational-returns-in_err-answer-clause-told-goal
+rational-returns-in_err-answer-clause-told known error is =
+    let pair = known.pade_pair-pair.result in
+    let factor = known.in_ok-factor.field-0 in
+    let factored = known.new-factor.ensures.factors factor known.in_ok-factor.is in
+    let broken : Type 0 = (out : Matrix) × specs.MatrixAnswer factor.size (specs.numbers factor.size factor.cells)
+      (specs.place factor.order) pair.1 out × specs.Broken out.values in
+    let same : known.in_err-answer.field-0 ≡ error = grind only is in
+    let failed : known.solve_matrix_finite-answer.result ≡ Err error =
+      known.in_err-answer.is ∙ ap Err same in
+    let why = subst (λ it. elim it as (λ _. Type 0) [
+        | Err e ↦ specs.SolveFault pair.1.height factor.size broken e
+        | Ok _ ↦ tables.pair_fault pair.1.height factor.size ≡ None
+        ]) failed known.solve_matrix_finite-answer.ensures.told in
+    (pair.0, pair.1, known.pade_pair-pair.ensures.pair,
+      inr (factor.size, factor.cells, factor.order, factor.odd, factored, why))
+
+pub matrix_exp-returns-clause-told : goal.matrix_exp-returns-clause-told-goal
+matrix_exp-returns-clause-told known error is =
+    let before = known.loop-x.invariant in
+    let start = known.in_ok-start.field-0 in
+    let smaller = known.rational-start.ensures.solved start known.in_ok-start.is in
+    let finite = subst specs.Finite known.data.ensures.value (known.all_finite.ensures.valid known.if-not-all_finite.is) in
+    let ready : specs.Ready known.args.input.now known.loop-x.halves known.loop-x.x =
+      (sym known.rows.ensures.value ∙ known.if-rows-cols.is ∙ known.cols.ensures.value, finite,
+       before.inside, before.done, sym known.small.ensures.value ∙ known.loop-x-test.is) in
+    inr (inr (inr (known.loop-x.halves, known.loop-x.x, ready,
+      inr (start, smaller, known.restore.ensures.told error is))))

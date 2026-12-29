@@ -32,7 +32,10 @@ case "${1-example}" in
         compile "benches/${2-speed}.rt" release |
             with_rattle sh -c 'cat >"$PWD/app"; chmod +x "$PWD/app"; exec "$PWD/app"'
         ;;
-    test) for name in $names; do compile "$name/tests/main.rt"; done ;;
+    test)
+        for name in $names; do compile "$name/tests/main.rt"; done
+        compile pivots/tests/exponential.rt
+        ;;
     prove)
         if [ -n "${RATTLE_SOURCE-}" ]; then
             prove_from_source $(for name in $names; do echo "//$name:$name"; done) //:linear_algebra

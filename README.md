@@ -32,6 +32,7 @@ floats in [Rattle](https://github.com/anthropics/rattle).
 - **Real Schur form** of any real square matrix, with its orthogonal basis, with [`Schur`](API.md#real-schur-form) on `main`
 - **Eigenvalues** of matrices already in standard real Schur form with [`schur_values`](API.md#real-schur-eigenvalues) on `main`
 - **Eigenvalues and eigenvectors** of symmetric matrices
+- **Real matrix exponentials** with [`matrix_exp`](API.md#real-matrix-exponential) on `main`
 - **Matrix square roots** of symmetric positive semidefinite matrices with
   [`symmetric_sqrt`](API.md#symmetric-square-root) on `main`
 

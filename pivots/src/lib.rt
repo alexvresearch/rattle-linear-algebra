@@ -853,3 +853,86 @@ fn divide(table: &mut [Float], width: usize, i: usize, by: Float)
         j += 1;
     }
 }
+
+// Diagonal [3/3] Padé approximation. Return the denominator first so the
+// solve applies its inverse on the left without forming an inverse.
+fn pade_pair(x: &Matrix) -> (Matrix, Matrix)
+    requires square { x.now.height ≡ x.now.width }
+    ensures pair { specs.Pade x.now result.0 result.1 }
+{
+    // The stored length witnesses that the square workspace fits in usize.
+    let _ = x.data().len();
+    let Ok(unit) = Matrix::identity(x.rows()) else { unreachable!() };
+    let Ok(second) = x.multiply(x) else { unreachable!() };
+    let constant = unit.scale(120.0);
+    let quadratic = second.scale(12.0);
+    let Ok(even) = constant.add(&quadratic) else { unreachable!() };
+    let linear = unit.scale(60.0);
+    let Ok(sum) = linear.add(&second) else { unreachable!() };
+    let Ok(odd) = x.multiply(&sum) else { unreachable!() };
+    let Ok(bottom) = even.subtract(&odd) else { unreachable!() };
+    let Ok(top) = even.add(&odd) else { unreachable!() };
+    (bottom, top)
+}
+
+fn rational(x: &Matrix) -> Result<Matrix, Error>
+    requires square { x.now.height ≡ x.now.width }
+    ensures solved { (it : _) → result ≡ Ok it → specs.Rational x.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.RationalFault x.now error }
+{
+    let pair = pade_pair(x);
+    let factor = Lu::new(&pair.0)?;
+    let answer = factor.solve_matrix_finite(&pair.1)?;
+    Ok(answer)
+}
+
+fn small(x: &Matrix) -> bool
+    ensures { result ≡ specs.small x.now }
+{
+    x.norm() <= 0.015625
+}
+
+fn restore(start: Matrix, count: usize) -> Result<Matrix, Error>
+    requires square { start.height ≡ start.width }
+    requires finite { specs.Finite start.values }
+    ensures done { (it : _) → result ≡ Ok it → specs.Restored start count it }
+    ensures told { (error : _) → result ≡ Err error → specs.Overflow start count error }
+{
+    let mut out = start;
+    let mut step = 0usize;
+    while step < count {
+        let _ = out.data().len();
+        let Ok(next) = out.multiply(&out) else { unreachable!() };
+        if !all_finite(next.data()) {
+            return Err(Error::NonFinite);
+        }
+        out = next;
+        step += 1;
+    }
+    Ok(out)
+}
+
+/// Real matrix exponential by scaling, a rational solve and squaring.
+/// At most 32 halvings are available to reduce the computed norm to 1/64.
+pub fn matrix_exp(input: &Matrix) -> Result<Matrix, Error>
+    ensures value { (it : _) → result ≡ Ok it → specs.Exponential input.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.ExpFault input.now error }
+{
+    if input.rows() != input.cols() {
+        return Err(Error::Shape);
+    }
+    if !all_finite(input.data()) {
+        return Err(Error::NonFinite);
+    }
+    let mut x = input.scale(1.0);
+    let mut halves = 0usize;
+    while !small(&x) {
+        if halves == 32 {
+            return Err(Error::NoConvergence);
+        }
+        x = x.scale(0.5);
+        halves += 1;
+    }
+    let start = rational(&x)?;
+    restore(start, halves)
+}

@@ -452,3 +452,24 @@ divide = record {
       → tables.item now.table.old at ≡ tables.item now.args.table.old at;
   };
 }
+
+abbrev pub restore : goal.restore-given {0}
+restore = record {
+  loop-step = λ now. record {
+    inside : now.step ≤ now.count;
+    tall : now.out.height ≡ now.args.start.height;
+    wide : now.out.width ≡ now.args.start.width;
+    finite : specs.Finite now.out.values;
+    done : specs.Squares now.args.start now.step now.out;
+  };
+}
+
+abbrev pub matrix_exp : goal.matrix_exp-given {0}
+matrix_exp = record {
+  loop-x = λ now. record {
+    inside : now.halves ≤ 32;
+    tall : now.x.height ≡ now.input.now.height;
+    wide : now.x.width ≡ now.input.now.width;
+    done : specs.Scaled now.input.now now.halves now.x;
+  };
+}
