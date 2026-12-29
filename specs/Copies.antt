@@ -4,16 +4,18 @@ mod Copies where
 use Rattle.linear_algebra.specs as views
 use Rattle.matrices.specs as tables
 use Rattle.squares.specs as fits
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.matrices.types use Matrix
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌^◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.matrices.types use Error, Matrix
+from RattleGenerated.Prelude use Err, Ok
 from RattleIeee.Float use Float, binary64
 from RattleIeee.Arithmetic use add, mul
-from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.Bool use eqb, ltb, ltb-eq-false_iff, ltb-eq-true_iff
 from native.List use drop, get_or-drop, get_or-take, length, length-drop, length-take_of_le
 from native.Nat use mul-le-mul_right
-from std.Bool use Bool, cond
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, fun_ext, refl, sym
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, fun_ext, refl, subst, sym
 
 abbrev pub Copy : ℕ → ℕ → tables.Grid → Matrix → Type 0
 Copy rows cols grid m = tables.Holds rows cols (λ x. x) grid m
@@ -36,6 +38,36 @@ pub copied-product : (rows inner cols : ℕ) (x y : tables.Grid) (a b : Matrix)
 copied-product rows inner cols x y a b left right i j row col =
     ap (λ n. tables.product (tables.cell a) (tables.cell b) n i j) left.1
       ∙ product-prefix x y a b i j inner (λ k less. left.2 i k row less) (λ k less. right.2 k j less col)
+
+-- Dense multiplication combines both tests. A view checks the inner
+-- dimension first. Their error options agree even for incompatible inputs.
+product-check : (matches fits-size : Bool)
+    → tables.needs (matches && fits-size) ≡ cond matches (tables.needs fits-size) (tables.needs false)
+product-check false fits-size = refl
+product-check true fits-size = refl
+
+pub copied-product-fault : (rows inner height cols : ℕ) (x y : tables.Grid) (a b : Matrix)
+    → Copy rows inner x a → Copy height cols y b
+    → tables.product_fault a b ≡ views.product_fault rows inner height cols
+copied-product-fault rows inner height cols x y a b left right =
+    product-check (eqb a.width b.height) (ltb (a.height * b.width) (2 ^ 64))
+      ∙ ap₂ (λ r k. views.product_fault r k b.height b.width) left.0 left.1
+      ∙ ap₂ (views.product_fault rows inner) right.0 right.1
+
+-- Compare the returned matrices via the two multiply postconditions.
+-- Arithmetic canonicalizes NaNs, so compare through number, not raw bits.
+pub copied-product-results : (rows inner cols : ℕ) (x y : tables.Grid) (a b dense view : Matrix)
+    → Copy rows inner x a → Copy inner cols y b
+    → tables.Holds a.height b.width tables.number
+        (tables.product (tables.cell a) (tables.cell b) a.width) dense
+    → tables.Holds rows cols tables.number (tables.product x y inner) view
+    → (dense.height ≡ view.height) × (dense.width ≡ view.width)
+      × ((i j : ℕ) → i < rows → j < cols → tables.number (tables.cell dense i j) ≡ tables.number (tables.cell view i j))
+copied-product-results rows inner cols x y a b dense view left right owned borrowed =
+    (owned.0 ∙ left.0 ∙ sym borrowed.0, owned.1 ∙ right.1 ∙ sym borrowed.1,
+      λ i j row col. owned.2 i j (subst (λ h. i < h) (sym left.0) row) (subst (λ w. j < w) (sym right.1) col)
+        ∙ copied-product rows inner cols x y a b left right i j row col
+        ∙ sym (borrowed.2 i j row col))
 
 split : (j width : ℕ) → (j < width) ⊎ (width ≤ j)
 split j width = omega
@@ -81,3 +113,47 @@ copied-fit x y a b penalty (suc n) design response shape bound =
     ap₂ (fits.absorbed a.width)
       (copied-fit x y a b penalty n design response shape (omega only bound))
       (copied-equation x y a b n design response shape bound)
+
+-- A one-column copy supplies the dense target slice without extra cells.
+target-length : (rows : ℕ) (y : tables.Grid) (b : Matrix)
+    → Copy rows 1 y b → length b.values ≡ b.height * b.width → length b.values ≡ rows
+target-length rows y b response shape =
+    shape ∙ ap₂ (λ h w. h * w) response.0 response.1 ∙ omega
+
+-- Carry a successful view fit through both postconditions of least_squares.
+pub copied-fit-success : (x y : tables.Grid) (a b : Matrix) (penalty : Float) (params : List Float)
+    → Copy a.height a.width x a → Copy a.height 1 y b
+    → length a.values ≡ a.height * a.width → length b.values ≡ b.height * b.width
+    → views.Fit a.width a.height 1 a.height penalty x y (Ok params)
+    → fits.Solves a.width (views.gathered a.width penalty x y a.height) params
+    → fits.Accepted a b.values penalty × fits.Solves a.width (fits.gathered penalty a b.values a.height) params
+copied-fit-success x y a b penalty params design response shape stored accepted solved =
+    let same = copied-fit x y a b penalty a.height design response shape (omega) in
+    ((target-length a.height y b response stored, accepted.1,
+      subst (fits.Clear a.width a.height) (sym same) accepted.2),
+      subst (λ grid. fits.Solves a.width grid params) (sym same) solved)
+
+-- The copied target can have the wrong height. A second column has no
+-- analogous dense slice, so the comparison is restricted to width one.
+pub copied-fit-failure : (x y : tables.Grid) (a b : Matrix) (penalty : Float) (error : Error)
+    → Copy a.height a.width x a → Copy b.height 1 y b
+    → length a.values ≡ a.height * a.width → length b.values ≡ b.height * b.width
+    → views.Fit a.width a.height 1 b.height penalty x y (Err error)
+    → fits.Refused a b.values penalty error
+copied-fit-failure x y a b penalty error design response shape stored refused =
+    let count = target-length b.height y b response stored in
+    elim refused [
+      | inl mismatch ↦ elim mismatch.1 [
+          | inl wide ↦ absurd (wide refl)
+          | inr tall ↦ inl (mismatch.0, λ paired. tall (sym count ∙ paired))
+          ]
+      | inr checked ↦ elim checked [
+          | inl start ↦ inr (inl (count ∙ start.0.1, start.1))
+          | inr stopped ↦
+              let paired = stopped.0.1 in
+              let aligned = subst (λ h. Copy h 1 y b) paired response in
+              let same = copied-fit x y a b penalty a.height design aligned shape (omega) in
+              inr (inr (count ∙ paired, stopped.1,
+                subst (λ grid. fits.Stuck a.width a.height grid error) (sym same) stopped.2))
+          ]
+      ]

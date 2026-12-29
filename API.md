@@ -108,12 +108,18 @@ For `n` features it reuses a buffer of `n + 1` values alongside the
 `n × (n + 1)` triangle. It never copies either input in full.
 
 The [copy equivalence proofs](specs/Copies.antt) compare the operations
-above with dense inputs from `to_matrix()`. For compatible dimensions,
-`copied-product` gives the same rounded sum for every output cell.
-For a one-column response with matching rows, `copied-fit` gives the same
-QR state after each row, including the values used for substitution and
-failure checks. These statements concern the arithmetic model, which
-treats all NaNs alike.
+above with dense inputs from `to_matrix()`.
+
+- `copied-product-fault` gives the same error check for all dimensions,
+  including incompatible inputs and a result too large to store.
+  `copied-product-results` compares the dimensions and every rounded cell
+  of successful products. The arithmetic model treats all NaNs alike.
+- For a one-column response with matching rows, `copied-fit` gives the
+  same QR state after each row. `copied-fit-success` shows that the
+  returned coefficients satisfy the dense solver’s acceptance and solution
+  contracts. `copied-fit-failure` carries the same error into the dense
+  refusal contract, including when the response has the wrong row count.
+  A response with multiple columns has no corresponding target vector.
 
 See the [optional DataFrame and Tensor examples](examples/imports/README.md)
 for nullable measurements and strided feature columns.
