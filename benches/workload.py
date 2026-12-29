@@ -25,7 +25,7 @@ def setup():
     pass
 
 
-def peer():
+def inputs():
     i = np.arange(N)[:, None]
     j = np.arange(N)
     local = np.where(i // 48 == j // 48, 8, 1)
@@ -35,6 +35,11 @@ def peer():
     base = 100 + (83 * i) % 901
     peak = np.where((t + i) % 12 < 3, 24, 0)
     b = base * (256 + t + peak) / 256
+    return a, b
+
+
+def peer():
+    a, b = inputs()
 
     def forecast():
         return lu_solve(lu_factor(a), b)

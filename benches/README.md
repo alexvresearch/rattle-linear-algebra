@@ -29,6 +29,7 @@
 Run `./run bench shifts` for the [eigenvalue shift comparison](shifts.rt). [`shifts.py`](shifts.py) checks its output against NumPy.
 
 See the [regional production forecast](workload.md) for a multi-response solve against SciPy.
+[Compare two revisions with SciPy](forecast.md) on fresh and reused factors across five widths.
 
 Times in milliseconds on one core. Lower is faster.
 
