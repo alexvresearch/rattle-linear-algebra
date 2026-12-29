@@ -1,0 +1,83 @@
+-- A copy need only agree on the visible rectangle. In particular no
+-- condition on the padding, stride or orientation of a source is needed.
+mod Copies where
+use Rattle.linear_algebra.specs as views
+use Rattle.matrices.specs as tables
+use Rattle.squares.specs as fits
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.matrices.types use Matrix
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Arithmetic use add, mul
+from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use drop, get_or-drop, get_or-take, length, length-drop, length-take_of_le
+from native.Nat use mul-le-mul_right
+from std.Bool use Bool, cond
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, fun_ext, refl, sym
+
+abbrev pub Copy : ℕ → ℕ → tables.Grid → Matrix → Type 0
+Copy rows cols grid m = tables.Holds rows cols (λ x. x) grid m
+
+-- Each prefix includes the same rounded additions, even for zero inner size.
+product-prefix : (x y : tables.Grid) (a b : Matrix) (i j count : ℕ)
+    → ((k : ℕ) → k < count → tables.cell a i k ≡ x i k)
+    → ((k : ℕ) → k < count → tables.cell b k j ≡ y k j)
+    → tables.product (tables.cell a) (tables.cell b) count i j ≡ tables.product x y count i j
+product-prefix x y a b i j zero left right = refl
+product-prefix x y a b i j (suc n) left right =
+    ap₂ (add binary64)
+      (product-prefix x y a b i j n (λ k less. left k (omega only less)) (λ k less. right k (omega only less)))
+      (ap₂ (mul binary64) (ap tables.number (left n (omega))) (ap tables.number (right n (omega))))
+
+pub copied-product : (rows inner cols : ℕ) (x y : tables.Grid) (a b : Matrix)
+    → Copy rows inner x a → Copy inner cols y b
+    → (i j : ℕ) → i < rows → j < cols
+    → tables.product (tables.cell a) (tables.cell b) a.width i j ≡ tables.product x y inner i j
+copied-product rows inner cols x y a b left right i j row col =
+    ap (λ n. tables.product (tables.cell a) (tables.cell b) n i j) left.1
+      ∙ product-prefix x y a b i j inner (λ k less. left.2 i k row less) (λ k less. right.2 k j less col)
+
+split : (j width : ℕ) → (j < width) ⊎ (width ≤ j)
+split j width = omega
+
+-- The dense row is a take/drop slice. Its response is the last entry
+-- of the augmented equation, even when there are no feature columns.
+copied-equation : (x y : tables.Grid) (a b : Matrix) (i : ℕ)
+    → Copy a.height a.width x a → Copy a.height 1 y b
+    → length a.values ≡ a.height * a.width → i < a.height
+    → fits.entry (fits.row_of a i) (tables.item b.values i) ≡ views.equation a.width (x i) (y i 0)
+copied-equation x y a b i design response shape inside =
+    let w = a.width in
+    let start = i * w in
+    let wide = mul-le-mul_right w inside in
+    let rest = length-drop start a.values in
+    let size = length-take_of_le w (drop start a.values) (grind only (wide, rest, shape)) in
+    let row = fits.row_of a i in
+    let last = tables.item b.values i in
+    let target : last ≡ y i 0 =
+      ap (tables.item b.values) (sym (ap (λ n. i * n + 0) response.1 ∙ omega))
+        ∙ response.2 i 0 inside (omega) in
+    fun_ext λ j.
+      let here = tables.number (tables.item row j) in
+      let old : Bool → Float = λ flag. cond flag here (tables.number last) in
+      let new : Bool → Float = λ flag. cond flag (tables.number (x i j)) (tables.number (y i 0)) in
+      ap (λ n. old (ltb j n)) size ∙ elim (split j w) [
+        | inl less ↦
+            let test = (ltb-eq-true_iff j w).1 less in
+            ap old test ∙ ap tables.number (get_or-take w (drop start a.values) j tables.nought less
+              ∙ get_or-drop start a.values j tables.nought ∙ design.2 i j inside less) ∙ sym (ap new test)
+        | inr past ↦
+            let test = (ltb-eq-false_iff j w).1 past in
+            ap old test ∙ ap tables.number target ∙ sym (ap new test)
+        ]
+
+-- Equality of the full QR grid feeds both substitution and failure checks.
+pub copied-fit : (x y : tables.Grid) (a b : Matrix) (penalty : Float) (count : ℕ)
+    → Copy a.height a.width x a → Copy a.height 1 y b
+    → length a.values ≡ a.height * a.width → count ≤ a.height
+    → fits.gathered penalty a b.values count ≡ views.gathered a.width penalty x y count
+copied-fit x y a b penalty zero design response shape bound = refl
+copied-fit x y a b penalty (suc n) design response shape bound =
+    ap₂ (fits.absorbed a.width)
+      (copied-fit x y a b penalty n design response shape (omega only bound))
+      (copied-equation x y a b n design response shape bound)

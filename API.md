@@ -82,6 +82,14 @@ penalty on every coefficient and pivot test as dense `least_squares`.
 For `n` features it reuses a buffer of `n + 1` values alongside the
 `n × (n + 1)` triangle. It never copies either input in full.
 
+The [copy equivalence proofs](specs/Copies.antt) compare the operations
+above with dense inputs from `to_matrix()`. For compatible dimensions,
+`copied-product` gives the same rounded sum for every output cell.
+For a one-column response with matching rows, `copied-fit` gives the same
+QR state after each row, including the values used for substitution and
+failure checks. These statements concern the arithmetic model, which
+treats all NaNs alike.
+
 See the [optional DataFrame and Tensor examples](examples/imports/README.md)
 for nullable measurements and strided feature columns.
 

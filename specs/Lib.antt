@@ -1,3 +1,4 @@
+pub mod Copies
 use Rattle.squares.specs as fits
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from Rattle.matrices.specs use Grid, cell, number, needs, size_fault
