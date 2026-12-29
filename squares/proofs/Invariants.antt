@@ -125,3 +125,24 @@ impl-Qr-new = record {
     done : specs.Factored now.matrix.now now.free now.penalty now.i now.cells now.turns;
   };
 }
+
+abbrev pub record_block : goal.record_block-given {0}
+record_block = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.matrix.now.height;
+    line : length now.line ≡ now.size + 1;
+    square : length now.cells.old ≡ now.size * (now.size + 1);
+    full : length now.turns ≡ now.i * now.size;
+    done : specs.Added now.matrix.now now.args.cells.old now.i now.cells.old now.turns;
+  };
+}
+
+abbrev pub impl-BlockedQr-solve : goal.impl-BlockedQr-solve-given {0}
+impl-BlockedQr-solve = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.self.now.blocks;
+    start : now.start ≡ specs.end_at now.self.now.blocks now.i;
+    square : length now.cells ≡ now.self.now.size * (now.self.now.size + 1);
+    done : now.cells ≡ specs.replay_blocks now.self.now.size now.self.now.blocks now.target.now now.self.now.cells now.i;
+  };
+}

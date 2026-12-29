@@ -1,0 +1,39 @@
+//! Peak storage while factoring 262144 observations and fitting three responses.
+use linear_algebra::{Matrix, BlockedQr};
+
+fn design(start: usize, rows: usize) -> Matrix {
+    let mut values = Vec::with_capacity(rows * 8);
+    for i in start..start + rows {
+        values.push(1.);
+        for j in 1..8 {
+            values.push(((i * (19 * j + 31) + 97 * j) % 1009) as f64 / 1009.0);
+        }
+    }
+    Matrix::new(rows, 8, values).unwrap()
+}
+
+fn factor(rows: usize) -> BlockedQr {
+    let mut factor = BlockedQr::new(8, 1, 0.125).unwrap();
+    let mut start = 0usize;
+    while start < rows {
+        factor.push(&design(start, 1024)).unwrap();
+        start += 1024;
+    }
+    factor
+}
+
+fn main() {
+    let rows = 262144usize;
+    let qr = factor(rows);
+    for series in 0..3 {
+        let mut target = Vec::with_capacity(rows);
+        for i in 0..rows {
+            target.push(((i * (37 + 13 * series) + 41) % 997) as f64 / 997.0);
+        }
+        let fit = qr.solve(&target).unwrap();
+        for value in fit {
+            assert!(value.is_finite());
+            println!("{}", value.to_bits());
+        }
+    }
+}

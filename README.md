@@ -25,7 +25,8 @@ floats in [Rattle](https://github.com/anthropics/rattle).
 - **Triangular systems** with one or more target columns using
   [dense triangles](API.md#triangular-systems) or [compact bands](API.md#triangular-bands) on `main`
 - **Least squares**, all at once, one equation at a time, or reused across
-  responses with [`Qr`](API.md#repeated-responses-with-the-same-design) on `main`
+  responses with [`Qr`](API.md#repeated-responses-with-the-same-design) or
+  [`BlockedQr`](docs/README.md#reuse-a-fit-as-blocks-arrive) on `main`
 - **Singular values**, rank and pseudo-inverse of any matrix, and least squares
   when columns depend on each other
 - **Hessenberg reduction** of real square matrices with [`Hessenberg`](API.md#hessenberg-reduction) on `main`

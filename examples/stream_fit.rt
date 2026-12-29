@@ -1,0 +1,26 @@
+//! Fit two sensors from successive batches of timestamped measurements.
+use linear_algebra::{BlockedQr, Error, Matrix, Svd};
+
+fn main() {
+    let mut fit = BlockedQr::new(2, 1, 2.).unwrap();
+    // Store the intercept and elapsed minutes. Only the slope is penalized.
+    fit.push(&Matrix::new(2, 2, vec![1., 0., 1., 1.]).unwrap()).unwrap();
+    fit.push(&Matrix::new(3, 2, vec![1., 2., 1., 3., 1., 4.]).unwrap()).unwrap();
+    let cold = fit.solve(&[10., 9., 6., 5., 4.]).unwrap();
+    let warm = fit.solve(&[3., 0., 8., 5., 7.]).unwrap();
+    println!("rates: {:.3} and {:.3} degrees per minute", cold[1], warm[1]);
+
+    // In a separate unpenalized fit, column two is twice column one.
+    // Keep this design because SVD will need all its rows again.
+    let design = Matrix::new(3, 2, vec![1., 2., 2., 4., 3., 6.]).unwrap();
+    let target = [3., 6., 9.];
+    let mut dependent = BlockedQr::new(2, 0, 0.).unwrap();
+    dependent.push(&design).unwrap();
+    let coefficients = match dependent.solve(&target) {
+        Err(Error::Singular) => Svd::new(&design).unwrap().solve(&target).unwrap(),
+        other => other.unwrap(),
+    };
+    assert!((coefficients[0] - 0.6).abs() < 1e-9);
+    assert!((coefficients[1] - 1.2).abs() < 1e-9);
+    println!("minimum norm: {:.1}, {:.1}", coefficients[0], coefficients[1]);
+}

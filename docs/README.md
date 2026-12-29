@@ -15,6 +15,7 @@
 | A symmetric, positive definite matrix | `Cholesky` |
 | More equations than unknowns, with noise | `least_squares` |
 | Several responses against the same design (`main` after `0.2.1`) | `Qr` |
+| Several responses and a design that arrives in batches (`main` after `0.2.1`) | [`BlockedQr`](#reuse-a-fit-as-blocks-arrive) |
 | Equations that arrive one by one, or too many for memory | `Triangle` |
 | Columns that may depend on each other, or fewer equations than unknowns | `Svd` |
 | A matrix already in standard real Schur form (`main` after `0.2.1`) | [`schur_values`](../API.md#real-schur-eigenvalues) |
@@ -268,6 +269,50 @@ Check the result of each solve. A factor can be built successfully and
 still give `Singular` during back substitution. See the
 [API reference](../API.md#repeated-responses-with-the-same-design) for
 the pivot test and error order.
+
+## Reuse a fit as blocks arrive
+
+On `main` after 0.2.1, use [`BlockedQr`](../API.md#blocked-qr) when a
+design arrives in batches and you expect to fit more than one response.
+The [sensor example](../examples/stream_fit.rt) reads two time points and
+then three more. Both batches use an intercept in column zero and elapsed
+minutes in column one.
+
+```rust
+let mut fit = BlockedQr::new(2, 1, 2.).unwrap();
+fit.push(&Matrix::new(2, 2, vec![1., 0., 1., 1.]).unwrap()).unwrap();
+fit.push(&Matrix::new(3, 2, vec![1., 2., 1., 3., 1., 4.]).unwrap()).unwrap();
+let cold = fit.solve(&[10., 9., 6., 5., 4.]).unwrap();
+let warm = fit.solve(&[3., 0., 8., 5., 7.]).unwrap();
+```
+
+Run `./run examples/stream_fit.rt`. The slopes are −1.333 and 1.083 degrees
+per minute. The second constructor argument exempts the intercept.
+The third adds twice the squared slope to the objective, once for the
+whole fit. A negative or nonfinite penalty gives `InvalidPenalty`.
+
+You can call `solve` before pushing the second batch. At that point each
+response must have two entries. After the push, supply all five in the
+original order. Keep column order and units fixed across batches. Drop
+each batch after pushing it if you can read it again when needed.
+
+For one response that arrives with the design, [use a triangle](#fit-one-equation-at-a-time)
+to keep memory independent of row count. Both reusable factors keep one
+rotation slot per input cell, even for a skipped rotation. Blocking
+lets you release the original inputs earlier. It adds a descriptor for
+each block. See the [storage measurements](../benches/qr-storage.md).
+
+If an unpenalized solve returns `Singular`, decide whether the shortest
+solution is appropriate. The example keeps a second, dependent design
+and calls `Svd::new(&design)?.solve(&target)` only on that error. With
+columns `x` and `2x` and response `3x`, the data determine only
+`a + 2b = 3`. The shortest coefficient vector is `(0.6, 1.2)`. Other
+pairs give the same predictions. More rows with the same dependence
+cannot identify the two effects separately.
+
+This fallback needs the original dense matrix. Reload it if you dropped
+the batches. A positive penalty changes the objective, so
+plain SVD would solve a different problem in that case.
 
 ## Read eigenvectors
 

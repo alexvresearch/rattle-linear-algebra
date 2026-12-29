@@ -39,7 +39,7 @@ indices, integer overflow and panics in the library's own code.
 | [matrices](matrices/src/lib.rt) | Every cell of a sum, product or transpose, as the exact 64-bit operations in their order |
 | [pivots](pivots/src/lib.rt) | Which row each round picks and what it leaves in each cell, every entry of a solution or an inverse, the determinant and the scaling, rational solve and squaring steps of the matrix exponential |
 | [factors](factors/src/lib.rt) | Cholesky, Thomas and pivoted band LU factors, including adjacent pivot bounds and three upper slots per row for pivoted tridiagonal systems and every entry of a `Cholesky::solve`, `TridiagonalLu::solve`, `BandLu::solve`, `solve_lower`, `solve_upper`, `solve_lower_matrix`, `solve_upper_matrix`, `solve_lower_band` or `solve_upper_band` result |
-| [squares](squares/src/lib.rt) | Every rotation that takes in an equation, recorded rotations and replay for `Qr`, and every entry of the fit |
+| [squares](squares/src/lib.rt) | Every rotation that takes in an equation, recorded rotations and replay for `Qr` and `BlockedQr`, and every entry of the fit |
 | [spectra](spectra/src/lib.rt) | Each Givens rotation, both finite Hessenberg factors and the zeros below the first subdiagonal. For [`Schur`](spectra/src/basis.rt), every sweep and block rotation in both the matrix and the basis. For standard real Schur form, the block checks and the rounded real and imaginary parts in row order. For symmetric matrices, every QR step, the order of the values, the stopping condition and each finite entry of the principal square root |
 | [singular](singular/src/lib.rt) | Every rotation, that the values are in order, and that the method stopped because a whole round found nothing to rotate. Also the rank, every entry of a solution and every cell of the pseudo-inverse |
 | [rotations](rotations/src/lib.rt) | Every cell after two rows or columns are turned into each other, and an order that has each place once. Only the crates inside use it |
@@ -65,6 +65,12 @@ rounded back substitution, finite output on `Ok`, and the error condition at
 the first failing column. They do not check matrix finiteness or rank during
 `Qr::new`, and they give no bound on real-valued accuracy, speed or allocator
 memory limits.
+
+For [`BlockedQr`](API.md#blocked-qr), the contracts specify which
+rotations each push records starting at the previous triangle, the
+cumulative row boundaries and the consecutive response slices replayed
+in insertion order. The [tests](squares/tests/main.rt) compare the results
+with dense QR and reference coefficients from NumPy.
 
 ### What is not proved
 

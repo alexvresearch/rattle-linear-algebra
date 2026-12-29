@@ -223,3 +223,54 @@ abbrev pub Rejected : ℕ → ℕ → List Turn → List Float → List Float �
 Rejected size rows turns target table error =
     ((error ≡ Shape) × (length target ≢ rows))
       ⊎ ((length target ≡ rows) × Stuck size rows (system size turns target table) error)
+
+-- Start each incoming block at the existing triangle. Only the rotation
+-- list starts over. Penalized diagonal entries are added once at creation.
+abbrev pub continued : Matrix → List Float → ℕ → Grid × List Turn
+continued matrix old zero = (cells matrix.width old, [])
+continued matrix old (suc i) =
+    let before = continued matrix old i in
+    let line = entry (row_of matrix i) nought in
+    (absorbed matrix.width before.0 line, recorded matrix.width before.0 line before.1)
+
+abbrev pub Added : Matrix → List Float → ℕ → List Float → List Turn → Type 0
+Added matrix old count table turns =
+    Agrees matrix.width (continued matrix old count).0 table × (turns ≡ (continued matrix old count).1)
+
+abbrev pub Blocks : Type 0
+Blocks = List (ℕ × List Turn)
+
+abbrev pub block : Blocks → ℕ → ℕ × List Turn
+block blocks i = get_or blocks i (0, [])
+
+abbrev pub end_at : Blocks → ℕ → ℕ
+end_at blocks zero = 0
+end_at blocks (suc i) = (block blocks i).0
+
+abbrev pub Packed : ℕ → ℕ → Blocks → Type 0
+Packed size rows blocks =
+    (end_at blocks (length blocks) ≡ rows)
+      × ((i : ℕ) → i < length blocks →
+          (end_at blocks i ≤ (block blocks i).0) × ((block blocks i).0 ≤ rows)
+          × (length (block blocks i).1 ≡ ((block blocks i).0 - end_at blocks i) * size))
+
+abbrev pub push_fault : ℕ → ℕ → Matrix → Option Error
+push_fault size rows matrix = needs (eqb size matrix.width && ltb (rows + matrix.height) (2 ^ 64)) Shape
+
+-- Slice the response at consecutive cumulative row counts, including
+-- repetitions when a block is empty.
+abbrev pub replay_blocks : ℕ → Blocks → List Float → List Float → ℕ → List Float
+replay_blocks size blocks target table zero = table
+replay_blocks size blocks target table (suc i) =
+    let before = replay_blocks size blocks target table i in
+    let part = block blocks i in
+    let response = drop (end_at blocks i) (take part.0 target) in
+    replayed size part.1 response before (length response)
+
+abbrev pub blocked_system : ℕ → Blocks → List Float → List Float → Grid
+blocked_system size blocks target table = cells size (replay_blocks size blocks target table (length blocks))
+
+abbrev pub BlockRejected : ℕ → ℕ → Blocks → List Float → List Float → Error → Type 0
+BlockRejected size rows blocks target table error =
+    ((error ≡ Shape) × (length target ≢ rows))
+      ⊎ ((length target ≡ rows) × Stuck size rows (blocked_system size blocks target table) error)

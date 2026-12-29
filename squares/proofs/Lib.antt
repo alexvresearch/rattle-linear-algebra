@@ -22,7 +22,7 @@ from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, fin, inf, nan
 from native.Bool use eqb, ltb
 from native.List use
-    drop, drop-take, drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or, get_or-replicate, get_or-set-ne, get_or-set_same,
+    drop, drop-take, drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-replicate, get_or-set-ne, get_or-set_same,
     length, length-append, length-drop, length-set, length-take_of_le, replicate, set, take
 from native.Nat use mul-le-mul_right
 from std.Bool use cond, false, not, true, ◌&&◌
@@ -955,3 +955,120 @@ impl-Qr-solve-returns-clause-told known =
             known.deref.ensures.value (known.deref_mut.ensures.before ∙ all_equal same-number _ _ known.clone-cells.ensures.value) in
     replay-told self.size self.rows self.turns target self.cells known.solve.result tall
       (subst (λ cells. Told self.size self.rows cells known.solve.result) same known.solve.ensures.told)
+
+-- Appending a block preserves every old boundary. The new end is the
+-- sum of the previous row count and the incoming block height.
+old-end : (blocks : specs.Blocks) (last : ℕ × List specs.Turn) (i : ℕ)
+    → i ≤ length blocks → specs.end_at (blocks ++ (last ∷ [])) i ≡ specs.end_at blocks i
+old-end blocks last zero inside = refl
+old-end blocks last (suc i) inside =
+    ap (λ p. p.0) (get_or-append blocks (last ∷ []) (0, []) i inside)
+
+packed-push : (size rows count : ℕ) (blocks : specs.Blocks) (turns : List specs.Turn)
+    → specs.Packed size rows blocks → length turns ≡ count * size
+    → specs.Packed size (rows + count) (blocks ++ ((rows + count, turns) ∷ []))
+packed-push size rows count blocks turns before full =
+    let last : ℕ × List specs.Turn = (rows + count, turns) in
+    let total = length blocks in
+    let more = blocks ++ (last ∷ []) in
+    let long : length more ≡ suc total = length-append blocks (last ∷ []) ∙ plus-one total in
+    let offset : total - length blocks ≡ 0 = omega in
+    let final : specs.block more total ≡ last =
+      get_or-append_right blocks (last ∷ []) (0, []) total (omega)
+        ∙ ap (λ i. get_or (last ∷ []) i (0, [])) offset in
+    ( ap (specs.end_at more) long ∙ ap (λ p. p.0) final
+    , λ i inside.
+      let same = old-end blocks last i (omega only (inside, long)) in
+      elim (last-or i total (omega only (inside, long))) [
+        | inl less ↦
+            let entry = get_or-append blocks (last ∷ []) (0, []) i less in
+            let old = before.1 i less in
+            let ends = ap (λ p. p.0) entry in
+            (omega only (same, ends, old.0), omega only (ends, old.1),
+              ap (λ p. length p.1) entry ∙ old.2 ∙ ap (λ n. n * size) (omega only (ends, same)))
+        | inr here ↦
+            let entry = ap (specs.block more) here ∙ final in
+            let ends = ap (λ p. p.0) entry in
+            let start = same ∙ ap (specs.end_at blocks) here ∙ before.0 in
+            (omega only (start, ends), omega only ends,
+              ap (λ p. length p.1) entry ∙ full ∙ ap (λ n. n * size) (omega only (start, ends)))
+        ] )
+
+pub impl-BlockedQr-push-invariant_of-self : goal.impl-BlockedQr-push-invariant_of-self-goal
+impl-BlockedQr-push-invariant_of-self known =
+    let old = known.args.self.old in
+    let m = known.args.matrix.now in
+    let turns = known.record_block-turns.result in
+    let stop : known.in-Some.field-0 ≡ old.rows + m.height =
+      let one = known.checked_add-end.ensures.value in
+      let some = known.in-Some.is in
+      let tall = known.rows.ensures.value in grind in
+    let full = known.record_block-turns.ensures.full
+      ∙ ap (λ n. m.height * n) (sym (known.if-size-cols.is ∙ known.cols.ensures.value)) in
+    let packed = packed-push old.size old.rows m.height old.blocks turns known.ranges.self-invariant.packed full in
+    record {
+      square = ap length (sym known.deref_mut.ensures.after) ∙ known.record_block-turns.ensures.kept
+        ∙ ap length known.deref_mut.ensures.before ∙ known.ranges.self-invariant.square;
+      packed = subst (specs.Packed old.size known.in-Some.field-0) (sym known.push.ensures.value)
+        (subst (λ end. specs.Packed old.size end (old.blocks ++ ((end, turns) ∷ []))) (sym stop) packed);
+    }
+
+-- Resolve a stored descriptor and the target slice that belongs to it.
+part-at : (blocks actual : specs.Blocks) (i : ℕ) (part : ℕ × List specs.Turn)
+    → actual ≡ blocks → get_elem? actual i ≡ Some part → part ≡ specs.block blocks i
+part-at blocks actual i part same at =
+    sym (read actual i part (0, []) at) ∙ ap (λ list. specs.block list i) same
+
+pub impl-BlockedQr-solve-index-requires : goal.impl-BlockedQr-solve-index-requires-goal
+impl-BlockedQr-solve-index-requires known =
+    let self = known.args.self.now in
+    let i = known.loop-i.i in
+    let entry = part-at self.blocks known.deref-block.result.now i known.element-value.value
+      known.deref-block.ensures.value known.element-value.is in
+    let bounds = known.ranges.self-invariant.packed.1 i (omega only (known.loop-i-test.is, known.len-2.ensures.value)) in
+    let start = known.loop-i.invariant.start in
+    let end = ap (λ p. p.0) entry in
+    let long = sym known.len.ensures.value ∙ known.if-len-rows.is in
+    grind only (bounds.0, bounds.1, start, end, long)
+
+pub impl-BlockedQr-solve-replay-requires-clause-full : goal.impl-BlockedQr-solve-replay-requires-clause-full-goal
+impl-BlockedQr-solve-replay-requires-clause-full known =
+    let self = known.args.self.now in
+    let target = known.args.target.now in
+    let i = known.loop-i.i in
+    let entry = part-at self.blocks known.deref-block.result.now i known.element-value.value
+      known.deref-block.ensures.value known.element-value.is in
+    let bounds = known.ranges.self-invariant.packed.1 i (omega only (known.loop-i-test.is, known.len-2.ensures.value)) in
+    let end = ap (λ p. p.0) entry in
+    let long = sym known.len.ensures.value ∙ known.if-len-rows.is in
+    let stop = known.element-value.value.0 in
+    let width = ap length known.index.ensures.value ∙ length-drop known.loop-i.start (take stop target)
+      ∙ ap₂ (λ n k. n - k) (length-take_of_le stop target (omega only (long, end, bounds.1)) ∙ end)
+          known.loop-i.invariant.start in
+    ap length (known.deref.ensures.value ∙ ap (λ p. p.1) entry) ∙ bounds.2 ∙ ap (λ n. n * self.size) (sym width)
+
+pub impl-BlockedQr-solve-loop-i-preserved : goal.impl-BlockedQr-solve-loop-i-preserved-goal
+impl-BlockedQr-solve-loop-i-preserved known =
+    let self = known.args.self.now in
+    let target = known.args.target.now in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let entry = part-at self.blocks known.deref-block.result.now i known.element-value.value
+      known.deref-block.ensures.value known.element-value.is in
+    let stop = ap (λ p. p.0) entry in
+    let response = known.index.ensures.value ∙ ap₂ (λ start end. drop start (take end target)) old.start stop in
+    let next = known.i.is ∙ plus-one i in
+    let prior = known.deref_mut.ensures.before ∙ old.done in
+    let turns = known.deref.ensures.value ∙ ap (λ p. p.1) entry in
+    let update = sym known.deref_mut.ensures.after ∙ known.replay.ensures.applied
+        ∙ ap₂ (λ ts xs. specs.replayed self.size ts xs known.deref_mut.result.old (length xs)) turns response
+        ∙ ap (λ table. specs.replayed self.size (specs.block self.blocks i).1
+              (drop (specs.end_at self.blocks i) (take (specs.block self.blocks i).0 target)) table
+              (length (drop (specs.end_at self.blocks i) (take (specs.block self.blocks i).0 target)))) prior in
+    record {
+      inside = omega only (next, known.loop-i-test.is, known.len-2.ensures.value);
+      start = stop ∙ sym (ap (specs.end_at self.blocks) next);
+      square = ap length (sym known.deref_mut.ensures.after) ∙ known.replay.ensures.long
+        ∙ ap length known.deref_mut.ensures.before ∙ old.square;
+      done = update ∙ sym (ap (specs.replay_blocks self.size self.blocks target self.cells) next);
+    }

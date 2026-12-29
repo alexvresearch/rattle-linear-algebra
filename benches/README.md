@@ -1,5 +1,7 @@
 # Benchmarks
 
+[Peak memory for dense and blocked QR](qr-storage.md)
+
 [Full rectangular SVD · tall, wide and rank-deficient matrices](rectangular.md)
 
 [LU factorization and repeated solves](workload-panel-update.md)

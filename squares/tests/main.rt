@@ -1,8 +1,9 @@
-use linear_algebra::{Error, Matrix, MatrixView, Qr, Triangle, least_squares};
+use linear_algebra::{BlockedQr, Error, Matrix, MatrixView, Qr, Triangle, least_squares};
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-9 * (1.0 + b.abs()) }
 
 fn main() {
+    blocked();
     // A line through points: slope 2, intercept 1.
     let x = Matrix::new(4, 2, vec![1.0, 0.0, 1.0, 1.0, 1.0, 2.0, 1.0, 3.0]).unwrap();
     let fit = least_squares(&x, &[1.0, 3.0, 5.0, 7.0], 0.0).unwrap();
@@ -162,4 +163,45 @@ fn main() {
     assert_eq!(Triangle::new(3, 1, 2.0).ok().unwrap().size(), 3);
     assert_eq!(Triangle::new(usize::MAX, 0, 2.0).err(), Some(Error::Shape));
     println!("squares: ok");
+}
+
+fn blocked() {
+    let design = Matrix::new(5, 2, vec![1., 0., 1., 1., 1., 2., 1., 3., 1., 4.]).unwrap();
+    let reference = Qr::new(&design, 1, 2.).unwrap();
+    let mut factor = BlockedQr::new(2, 1, 2.).unwrap();
+    let cold = [10., 9., 6., 5., 4.];
+    let warm = [3., 0., 8., 5., 7.];
+    factor.push(&Matrix::new(2, 2, vec![1., 0., 1., 1.]).unwrap()).unwrap();
+    let first = factor.solve(&cold[..2]).unwrap();
+    assert_eq!(factor.push(&Matrix::identity(3).unwrap()), Err(Error::Shape));
+    assert_eq!(factor.solve(&cold[..2]).unwrap(), first);
+    factor.push(&Matrix::new(0, 2, vec![]).unwrap()).unwrap();
+    factor.push(&Matrix::new(3, 2, vec![1., 2., 1., 3., 1., 4.]).unwrap()).unwrap();
+    assert_eq!(factor.solve(&cold[..4]).unwrap_err(), Error::Shape);
+    // NumPy lstsq with a final row [0, sqrt(2)] and a zero response.
+    let a = factor.solve(&cold).unwrap();
+    let b = factor.solve(&warm).unwrap();
+    assert!(near(a[0], 9.466666666666667) && near(a[1], -1.3333333333333341));
+    assert!(near(b[0], 2.433333333333334) && near(b[1], 1.0833333333333335));
+    assert_eq!(a, reference.solve(&cold).unwrap());
+    assert_eq!(b, reference.solve(&warm).unwrap());
+    assert_eq!(factor.solve(&cold).unwrap(), a);
+    for penalty in [-1., f64::NAN, f64::INFINITY] {
+        assert_eq!(BlockedQr::new(2, 0, penalty).err(), Some(Error::InvalidPenalty));
+    }
+    assert_eq!(BlockedQr::new(usize::MAX, 0, 0.).err(), Some(Error::Shape));
+    let mut empty = BlockedQr::new(0, 0, 0.).unwrap();
+    assert!(empty.solve(&[]).unwrap().is_empty());
+    empty.push(&Matrix::new(3, 0, Vec::new()).unwrap()).unwrap();
+    assert!(empty.solve(&[1., 2., 3.]).unwrap().is_empty());
+    let mut dependent = BlockedQr::new(2, 0, 0.).unwrap();
+    dependent.push(&Matrix::new(1, 2, vec![1., 2.]).unwrap()).unwrap();
+    dependent.push(&Matrix::new(2, 2, vec![2., 4., 3., 6.]).unwrap()).unwrap();
+    assert_eq!(dependent.solve(&[3., 6., 9.]).unwrap_err(), Error::Singular);
+    let mut skipped = BlockedQr::new(1, 0, 0.).unwrap();
+    skipped.push(&Matrix::new(1, 1, vec![0.]).unwrap()).unwrap();
+    skipped.push(&Matrix::new(1, 1, vec![1.]).unwrap()).unwrap();
+    assert_eq!(skipped.solve(&[f64::NAN, 4.]).unwrap(), vec![4.]);
+    assert_eq!(skipped.solve(&[4., f64::NAN]).unwrap_err(), Error::NonFinite);
+    assert_eq!(skipped.solve(&[1., 5.]).unwrap(), vec![5.]);
 }

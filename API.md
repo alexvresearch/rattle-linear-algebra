@@ -17,6 +17,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
 | main | [Views](#matrix-views) and [repeated fits](#repeated-responses-with-the-same-design) | `MatrixView`, `Qr` |
+| main | [Add design rows in blocks](#blocked-qr) | `BlockedQr` |
 | main | [Tridiagonal](#tridiagonal-systems) and [banded](#general-bands) systems | `TridiagonalLu`, `BandLu`, `pack_scipy_banded` |
 | main | [Dense triangles](#triangular-systems) | `solve_lower`, `solve_upper`, `solve_lower_matrix`, `solve_upper_matrix` |
 | main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
@@ -442,6 +443,29 @@ in its column gives `Singular`. A non-finite coefficient gives `NonFinite`.
 As with `Triangle`, a rotation skipped for a zero entry does no arithmetic.
 An all-zero row can therefore discard a non-finite response. Returned
 coefficients are finite. The pivot test gives no bound on the fitting error.
+
+### Blocked QR
+
+On `main` after 0.2.1, a `BlockedQr` accepts the same design in successive
+row blocks. Use the [streaming guide](docs/README.md#reuse-a-fit-as-blocks-arrive)
+for an example with two response vectors.
+
+| Call | Result |
+| --- | --- |
+| `BlockedQr::new(size, free, penalty)` | Start a reusable factor with `size` columns. The penalty, exemptions and size checks match `Triangle::new`. |
+| `factor.push(&block)` | Fold another matrix into the triangle and store its rotations. A column count different from `size` or an overflow in the cumulative row count gives `Shape` and leaves the factor unchanged. Empty blocks are allowed. |
+| `factor.solve(&target)` | Fit one response for every row pushed so far. A length mismatch gives `Shape` before replay. The singularity and finiteness checks match `Qr::solve`. |
+
+The factor owns the triangle and rotation blocks. It does not borrow the
+input matrices. Each block records its exclusive end row. Replay starts
+at row zero and uses the preceding end as the next start. Solving writes
+into a private copy of the triangle. You can append more blocks or fit
+another response after a failed solve.
+
+For m observations, n columns and b pushes, the factor keeps
+`n * (n + 1)` triangle cells, `m * n` rotation slots and b block
+descriptors. A solve needs the complete response and a private copy of
+the triangle. See the [peak memory comparison](benches/qr-storage.md).
 
 ## Singular values
 

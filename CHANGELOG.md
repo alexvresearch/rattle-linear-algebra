@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Build a reusable QR factor from [successive blocks of rows](API.md#blocked-qr)
+  with `BlockedQr`. The [sensor example](examples/stream_fit.rt) fits two
+  responses and shows when to fall back to SVD.
+
 - Compute a [real matrix exponential](API.md#real-matrix-exponential)
   with `matrix_exp`. The [tank example](examples/exchange.rt) applies
   one hour of exchange to an initial distribution of solute.

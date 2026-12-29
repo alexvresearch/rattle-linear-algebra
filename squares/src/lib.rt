@@ -15,6 +15,7 @@ ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌ };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
 ghost { from native.List use length };
 ghost { from std.Bool use true };
+ghost { from std.List use [], ◌∷◌, ◌++◌ };
 ghost { from std.Path use ◌≡◌ };
 
 type Float = MaybeNan<f64>;
@@ -338,6 +339,104 @@ impl Qr {
         }
         let mut cells = self.cells.clone();
         replay(&mut cells, self.size, &self.turns, target);
+        solve(&cells, self.size, self.rows)
+    }
+}
+
+fn record_block(cells: &mut [Float], matrix: &Matrix) -> Vec<Turn>
+    requires square { length cells.old ≡ matrix.now.width * (matrix.now.width + 1) }
+    ensures kept { length cells.new ≡ length cells.old }
+    ensures full { length result ≡ matrix.now.height * matrix.now.width }
+    ensures added { specs.Added matrix.now cells.old matrix.now.height cells.new result }
+{
+    let size = matrix.cols();
+    let mut turns = Vec::with_capacity(matrix.data().len());
+    let mut line = vec![float(0.0); size + 1];
+    let mut i = 0usize;
+    while i < matrix.rows() {
+        load(&mut line, matrix.row(i), 0.0);
+        absorb(cells, size, &mut line, true, &mut turns);
+        i += 1;
+    }
+    turns
+}
+
+/// A reusable QR factor built from successive row blocks of one design.
+#[derive(Drop)]
+pub struct BlockedQr {
+    size: usize,
+    rows: usize,
+    cells: Vec<MaybeNan<f64>>,
+    blocks: Vec<(usize, Vec<Option<(MaybeNan<f64>, MaybeNan<f64>)>>)>,
+    ghost square: { length cells ≡ size * (size + 1) },
+    ghost packed: { specs.Packed size rows blocks },
+}
+
+impl BlockedQr {
+    /// Start with a penalty on every column after the first `free`.
+    pub fn new(size: usize, free: usize, penalty: f64) -> Result<Self, Error>
+        ensures start {
+            (it : _) → result ≡ Ok it → (it.size ≡ size) × (it.rows ≡ 0) × (it.blocks ≡ [])
+              × specs.Agrees size (specs.start free penalty) it.cells
+        }
+        ensures told { elim result [ Err error ↦ specs.start_fault size penalty ≡ Some error | Ok _ ↦ specs.start_fault size penalty ≡ None ] }
+    {
+        let cells = triangle(size, free, penalty)?;
+        Ok(Self { size, rows: 0, cells, blocks: Vec::new() })
+    }
+
+    /// Record one block. A wrong column count or row count overflow
+    /// leaves the previous factor available for solving.
+    pub fn push(&mut self, matrix: &Matrix) -> Result<(), Error>
+        ensures added {
+            (it : _) → result ≡ Ok it → (self.new.size ≡ self.old.size)
+              × (self.new.rows ≡ self.old.rows + matrix.now.height)
+              × ((turns : _) × (self.new.blocks ≡ self.old.blocks ++ ((self.new.rows, turns) ∷ []))
+                  × specs.Added matrix.now self.old.cells matrix.now.height self.new.cells turns)
+        }
+        ensures told {
+            elim result [
+            | Err error ↦ (specs.push_fault self.old.size self.old.rows matrix.now ≡ Some error) × (self.new ≡ self.old)
+            | Ok _ ↦ specs.push_fault self.old.size self.old.rows matrix.now ≡ None
+            ]
+        }
+    {
+        if self.size != matrix.cols() {
+            return Err(Error::Shape);
+        }
+        let Some(end) = self.rows.checked_add(matrix.rows()) else { return Err(Error::Shape) };
+        let turns = record_block(&mut self.cells, matrix);
+        self.blocks.push((end, turns));
+        self.rows = end;
+        Ok(())
+    }
+
+    /// Replay each block against its consecutive slice of one response.
+    pub fn solve(&self, target: &[f64]) -> Result<Vec<f64>, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it →
+              specs.Solves self.now.size (specs.blocked_system self.now.size self.now.blocks target.now self.now.cells) it
+        }
+        ensures told {
+            elim result [
+            | Err error ↦ specs.BlockRejected self.now.size self.now.rows self.now.blocks target.now self.now.cells error
+            | Ok it ↦ (length target.now ≡ self.now.rows) × specs.Finite it
+                × specs.Clear self.now.size self.now.rows (specs.blocked_system self.now.size self.now.blocks target.now self.now.cells)
+            ]
+        }
+    {
+        if target.len() != self.rows {
+            return Err(Error::Shape);
+        }
+        let mut cells = self.cells.clone();
+        let mut start = 0usize;
+        let mut i = 0usize;
+        while i < self.blocks.len() {
+            let block = &self.blocks[i];
+            replay(&mut cells, self.size, &block.1, &target[start..block.0]);
+            start = block.0;
+            i += 1;
+        }
         solve(&cells, self.size, self.rows)
     }
 }
