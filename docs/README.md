@@ -7,6 +7,7 @@
 | You have | Use |
 | --- | --- |
 | Complex signal columns to compare (unreleased) | [`ComplexMatrix`](#compare-complex-signals) |
+| Two matrix views and a Threads pool | [Multiply in row tiles](../examples/tiles/README.md) (optional example on `main`) |
 | As many equations as unknowns | `Lu` |
 | Several diagonals on either side or a need for row swaps in a band (`main` after `0.2.1`) | [`BandLu`](../API.md#general-bands) |
 | Three adjacent diagonals where a row exchange may be needed (`main` after `0.2.1`) | [`BandLu::from_tridiagonal`](../API.md#pivoted-tridiagonal-systems) |

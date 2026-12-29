@@ -1,0 +1,50 @@
+//! Multiply borrowed rectangles into independently owned row tiles.
+#![targets("x86_64-linux")]
+
+use linear_algebra::{Error, Matrix, MatrixView};
+use shared::Pool;
+
+ghost { from Prim.Native.Nat use ℕ, ◌<◌ };
+ghost { from Rattle.shared.specs use Plan };
+ghost { from Rattle.threads_loops.specs use Counted };
+ghost { from RattleGenerated.Prelude use Err, Ok };
+ghost { from std.Path use ◌≡◌ };
+
+fn tile<'a>(left: &MatrixView<'a>, right: &MatrixView<'a>, parts: usize, i: usize)
+    -> (usize, Result<Matrix, Error>)
+    requires inside { i < parts }
+    ensures { specs.Tile left.now right.now parts i result }
+    panics_only_if { ⊥ }
+{
+    let (start, stop) = layout::bounds(left.rows(), parts, i);
+    match left.slice(start, 0, stop - start, left.cols()) {
+        Ok(block) => (start, block.multiply(right)),
+        Err(error) => (start, Err(error)),
+    }
+}
+
+/// Reject incompatible inner dimensions before dispatch, even with zero rows.
+/// Each successful tile owns its matrix. A tile size error stays at its offset.
+#[partial]
+pub fn multiply<'a>(pool: &Pool, left: &MatrixView<'a>, right: &MatrixView<'a>, grain: usize)
+    -> Result<Vec<(usize, Result<Matrix, Error>)>, Error>
+    ensures mismatch {
+        (error : _) → result ≡ Err error → specs.Mismatch left.now right.now error
+    }
+    ensures ordered {
+        (tiles : _) → result ≡ Ok tiles → (left.now.width ≡ right.now.height)
+        × (parts : ℕ) × Plan left.now.height pool.now.threads grain parts
+        × Counted (specs.Tile left.now right.now parts) 0 parts tiles
+    }
+{
+    let height = left.rows();
+    if left.cols() != right.rows() {
+        return Err(Error::Shape);
+    }
+    let parts = shared::partitions(pool, height, grain);
+    Ok(pool.map_range(0..parts, |i: usize|
+        requires inside { i < parts.now }
+        ensures { specs.Tile left.now right.now parts.now i result }
+        panics_only_if { ⊥ }
+    { tile(left, right, parts, i) }))
+}

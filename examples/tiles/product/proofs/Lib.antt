@@ -1,0 +1,33 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub from Rattle.core.specs.Lemmas.Auto use with_lists as default_tactic
+use Rattle.product.crate.needs {𝓁} as goal
+from Rattle.shared.specs use Plan
+from Rattle.product.specs use Tile
+from Rattle.threads_loops.specs use Counted
+from Prim.Native.Nat use ℕ, max, ◌+◌
+from std.List use List, [], ◌∷◌
+from std.Path use subst, ◌≡◌
+
+-- Preserve the exact index while passing from each closure's return
+-- witness to the product of that row interval.
+project : {U : Type 0} (P Q : ℕ → U → Type 0) (i end : ℕ) (outputs : List U)
+    → Counted P i end outputs → ((j : ℕ) (x : U) → P j x → Q j x) → Counted Q i end outputs
+project P Q i end [] same each = same
+project P Q i end (x ∷ xs) (inside, first, later) each =
+    (inside, each i x first, project P Q (i + 1) end xs later each)
+
+pub multiply-returns-clause-ordered : goal.multiply-returns-clause-ordered-goal
+multiply-returns-clause-ordered it = λ tiles success.
+    let n = it.partitions-parts.result in
+    let post = Tile it.args.left.now it.args.right.now n in
+    let size : it.rows-height.result ≡ it.args.left.now.height = grind default_tactic in
+    let same : it.map_range.result ≡ tiles = grind default_tactic in
+    let end : max 0 n ≡ n = omega in
+    (grind default_tactic, n,
+      subst (λ rows. Plan rows it.args.pool.now.threads it.args.grain n) size
+        it.partitions-parts.ensures.value,
+      subst (Counted post 0 n) same
+        (subst (λ stop. Counted post 0 stop it.map_range.result) end
+          (project _ post 0 (max 0 n) it.map_range.result
+            it.map_range.ensures.value (λ i out witness. witness.lower))))

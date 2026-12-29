@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "product",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@parallel_adapter//shared:shared",
+        "@rattle_linear_algebra//:linear_algebra",
+        "@rattle_linear_algebra//matrices:matrices",
+        "@rattle_parallel//layout:layout",
+        "@rattle_threads//:threads",
+        "@rattle_threads//loops:threads_loops",
+        "@rattle//library/std",
+    ],
+)

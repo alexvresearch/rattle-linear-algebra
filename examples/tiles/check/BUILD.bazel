@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "check",
+    proved = False,
+    deps = [
+        "//product:product",
+        "@parallel_adapter//shared:shared",
+        "@rattle_linear_algebra//:linear_algebra",
+        "@rattle_linear_algebra//matrices:matrices",
+        "@rattle//library/std",
+    ],
+)

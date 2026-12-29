@@ -1,0 +1,68 @@
+# Multiply borrowed matrices in row tiles
+
+Use this independent Bazel example when the caller owns a Threads pool
+and can consume the product a block of rows at a time. The core library
+has no dependency on the pool.
+
+```rust
+let pool = shared::Pool::new(2);
+let tiles = product::multiply(&pool, &left, &right, 3)?;
+for (start, result) in tiles {
+    let block = result?;
+    // Row i of block is row start + i of the product.
+}
+```
+
+Here `left` and `right` are `MatrixView` values. For 11 left rows, two
+workers and a grain of three, the blocks start at 0, 4 and 8 and contain
+4, 4 and 3 rows. Parallel's [adapter](https://github.com/alexvresearch/rattle-parallel/tree/24a16897bee53d67ac60de0a352b386b34ef285a/examples/adapter)
+plans the count. The pool returns results in block index order, and
+`layout::bounds` gives each job its own interval. With one worker all
+nonempty rows go to one job. Zero rows produce no jobs.
+
+[Each job](product/src/lib.rt) borrows a slice of the left view and
+multiplies it by the entire right view. Only rows are split. Each cell
+keeps the original left-to-right binary64 dot product. The jobs own
+their output matrices and share no writable cells. Collection is eager.
+A successful product retains one float per output cell, one result per
+tile and scheduler storage during dispatch. There is no second assembled
+matrix.
+
+Incompatible inner dimensions give `Err(Error::Shape)` before dispatch,
+even for zero rows. The size check applies to each tile individually.
+A tile whose cell count overflows returns its error alongside its start
+row. The caller still receives the other results.
+
+## Build and compare
+
+Start in a fresh directory with a [bootstrapped compiler](../../docs/install.md#use-a-compiler-that-you-built)
+at `3237c1496bb7566637d2bacf51c67d8c984d4e56` in `upstream`. Copy the
+example before switching Linear Algebra to the library revision. The
+[module overrides](MODULE.bazel) use the three sibling checkouts.
+
+```sh
+git clone https://github.com/alexvresearch/rattle-linear-algebra.git
+cp -R rattle-linear-algebra/examples/tiles tiles
+git -C rattle-linear-algebra checkout --detach 2a9a45e2219c169dd023e1ae9347308550a724ae
+git clone https://github.com/alexvresearch/rattle-parallel.git
+git -C rattle-parallel checkout --detach 24a16897bee53d67ac60de0a352b386b34ef285a
+git clone https://github.com/alexvresearch/rattle-threads.git
+git -C rattle-threads checkout --detach bd2251d98b39586deea26ea69b9833bb96395f0e
+cd tiles
+bazel build --override_module=rattle="$PWD/../upstream/rattle" \
+    //product:product //check:check
+timeout 120s ./bazel-bin/check/check
+```
+
+Expected output is `row tiles match serial dot products at budgets 1, 2 and 4`.
+
+Build `//product:product` explicitly to check the [AnTT contract](product/specs/Lib.antt).
+It specifies each tile's offset, shape, arithmetic and errors in the
+ordered result. The dispatch call uses partial correctness. Its guarantees
+apply when the pool returns. They say nothing about termination, worker
+availability, speedup or error relative to exact real arithmetic.
+
+The [comparison binary](check/src/main.rt) runs without proof. It checks
+tile coverage and compares every cell's bits against an independent serial
+loop for sliced, transposed and empty inputs, including cancellation that
+makes the summation order observable.

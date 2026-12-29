@@ -1,0 +1,33 @@
+from Prim.Native.Nat use ℕ, min, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌≤◌
+from Rattle.linear_algebra.types use MatrixView
+from Rattle.linear_algebra.specs use grid, product_fault
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use Shape
+from Rattle.matrices.specs use Holds, number, product
+from RattleGenerated.Prelude use Err, None, Ok, Result, Some
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub Mismatch : MatrixView → MatrixView → Error → Type 0
+Mismatch left right error = (error ≡ Shape) × (left.width ≢ right.height)
+
+-- The stop for tile i is the start for tile i + 1.
+abbrev boundary : ℕ → ℕ → ℕ → ℕ
+boundary rows parts i = i * (rows / parts) + min i (rows % parts)
+
+-- Only the row origin changes. Every output cell uses the complete
+-- inner dimension and the original ordered binary64 product recurrence.
+abbrev pub Tile : MatrixView → MatrixView → ℕ → ℕ → ℕ × Result Matrix Error → Type 0
+Tile left right parts i output =
+    let start = boundary left.height parts i in
+    let stop = boundary left.height parts (i + 1) in
+    let fault = product_fault (stop - start) left.width right.height right.width in
+    (output.0 ≡ start) × (start ≤ stop) × (stop ≤ left.height)
+    × ((value : Matrix) → output.1 ≡ Ok value →
+        Holds (stop - start) right.width number
+          (product (grid left.matrix.now left.flipped (left.top + start) left.left)
+                   (grid right.matrix.now right.flipped right.top right.left) left.width) value)
+    × elim output.1 [
+        Err error ↦ fault ≡ Some error
+      | Ok _ ↦ fault ≡ None
+      ]
