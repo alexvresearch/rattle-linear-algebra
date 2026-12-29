@@ -138,6 +138,29 @@ fn view_matrix_products() {
     assert!(gram.data()[1].is_nan());
 }
 
+fn ordered_product(rows: usize, inner: usize, cols: usize) {
+    let mut left = Vec::new();
+    let mut n = 0usize;
+    while n < rows * inner { left.push((n % 13) as f64 * 0.37 - 1.9); n += 1; }
+    let mut right = Vec::new();
+    n = 0;
+    while n < inner * cols { right.push((n % 7) as f64 * 1.13 - 2.7); n += 1; }
+    let out = Matrix::new(rows, inner, left.clone()).unwrap().multiply(&Matrix::new(inner, cols, right.clone()).unwrap()).unwrap();
+    assert_eq!((out.rows(), out.cols()), (rows, cols));
+    let mut i = 0usize;
+    while i < rows {
+        let mut j = 0usize;
+        while j < cols {
+            let mut total = 0.0;
+            let mut k = 0usize;
+            while k < inner { total = total + left[i * inner + k] * right[k * cols + j]; k += 1; }
+            assert_eq!(out.get(i, j).unwrap().to_bits(), total.to_bits());
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
 fn main() {
     view_matrix_products();
     view_products();
@@ -170,28 +193,15 @@ fn main() {
     assert_eq!(wide.multiply(&tall).unwrap().data().len(), 0);
     assert_eq!(tall.transpose().rows(), 0);
 
-    // Large sizes against the plain three loops, bit for bit.
-    let (rows, inner, cols) = (17usize, 23usize, 11usize);
-    let mut left = Vec::new();
-    let mut n = 0usize;
-    while n < rows * inner { left.push((n % 13) as f64 * 0.37 - 1.9); n += 1; }
-    let mut right = Vec::new();
-    n = 0;
-    while n < inner * cols { right.push((n % 7) as f64 * 1.13 - 2.7); n += 1; }
-    let out = Matrix::new(rows, inner, left.clone()).unwrap().multiply(&Matrix::new(inner, cols, right.clone()).unwrap()).unwrap();
-    let mut i = 0usize;
-    while i < rows {
-        let mut j = 0usize;
-        while j < cols {
-            let mut total = 0.0;
-            let mut k = 0usize;
-            while k < inner { total = total + left[i * inner + k] * right[k * cols + j]; k += 1; }
-            assert_eq!(out.get(i, j), Some(total));
-            j += 1;
-        }
-        i += 1;
+    // Four terms per block, every possible tail, and each empty dimension.
+    for (m, k, n) in [(0usize, 7usize, 5usize), (5, 7, 0), (5, 0, 7), (0, 0, 0),
+                      (1, 3, 65), (33, 4, 1), (7, 5, 63), (63, 66, 17), (17, 23, 11)] {
+        ordered_product(m, k, n);
     }
-
+    // Reassociating across the block boundary changes this result.
+    let terms = Matrix::new(1, 5, vec![1.0, 1.0, 1e20, -1e20, 1.0]).unwrap();
+    let ones = Matrix::new(5, 1, vec![1.0; 5]).unwrap();
+    assert_eq!(terms.multiply(&ones).unwrap().data(), &[1.0][..]);
     assert!(Matrix::new(1, 1, vec![f64::NAN]).unwrap().multiply(&Matrix::identity(1).unwrap()).unwrap().get(0, 0).unwrap().is_nan());
 
     let b = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();

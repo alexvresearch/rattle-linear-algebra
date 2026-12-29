@@ -1,0 +1,86 @@
+//! One warmed sample per case. The companion dense.py alternates run order.
+use linear_algebra::{Cholesky, Matrix};
+use std::hint::black_box;
+use std::time::Instant;
+
+// Small integers keep every product and partial sum exact in binary64.
+fn input(rows: usize, cols: usize, seed: usize) -> Matrix {
+    let mut state = seed;
+    let mut cells = Vec::with_capacity(rows * cols);
+    let mut k = 0usize;
+    while k < rows * cols {
+        state = (state * 1103515245 + 12345) % 2147483648;
+        cells.push((state % 15) as f64 - 7.0);
+        k += 1;
+    }
+    Matrix::new(rows, cols, cells).unwrap()
+}
+
+fn checksum(cells: &[f64]) -> f64 {
+    let mut sum = 0.0;
+    let mut n = 0usize;
+    while n < cells.len() {
+        sum += cells[n] * ((n % 127) + 1) as f64;
+        n += 1;
+    }
+    sum
+}
+
+fn product(m: usize, k: usize, n: usize) {
+    let a = input(m, k, 1);
+    let b = input(k, n, 2);
+    black_box(a.multiply(&b).unwrap());
+    black_box(a.multiply(&b).unwrap());
+    let start = Instant::now();
+    let c = black_box(a.multiply(&b).unwrap());
+    let ns = start.elapsed().as_nanos();
+
+    assert_eq!((c.rows(), c.cols()), (m, n));
+    let mut i = 0usize;
+    while i < m {
+        let mut j = 0usize;
+        while j < n {
+            let mut expected = 0.0;
+            let mut t = 0usize;
+            while t < k {
+                expected += a.data()[i * k + t] * b.data()[t * n + j];
+                t += 1;
+            }
+            assert_eq!(c.data()[i * n + j], expected);
+            j += 1;
+        }
+        i += 1;
+    }
+    println!("product {} {} {} {} {}", m, k, n, ns, checksum(c.data()));
+}
+
+fn factor(n: usize) {
+    let mut cells = input(n, n, 3).data().to_vec();
+    let mut i = 0usize;
+    while i < n {
+        let mut j = i;
+        while j < n {
+            cells[i * n + j] = if i == j { 256.0 } else { 0.0 };
+            j += 1;
+        }
+        i += 1;
+    }
+    let lower = Matrix::new(n, n, cells).unwrap();
+    let a = lower.multiply(&lower.transpose()).unwrap();
+    black_box(Cholesky::new(&a).unwrap());
+    black_box(Cholesky::new(&a).unwrap());
+    let start = Instant::now();
+    let out = black_box(Cholesky::new(&a).unwrap());
+    let ns = start.elapsed().as_nanos();
+
+    assert_eq!(out.data(), lower.data());
+    println!("cholesky {} {} {} {} {}", n, n, n, ns, checksum(out.data()));
+}
+
+fn main() {
+    for (m, k, n) in [(128usize, 128usize, 128usize), (257, 257, 257), (512, 512, 512),
+                       (63, 511, 193), (769, 65, 127), (193, 66, 767)] {
+        product(m, k, n);
+    }
+    for n in [129usize, 256, 513] { factor(n); }
+}

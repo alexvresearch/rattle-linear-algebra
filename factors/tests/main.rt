@@ -662,7 +662,36 @@ fn long_band() {
     }
 }
 
+// Construct L Lᵀ directly so this oracle is independent of Matrix::multiply.
+// A final zero pivot becomes visible only after subtracting all previous terms.
+fn cholesky_edges() {
+    for n in [0usize, 1, 3, 4, 5, 6, 7, 8, 9, 31, 32, 33] {
+        let mut lower = vec![0.0f64; n * n];
+        let mut input = vec![f64::NAN; n * n];
+        for i in 0..n {
+            for j in 0..i + 1 {
+                lower[i * n + j] = if i == j { 8.0 } else { ((i + 3 * j) % 5) as f64 - 2.0 };
+                let mut total = 0.0;
+                for k in 0..j + 1 {
+                    total += lower[i * n + k] * lower[j * n + k];
+                }
+                input[i * n + j] = total;
+            }
+        }
+        let a = Matrix::new(n, n, input.clone()).unwrap();
+        let factor = Cholesky::new(&a).unwrap();
+        assert_eq!(factor.size(), n);
+        assert_eq!(factor.data(), &lower[..]);
+        if n > 0 {
+            input[n * n - 1] -= 64.0;
+            let singular = Matrix::new(n, n, input).unwrap();
+            assert_eq!(Cholesky::new(&singular).unwrap_err(), Error::NotPositive);
+        }
+    }
+}
+
 fn main() {
+    cholesky_edges();
     scipy_bands();
     band_pivot();
     band_edges();
