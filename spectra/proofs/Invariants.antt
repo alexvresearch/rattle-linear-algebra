@@ -303,6 +303,22 @@ basis-settled_matrix = record {
   };
 }
 
+abbrev pub basis-odd_series : goal.basis-odd_series-given {0}
+basis-odd_series = record {
+  loop-step = λ now. record {
+    inside : now.step ≤ 18;
+    done : now.sum ≡ specs.odd_series now.q now.step;
+  };
+}
+
+abbrev pub basis-log_positive : goal.basis-log_positive-given {0}
+basis-log_positive = record {
+  loop-step = λ now. record {
+    inside : now.step ≤ 11;
+    done : now.state ≡ specs.squeezed_log now.m now.step;
+  };
+}
+
 abbrev pub basis-settle_all : goal.basis-settle_all-given {0}
 basis-settle_all = record {
   loop-p = λ now. record {

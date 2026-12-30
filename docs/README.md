@@ -427,8 +427,11 @@ For a two-component oscillation, use `form.sqrt_2x2()?` (unreleased).
 The [example](../examples/schur_pair.rt) starts with rows [−3, −8] and
 [2, −3]. The eigenvalues −3 ± 4i lie off the negative real axis. The
 principal half step has rows [1, −4] and [1, 1]. Applying it twice
-recovers the original update. This method handles the full order-two
-problem. Larger forms containing coupled blocks remain unsupported.
+recovers the original update. For a pair coupled to one positive scalar,
+use [`form.sqrt_3x3()?`](../API.md#square-root-at-order-three) in either
+block order. Both methods can return `NoConvergence` when the diagonal
+of the pair root is subnormal. Extra Schur sweeps cannot recover the
+precision lost in that division.
 
 With NumPy and SciPy installed, compare five such roots and their squares
 using the [checker](../benches/schur_pair.py) from the repository root.

@@ -28,8 +28,9 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
 | main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
 | main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
-| Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form) | `Schur` |
+| Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form), [order two](#square-root-at-order-two) and [order three](#square-root-at-order-three) | `Schur` |
 | Unreleased | [Logarithm near the identity](#logarithm-near-the-identity) | `Schur` |
+| Unreleased | [Two-state logarithm](#two-state-logarithm) | `Schur::log_2x2` |
 | main | [Real matrix exponential](#real-matrix-exponential) | `matrix_exp` |
 
 A shared type can gain methods on main. For example, both versions have
@@ -719,12 +720,56 @@ scales by max(|a|, w) before squaring. It takes u = h when a ≥ 0 and
 u = w / (2h) otherwise to avoid cancellation. The root has diagonal u
 and off-diagonals b / (2u) and c / (2u). Two matrix products restore
 the original basis. Nonfinite results give `NonFinite`, including when
-u underflows to zero and the off-diagonal divisions overflow.
+u underflows to zero and the off-diagonal divisions overflow. If all four
+entries are finite but u is subnormal, the method gives `NoConvergence`
+before the basis products. Dividing by a rounded subnormal can lose most
+of the significant digits even when every input is normal. The smallest
+positive normal binary64 value (2⁻¹⁰²²) is accepted.
 
 The [contract](spectra/specs/Lib.antt) describes the binary64 operations
 on the computed Schur form. Near the branch cut, small perturbations can
 change the selected branch or whether a real root is accepted. Check the
 [squaring residual](docs/README.md#split-a-linear-update-into-two-steps).
+
+### Square root at order three
+
+`Schur::sqrt_3x3(&self) -> Result<Matrix, Error>` (unreleased) accepts
+a positive scalar before or after a [conjugate pair](#square-root-at-order-two).
+Three positive real eigenvalues use the [triangular recurrence](#square-root-from-a-schur-form).
+For a coupled update, check that applying the half step twice recovers the
+original update.
+
+```rust
+let a = Matrix::new(3, 3, vec![-3., -8., 12., 2., -3., -2., 0., 0., 9.]).unwrap();
+let half = Schur::new(&a, 120).unwrap().sqrt_3x3().unwrap();
+let twice = half.multiply(&half).unwrap();
+assert!(twice.subtract(&a).unwrap().norm() < 1e-11);
+```
+
+Let B be the principal root of the pair, s the positive scalar root and
+F the coupling in the Schur form. When the pair comes first the missing
+column X solves `(B + sI) X = F`. When the scalar comes first the missing
+row solves `X (B + sI) = F`. The second case transposes the equation.
+The solver divides the coefficients and right side by the largest absolute
+coefficient, then uses the two-by-two determinant formula. Two checked
+products return the root in the original basis.
+
+Other orders give `Shape`. A nonpositive real eigenvalue gives
+`NotPositive`. A scaled determinant below the smallest positive normal
+binary64 value gives `NoConvergence`, even if the exact system is
+invertible. The same [pair diagonal check](#square-root-at-order-two)
+applies in both block orders. A subnormal pair root diagonal in an
+otherwise finite Schur root gives `NoConvergence`, even if the scaled
+determinant is normal. Nonfinite coefficients, solutions or basis
+products give `NonFinite`. A finite answer can still be sensitive to
+roundoff.
+The [contract](spectra/specs/Lib.antt) specifies the ordered arithmetic
+on the computed Schur form. Compare the [example](examples/schur_mixed.rt)
+with SciPy's principal root and NumPy solves in both orientations.
+
+```sh
+./run examples/schur_mixed.rt | python3 benches/schur_mixed.py
+```
 
 ### Logarithm near the identity
 
@@ -753,6 +798,40 @@ specifies the rounded operations. The [tests](spectra/tests/logarithm.rt)
 compare selected results with SciPy and check that
 [`matrix_exp`](#real-matrix-exponential) recovers the input. These checks
 give no general error bound.
+
+### Two-state logarithm
+
+`Schur::log_2x2(&self) -> Result<Matrix, Error>` (unreleased) approximates
+the real principal logarithm in the original basis. For example, recover a
+unit-time generator from a transition with eigenvalues −3 ± 4i.
+
+```rust
+let a = Matrix::new(2, 2, vec![-3., -8., 2., -3.]).unwrap();
+let generator = Schur::new(&a, 120).unwrap().log_2x2().unwrap();
+```
+
+For a standard Schur block `T = [[a,b],[c,a]]`, set
+`w = sqrt(|b|) sqrt(|c|)` and `θ = atan2(w,a)`. The logarithm in this basis
+has diagonal `log(hypot(a,w))` and off-diagonal entries `b (θ/w)` and
+`c (θ/w)`. Scaling by the larger of `|a|` and `w` avoids squaring large
+entries. Repeated square roots reduce each scalar logarithm to an atanh
+series. Two half-angle steps reduce atan. Both use 18 odd terms.
+
+- Other orders give `Shape`. For two real eigenvalues the
+  [triangular restrictions](#logarithm-near-the-identity) still apply,
+  including `NotPositive` on the nonpositive real axis.
+- A computed frequency or angle below the smallest normal binary64 value
+  or an angle rounding to π gives `NoConvergence`. Nonfinite output gives
+  `NonFinite`. Near the branch cut even small input errors can change
+  the result sharply.
+- The [contract](spectra/specs/Lib.antt) specifies the rounded calculation
+  and basis products. It gives no forward error bound. Compare the
+  [example](examples/schur_log.rt) against SciPy's principal logarithm
+  and exponential with NumPy and SciPy installed.
+
+```sh
+./run examples/schur_log.rt | python3 benches/schur_log.py
+```
 
 ### Isolated Hessenberg blocks
 

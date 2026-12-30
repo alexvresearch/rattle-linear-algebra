@@ -1,0 +1,20 @@
+//! Split a coupled scalar and oscillatory update into two equal steps.
+use linear_algebra::{Matrix, Schur};
+
+fn main() {
+    for cells in [
+        vec![-3., -8., 12., 2., -3., -2., 0., 0., 9.],
+        vec![9., 7., -12., 0., -3., -8., 0., 2., -3.],
+        vec![2., -6., 8., 3., -1., -5., 0., 0., 4.],
+        vec![4., 4., 4., 0., 4., 8., 0., 0., 4.],
+    ] {
+        let a = Matrix::new(3, 3, cells).unwrap();
+        let half = Schur::new(&a, 120).unwrap().sqrt_3x3().unwrap();
+        let twice = half.multiply(&half).unwrap();
+        assert!(twice.subtract(&a).unwrap().norm() < 1e-11);
+        let r = half.data();
+        for i in 0..3 {
+            println!("{} {} {}", r[3 * i], r[3 * i + 1], r[3 * i + 2]);
+        }
+    }
+}

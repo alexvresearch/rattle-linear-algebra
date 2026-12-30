@@ -913,6 +913,110 @@ abbrev pub LogFault : Matrix → Error → Type 0
 LogFault t error = ArgumentFault t error
     ⊎ ((x : Matrix) × LogArgument t x × SeriesFault x error)
 
+-- The same Horner ladder serves atan and atanh after reduction.
+abbrev pub odd_series : Float → ℕ → Float
+odd_series q zero = nought
+odd_series q (suc step) =
+    add binary64 (div binary64 one (of_int binary64 (pos (35 - 2 * step))))
+      (mul binary64 q (odd_series q step))
+
+abbrev pub squeeze_log : Way → Way
+squeeze_log state =
+    cond (lt state.0 half || lt (number (of_bits binary64 4611686018427387904)) state.0)
+      (sqrt binary64 state.0, add binary64 state.1 state.1) state
+
+abbrev pub squeezed_log : Float → ℕ → Way
+squeezed_log m zero = (m, one)
+squeezed_log m (suc step) = squeeze_log (squeezed_log m step)
+
+abbrev pub log_positive : Float → Float
+log_positive m =
+    let state = squeezed_log m 11 in
+    let v = div binary64 (sub binary64 state.0 one) (add binary64 state.0 one) in
+    mul binary64 (mul binary64 (add binary64 state.1 state.1) v)
+      (odd_series (mul binary64 v v) 18)
+
+abbrev pub log_radius : Float → Float → Float
+log_radius a w =
+    let m = greatest (abs a) w in
+    let x = div binary64 (abs a) m in
+    let y = div binary64 w m in
+    add binary64 (log_positive m)
+      (log_positive (sqrt binary64 (add binary64 (mul binary64 x x) (mul binary64 y y))))
+
+abbrev pub atan_unit : Float → Float
+atan_unit z =
+    let u = div binary64 z (add binary64 one (sqrt binary64 (add binary64 one (mul binary64 z z)))) in
+    let t = div binary64 u (add binary64 one (sqrt binary64 (add binary64 one (mul binary64 u u)))) in
+    mul binary64 (mul binary64 (number (of_bits binary64 4616189618054758400)) t)
+      (odd_series (sub binary64 nought (mul binary64 t t)) 18)
+
+abbrev pub log_pi : Float
+log_pi = number (of_bits binary64 4614256656552045848)
+
+abbrev pub pair_angle : Float → Float → Float
+pair_angle a w =
+    let acute = cond (lt (abs a) w)
+          (sub binary64 (mul binary64 log_pi half) (atan_unit (div binary64 (abs a) w)))
+          (atan_unit (div binary64 w (abs a))) in
+    cond (lt a nought) (sub binary64 log_pi acute) acute
+
+abbrev pub resolved_log : Float → Float → Bool
+resolved_log w theta =
+    let tiny = number (of_bits binary64 4503599627370496) in
+    (le tiny w && le tiny theta) && lt theta log_pi
+
+abbrev pub log_entries : Grid → Float → Float → Four
+log_entries g w theta =
+    let d = log_radius (number (g 0 0)) w in
+    let factor = div binary64 theta w in
+    (d, mul binary64 (number (g 0 1)) factor, mul binary64 (number (g 1 0)) factor, d)
+
+abbrev pub LogTable : List Float → Float → Float → Matrix → Type 0
+LogTable values w theta out =
+    (work : List Float) × Agrees 2 2 (transposed (cells 2 values)) work
+      × Holds 2 2 number (settled_cell 0 (log_entries (cells 2 values) w theta) (cells 2 work)) out
+
+abbrev pub log_edge : Matrix → Link
+log_edge t = edge (cells 2 t.values) 2 1
+
+abbrev pub log_angle : Matrix → Float
+log_angle t = pair_angle (number (cells 2 t.values 0 0)) (log_edge t).2
+
+abbrev pub LogOrderTwo : Matrix → Type 0
+LogOrderTwo t = (t.height ≡ 2) × (t.width ≡ 2)
+
+abbrev pub LogConjugate : Matrix → Type 0
+LogConjugate t = LogOrderTwo t × Finite t.values × ((log_edge t).1 ≡ true) × ((log_edge t).0 ≡ true)
+
+abbrev pub BlockLog : Matrix → Matrix → Type 0
+BlockLog t out =
+    (LogOrderTwo t × Finite t.values × ((log_edge t).1 ≡ false) × TriangularLog t out)
+    ⊎ (LogConjugate t × (resolved_log (log_edge t).2 (log_angle t) ≡ true)
+        × LogTable t.values (log_edge t).2 (log_angle t) out × Finite out.values)
+
+abbrev pub BlockLogFault : Matrix → Error → Type 0
+BlockLogFault t error =
+    ((error ≡ Shape) × ((t.height ≢ 2) ⊎ (t.width ≢ 2)))
+    ⊎ (LogOrderTwo t × Broken t.values × (error ≡ NonFinite))
+    ⊎ (LogOrderTwo t × Finite t.values × ((log_edge t).1 ≡ false) × LogFault t error)
+    ⊎ (LogOrderTwo t × Finite t.values × ((log_edge t).1 ≡ true)
+        × ((log_edge t).0 ≡ false) × (error ≡ Shape))
+    ⊎ (LogConjugate t × (resolved_log (log_edge t).2 (log_angle t) ≡ false) × (error ≡ NoConvergence))
+    ⊎ (LogConjugate t × (resolved_log (log_edge t).2 (log_angle t) ≡ true) × (error ≡ NonFinite)
+        × ((out : Matrix) × LogTable t.values (log_edge t).2 (log_angle t) out × Broken out.values))
+
+abbrev pub SchurPairLog : basis-Schur → Matrix → Type 0
+SchurPairLog form out = (log left right : Matrix) × BlockLog form.t log
+    × RootProduct form.z log left × BasisTranspose form.z right × RootProduct left right out
+
+abbrev pub SchurPairLogFault : basis-Schur → Error → Type 0
+SchurPairLogFault form error = BlockLogFault form.t error
+    ⊎ ((log : Matrix) × BlockLog form.t log ×
+        (ProductFault form.z log error
+          ⊎ ((left right : Matrix) × RootProduct form.z log left × BasisTranspose form.z right
+            × ProductFault left right error)))
+
 abbrev pub SchurLog : basis-Schur → Matrix → Type 0
 SchurLog form out = (log left right : Matrix) × TriangularLog form.t log
     × RootProduct form.z log left × BasisTranspose form.z right × RootProduct left right out
@@ -951,6 +1055,13 @@ ConjugateTable values w out =
 abbrev pub pair_edge : Matrix → Link
 pair_edge t = edge (cells 2 t.values) 2 1
 
+-- The smallest positive normal binary64 value, inclusive.
+abbrev pub resolved_root : Float → Bool
+resolved_root u = le (number (of_bits binary64 4503599627370496)) u
+
+abbrev pub resolved_pair : Matrix → Bool
+resolved_pair t = resolved_root (pair_diagonal (number (cells 2 t.values 0 0)) (pair_edge t).2)
+
 abbrev pub OrderTwo : Matrix → Type 0
 OrderTwo t = (t.height ≡ 2) × (t.width ≡ 2)
 
@@ -960,7 +1071,8 @@ Conjugate t = OrderTwo t × Finite t.values × ((pair_edge t).1 ≡ true) × ((p
 abbrev pub PairRoot : Matrix → Matrix → Type 0
 PairRoot t out =
     (OrderTwo t × Finite t.values × ((pair_edge t).1 ≡ false) × TriangularRoot t out)
-    ⊎ (Conjugate t × ConjugateTable t.values (pair_edge t).2 out × Finite out.values)
+    ⊎ (Conjugate t × ConjugateTable t.values (pair_edge t).2 out × Finite out.values
+        × (resolved_pair t ≡ true))
 
 abbrev pub PairFault : Matrix → Error → Type 0
 PairFault t error =
@@ -971,6 +1083,8 @@ PairFault t error =
         × ((pair_edge t).0 ≡ false) × (error ≡ Shape))
     ⊎ (Conjugate t × (error ≡ NonFinite)
         × ((out : Matrix) × ConjugateTable t.values (pair_edge t).2 out × Broken out.values))
+    ⊎ (Conjugate t × (error ≡ NoConvergence) × (resolved_pair t ≡ false)
+        × ((out : Matrix) × ConjugateTable t.values (pair_edge t).2 out × Finite out.values))
 
 abbrev pub SchurPairRoot : basis-Schur → Matrix → Type 0
 SchurPairRoot form out = (root left right : Matrix) × PairRoot form.t root
@@ -979,6 +1093,124 @@ SchurPairRoot form out = (root left right : Matrix) × PairRoot form.t root
 abbrev pub SchurPairFault : basis-Schur → Error → Type 0
 SchurPairFault form error = PairFault form.t error
     ⊎ ((root : Matrix) × PairRoot form.t root ×
+        (ProductFault form.z root error
+          ⊎ ((left right : Matrix) × RootProduct form.z root left × BasisTranspose form.z right
+            × ProductFault left right error)))
+
+-- Order three. A leading scalar transposes the coupling equation.
+abbrev pub mixed_shape : Grid → Bool × Bool × Bool × Float
+mixed_shape g =
+    let top = edge g 3 1 in
+    let bottom = edge g 3 2 in
+    let clear = eq (number (g 2 0)) nought in
+    cond top.1 (((clear && top.0) && not bottom.1), true, true, top.2)
+      (clear && bottom.0, bottom.1, false, bottom.2)
+
+abbrev pub mixed_input : Grid → Bool → Four
+mixed_input g first =
+    cond first (number (g 2 2), number (g 0 0), number (g 0 1), number (g 1 0))
+      (number (g 0 0), number (g 1 1), number (g 2 1), number (g 1 2))
+
+abbrev pub mixed_rhs : Grid → Bool → Way
+mixed_rhs g first =
+    cond first (number (g 0 2), number (g 1 2)) (number (g 0 1), number (g 0 2))
+
+abbrev pub mixed_coefficients : Four → Float → Four × Four
+mixed_coefficients input w =
+    let s = sqrt binary64 input.0 in
+    let u = pair_diagonal input.1 w in
+    let twice = add binary64 u u in
+    let b = div binary64 input.2 twice in
+    let c = div binary64 input.3 twice in
+    let h = add binary64 u s in
+    let m = greatest h (greatest (abs b) (abs c)) in
+    ((s, u, b, c), (div binary64 h m, div binary64 b m, div binary64 c m, m))
+
+abbrev pub mixed_determinant : Four → Float
+mixed_determinant coeff =
+    sub binary64 (mul binary64 coeff.0 coeff.0) (mul binary64 coeff.1 coeff.2)
+
+abbrev pub mixed_solve : Four → Float → Way → Way
+mixed_solve coeff det rhs =
+    let f = div binary64 rhs.0 coeff.3 in
+    let g = div binary64 rhs.1 coeff.3 in
+    (div binary64 (sub binary64 (mul binary64 coeff.0 f) (mul binary64 coeff.1 g)) det,
+     div binary64 (sub binary64 (mul binary64 coeff.0 g) (mul binary64 coeff.2 f)) det)
+
+abbrev pub mixed_columns : Bool → Four → Way → List Float
+mixed_columns first roots solution =
+    cond first
+      (roots.1 ∷ roots.3 ∷ nought ∷ roots.2 ∷ roots.1 ∷ nought ∷ solution.0 ∷ solution.1 ∷ roots.0 ∷ [])
+      (roots.0 ∷ nought ∷ nought ∷ solution.0 ∷ roots.1 ∷ roots.2 ∷ solution.1 ∷ roots.3 ∷ roots.1 ∷ [])
+
+abbrev pub MixedMatrix : Bool → Four → Way → Matrix → Type 0
+MixedMatrix first roots solution =
+    Holds 3 3 number (restored false (cells 3 (mixed_columns first roots solution)))
+
+abbrev pub OrderThree : Matrix → Type 0
+OrderThree t = (t.height ≡ 3) × (t.width ≡ 3)
+
+abbrev pub layout_three : Matrix → Bool × Bool × Bool × Float
+layout_three t = mixed_shape (cells 3 t.values)
+
+abbrev pub MixedPair : Matrix → Type 0
+MixedPair t = OrderThree t × Finite t.values × ((layout_three t).0 ≡ true) × ((layout_three t).1 ≡ true)
+
+abbrev pub mixed_data : Matrix → Four
+mixed_data t = mixed_input (cells 3 t.values) (layout_three t).2
+
+abbrev pub mixed_parts : Matrix → Four × Four
+mixed_parts t = mixed_coefficients (mixed_data t) (layout_three t).3
+
+abbrev pub mixed_det : Matrix → Float
+mixed_det t = mixed_determinant (mixed_parts t).1
+
+abbrev pub mixed_bounded : Matrix → Bool
+mixed_bounded t = le (mixed_det t) (number (of_bits binary64 4611686018427387904))
+
+abbrev pub mixed_tiny : Matrix → Bool
+mixed_tiny t = lt (mixed_det t) (number (of_bits binary64 4503599627370496))
+
+abbrev pub MixedPositive : Matrix → Type 0
+MixedPositive t = MixedPair t × (lt nought (mixed_data t).0 ≡ true)
+
+abbrev pub MixedReady : Matrix → Type 0
+MixedReady t = MixedPositive t × (mixed_bounded t ≡ true) × (mixed_tiny t ≡ false)
+
+abbrev pub MixedTable : Matrix → Matrix → Type 0
+MixedTable t =
+    let first = (layout_three t).2 in
+    let parts = mixed_parts t in
+    MixedMatrix first parts.0 (mixed_solve parts.1 (mixed_det t) (mixed_rhs (cells 3 t.values) first))
+
+abbrev pub MixedRoot : Matrix → Matrix → Type 0
+MixedRoot t out =
+    (OrderThree t × Finite t.values × ((layout_three t).0 ≡ true) × ((layout_three t).1 ≡ false)
+        × TriangularRoot t out)
+    ⊎ (MixedReady t × MixedTable t out × Finite out.values
+        × (resolved_root (mixed_parts t).0.1 ≡ true))
+
+abbrev pub MixedFault : Matrix → Error → Type 0
+MixedFault t error =
+    ((error ≡ Shape) × ((t.height ≢ 3) ⊎ (t.width ≢ 3)))
+    ⊎ (OrderThree t × Broken t.values × (error ≡ NonFinite))
+    ⊎ (OrderThree t × Finite t.values × ((layout_three t).0 ≡ false) × (error ≡ Shape))
+    ⊎ (OrderThree t × Finite t.values × ((layout_three t).0 ≡ true) × ((layout_three t).1 ≡ false)
+        × TriangleFault t error)
+    ⊎ (MixedPair t × (lt nought (mixed_data t).0 ≡ false) × (error ≡ NotPositive))
+    ⊎ (MixedPositive t × (mixed_bounded t ≡ false) × (error ≡ NonFinite))
+    ⊎ (MixedPositive t × (mixed_bounded t ≡ true) × (mixed_tiny t ≡ true) × (error ≡ NoConvergence))
+    ⊎ (MixedReady t × (error ≡ NonFinite) × ((out : Matrix) × MixedTable t out × Broken out.values))
+    ⊎ (MixedReady t × (error ≡ NoConvergence) × (resolved_root (mixed_parts t).0.1 ≡ false)
+        × ((out : Matrix) × MixedTable t out × Finite out.values))
+
+abbrev pub SchurMixedRoot : basis-Schur → Matrix → Type 0
+SchurMixedRoot form out = (root left right : Matrix) × MixedRoot form.t root
+    × RootProduct form.z root left × BasisTranspose form.z right × RootProduct left right out
+
+abbrev pub SchurMixedFault : basis-Schur → Error → Type 0
+SchurMixedFault form error = MixedFault form.t error
+    ⊎ ((root : Matrix) × MixedRoot form.t root ×
         (ProductFault form.z root error
           ⊎ ((left right : Matrix) × RootProduct form.z root left × BasisTranspose form.z right
             × ProductFault left right error)))

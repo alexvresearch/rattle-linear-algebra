@@ -1,0 +1,69 @@
+use linear_algebra::{Error, Matrix, Schur};
+
+fn check(input: Vec<f64>, expected: &[f64]) {
+    let a = Matrix::new(3, 3, input).unwrap();
+    let root = Schur::new(&a, 120).unwrap().sqrt_3x3().unwrap();
+    assert_eq!(root.rows(), 3);
+    assert_eq!(root.cols(), 3);
+    for k in 0..9 {
+        assert!((root.data()[k] - expected[k]).abs() < 1e-12);
+    }
+    let square = root.multiply(&root).unwrap();
+    assert!(square.subtract(&a).unwrap().norm() < 1e-11);
+}
+
+fn reject(values: Vec<f64>, error: Error) {
+    let a = Matrix::new(3, 3, values).unwrap();
+    assert_eq!(Schur::new(&a, 120).unwrap().sqrt_3x3().unwrap_err(), error);
+}
+
+fn main() {
+    // Pair first. (B + 3I) [2, -1]ᵀ = [12, -2]ᵀ.
+    check(vec![-3., -8., 12., 2., -3., -2., 0., 0., 9.],
+        &[1., -4., 2., 1., 1., -1., 0., 0., 3.]);
+
+    // Scalar first. [2, -1] (B + 3I) = [7, -12].
+    check(vec![9., 7., -12., 0., -3., -8., 0., 2., -3.],
+        &[3., 2., -1., 0., 1., -4., 0., 1., 1.]);
+    // Unequal pair diagonals require a basis rotation.
+    check(vec![2., -6., 8., 3., -1., -5., 0., 0., 4.],
+        &[2., -2., 1., 1., 1., -2., 0., 0., 2.]);
+    // A repeated real eigenvalue uses the triangular recurrence.
+    check(vec![4., 4., 4., 0., 4., 8., 0., 0., 4.],
+        &[2., 1., 0.5, 0., 2., 2., 0., 0., 2.]);
+
+    // The unscaled determinant would be 2e308.
+    let huge = Matrix::new(3, 3, vec![-3e307, -8e307, 1.2e308, 2e307, -3e307, -2e307, 0., 0., 9e307]).unwrap();
+    let root = Schur::new(&huge, 0).unwrap().sqrt_3x3().unwrap();
+    let by = 1e307f64.sqrt();
+    assert!((root.data()[2] / by - 2.).abs() < 1e-12);
+    assert!((root.data()[5] / by + 1.).abs() < 1e-12);
+
+    for n in [0usize, 2, 4] {
+        let other = Schur::new(&Matrix::identity(n).unwrap(), 0).unwrap();
+        assert_eq!(other.sqrt_3x3().unwrap_err(), Error::Shape);
+    }
+    for bad in [0., -1.] {
+        reject(vec![-3., -8., 12., 2., -3., -2., 0., 0., bad], Error::NotPositive);
+        reject(vec![bad, 7., -12., 0., -3., -8., 0., 2., -3.], Error::NotPositive);
+    }
+    // A well-resolved coupling determinant does not protect the pair
+    // root itself. Test both orientations, including zero coupling.
+    reject(vec![1e300, 0., 0., 0., -1e300, -6e-174, 0., 6e-174, -1e300], Error::NoConvergence);
+    reject(vec![-1e300, -6e-174, 1., 6e-174, -1e300, -2., 0., 0., 1e300], Error::NoConvergence);
+    // At the first normal diagonal the division is still well resolved.
+    let w = 8.900295434028806e-308;
+    let first = Matrix::new(3, 3, vec![-4., -w, 0., w, -4., 0., 0., 0., 4.]).unwrap();
+    let root = Schur::new(&first, 0).unwrap().sqrt_3x3().unwrap();
+    assert_eq!(root.multiply(&root).unwrap(), first);
+    let last = Matrix::new(3, 3, vec![4., 0., 0., 0., -4., -w, 0., w, -4.]).unwrap();
+    let root = Schur::new(&last, 0).unwrap().sqrt_3x3().unwrap();
+    assert_eq!(root.multiply(&root).unwrap(), last);
+    // A nonpositive scalar wins before the pair calculation. A zero
+    // rounded u still causes nonfinite division.
+    reject(vec![0., 0., 0., 0., -1e300, -6e-174, 0., 6e-174, -1e300], Error::NotPositive);
+    reject(vec![1., 0., 0., 0., -1e150, -1e-260, 0., 1e-260, -1e150], Error::NonFinite);
+    // Loss of the scaled determinant, then overflow of the coupling.
+    reject(vec![0., -1e300, 0., 1e-300, 0., 0., 0., 0., 1.], Error::NoConvergence);
+    reject(vec![0., -1e-200, 1e260, 1e-200, 0., 0., 0., 0., 1e-200], Error::NonFinite);
+}

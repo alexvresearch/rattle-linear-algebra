@@ -498,6 +498,15 @@ fn pair_roots() {
     // A nonzero imaginary part can give a diagonal too small to represent.
     let extreme = Matrix::new(2, 2, vec![-1e150, -1e-260, 1e-260, -1e150]).unwrap();
     assert_eq!(Schur::new(&extreme, 0).unwrap().sqrt_2x2().unwrap_err(), Error::NonFinite);
+    // All input entries are normal. Rounding u to the smallest subnormal
+    // still yields finite off-diagonals but loses most of the square.
+    let lost = Matrix::new(2, 2, vec![-1e300, -6e-174, 6e-174, -1e300]).unwrap();
+    assert_eq!(Schur::new(&lost, 0).unwrap().sqrt_2x2().unwrap_err(), Error::NoConvergence);
+    // At w = 4 × 2⁻¹⁰²² and a = -4, u is exactly the smallest normal.
+    let w = 8.900295434028806e-308;
+    let edge = Matrix::new(2, 2, vec![-4., -w, w, -4.]).unwrap();
+    let half = Schur::new(&edge, 0).unwrap().sqrt_2x2().unwrap();
+    assert_eq!(half.multiply(&half).unwrap(), edge);
     // A nontrivial Schur basis. A² = −9I, so R = (A + 3I) / sqrt(6).
     let a = Matrix::new(2, 2, vec![1., -5., 2., -1.]).unwrap();
     let r = Schur::new(&a, 0).unwrap().sqrt_2x2().unwrap();

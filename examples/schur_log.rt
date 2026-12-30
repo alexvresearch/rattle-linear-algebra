@@ -1,0 +1,19 @@
+//! Recover the unit-time generator of a two-state transition.
+use linear_algebra::{Matrix, Schur};
+
+fn show(values: Vec<f64>) {
+    let transition = Matrix::new(2, 2, values).unwrap();
+    let form = Schur::new(&transition, 120).unwrap();
+    let generator = form.log_2x2().unwrap();
+    for i in 0..4 {
+        println!("{} {}", transition.data()[i], generator.data()[i]);
+    }
+}
+
+fn main() {
+    show(vec![0., -1., 1., 0.]);
+    show(vec![3., 8., -2., 3.]);
+    show(vec![-3., -8., 2., -3.]);
+    show(vec![1., -5., 2., -1.]);
+    show(vec![1., 0.125, 0., 1.]);
+}

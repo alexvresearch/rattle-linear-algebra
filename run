@@ -43,7 +43,9 @@ case "${1-example}" in
             with_rattle sh -c 'cat >"$PWD/app"; chmod +x "$PWD/app"; exec "$PWD/app"'
         ;;
     test)
+        compile spectra/tests/pair_log.rt
         for name in $names; do compile "$name/tests/main.rt"; done
+        compile spectra/tests/mixed_root.rt
         compile pivots/tests/exponential.rt
         compile spectra/tests/logarithm.rt
         ;;

@@ -2,6 +2,7 @@
 
 use crate::{Float, Hessenberg, active_block, aim, connected, edge, entry, finite_input, finite_pair, float, francis_sweep, log_triangle, qr_matrix, qr_read, restored, root_product, schur_values, shown, tilt, transposed, triangular_root};
 use matrices::{Error, Matrix, plain};
+use std::num::casts::FloatCast;
 
 ghost { use Rattle.matrices.specs as tables };
 ghost { from Prim.Native.Nat use zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌ };
@@ -192,6 +193,115 @@ fn settle(h: &Matrix, turns: &mut [Float], p: usize) -> Result<Matrix, Error>
     Ok(out)
 }
 
+// Horner coefficients 1, 1/3, ..., 1/35. Supply a negative square for
+// atan and a positive one for atanh.
+fn odd_series(q: Float) -> Float
+    ensures { result ≡ specs.odd_series q 18 }
+{
+    let mut sum = float(0.);
+    let mut step = 0usize;
+    while step < 18 {
+        let k = 35usize - 2 * step;
+        let divisor: Float = FloatCast::cast(k);
+        sum = float(1.) / divisor + q * sum;
+        step += 1;
+    }
+    sum
+}
+
+fn squeeze_log(state: Way) -> Way
+    ensures { result ≡ specs.squeeze_log state }
+{
+    if state.0 < float(0.5) || float(2.) < state.0 {
+        (state.0.sqrt(), state.1 + state.1)
+    } else {
+        state
+    }
+}
+
+// At most eleven square roots bring a positive binary64 argument into
+// [1/2, 2]. Use log(x) = 2 atanh((x-1)/(x+1)) on that interval.
+fn log_positive(m: Float) -> Float
+    ensures { result ≡ specs.log_positive m }
+{
+    let mut state = (m, float(1.));
+    let mut step = 0usize;
+    while step < 11 {
+        state = squeeze_log(state);
+        step += 1;
+    }
+    let v = (state.0 - float(1.)) / (state.0 + float(1.));
+    (state.1 + state.1) * v * odd_series(v * v)
+}
+
+fn log_radius(a: Float, w: Float) -> Float
+    ensures { result ≡ specs.log_radius a w }
+{
+    let m = a.abs().max(w);
+    let x = a.abs() / m;
+    let y = w / m;
+    log_positive(m) + log_positive((x * x + y * y).sqrt())
+}
+
+// Two half-angle reductions give |t| <= tan(π/16) in exact arithmetic.
+fn atan_unit(z: Float) -> Float
+    ensures { result ≡ specs.atan_unit z }
+{
+    let u = z / (float(1.) + (float(1.) + z * z).sqrt());
+    let t = u / (float(1.) + (float(1.) + u * u).sqrt());
+    float(4.) * t * odd_series(float(0.) - t * t)
+}
+
+fn pair_angle(a: Float, w: Float) -> Float
+    ensures { result ≡ specs.pair_angle a w }
+{
+    let pi = float(3.141592653589793);
+    let acute = if a.abs() < w {
+        pi * float(0.5) - atan_unit(a.abs() / w)
+    } else {
+        atan_unit(w / a.abs())
+    };
+    if a < float(0.) { pi - acute } else { acute }
+}
+
+// Keep the frequency normal so theta / w cannot overflow. Refuse an
+// unresolved angle, including a computed negative-axis endpoint.
+fn resolved_log(w: Float, theta: Float) -> bool
+    ensures { result ≡ specs.resolved_log w theta }
+{
+    float(2.2250738585072014e-308) <= w && float(2.2250738585072014e-308) <= theta
+        && theta < float(3.141592653589793)
+}
+
+fn log_table(values: &[f64], w: Float, theta: Float) -> Matrix
+    requires square { length values.now ≡ 2 * 2 }
+    ensures { specs.LogTable values.now w theta result }
+{
+    let d = log_radius(entry(values, 2, 0, 0), w);
+    let factor = theta / w;
+    let b = entry(values, 2, 0, 1) * factor;
+    let c = entry(values, 2, 1, 0) * factor;
+    let work = transposed(values, 2);
+    settled_matrix(&work, 2, 0, (d, b, c, d))
+}
+
+fn block_log(t: &Matrix) -> Result<Matrix, Error>
+    ensures log { (it : _) → result ≡ Ok it → specs.BlockLog t.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.BlockLogFault t.now error }
+{
+    if t.rows() != 2 || t.cols() != 2 { return Err(Error::Shape); }
+    let values = t.data();
+    if !finite_input(values) { return Err(Error::NonFinite); }
+    let link = edge(values, 2, 1);
+    if !link.1 { return log_triangle(t); }
+    if !link.0 { return Err(Error::Shape); }
+    let theta = pair_angle(entry(values, 2, 0, 0), link.2);
+    if !resolved_log(link.2, theta) { return Err(Error::NoConvergence); }
+    let out = log_table(values, link.2, theta);
+    if !finite_input(out.data()) { return Err(Error::NonFinite); }
+    Ok(out)
+}
+
 // Every converged block in turn, from the top.
 fn settle_all(h: Matrix, turns: &mut [Float]) -> Result<Matrix, Error>
     requires square { (h.height ≡ h.width) × (length turns.old ≡ h.height * h.height) }
@@ -292,17 +402,26 @@ fn pair_diagonal(a: Float, w: Float) -> Float
     if a < float(0.) { w / (big + big) } else { big }
 }
 
-// For T = aI + N, N² = −w²I. The principal root is uI + N/(2u).
-fn conjugate_table(values: &[f64], w: Float) -> Matrix
+// Even finite entries in N/(2u) can be grossly inaccurate when u
+// loses relative precision in the subnormal range.
+fn resolved_root(u: Float) -> bool
+    ensures { result ≡ specs.resolved_root u }
+{
+    float(2.2250738585072014e-308) <= u
+}
+
+// For T = aI + N, N² = −w²I. Keep u alongside the root uI + N/(2u).
+fn conjugate_table(values: &[f64], w: Float) -> (Matrix, Float)
     requires square { length values.now ≡ 2 * 2 }
-    ensures { specs.ConjugateTable values.now w result }
+    ensures table { specs.ConjugateTable values.now w result.0 }
+    ensures diagonal { result.1 ≡ specs.pair_diagonal (tables.number (tables.cells 2 values.now 0 0)) w }
 {
     let u = pair_diagonal(entry(values, 2, 0, 0), w);
     let twice = u + u;
     let b = entry(values, 2, 0, 1) / twice;
     let c = entry(values, 2, 1, 0) / twice;
     let work = transposed(values, 2);
-    settled_matrix(&work, 2, 0, (u, b, c, u))
+    (settled_matrix(&work, 2, 0, (u, b, c, u)), u)
 }
 
 fn pair_table(t: &Matrix) -> Result<Matrix, Error>
@@ -316,8 +435,142 @@ fn pair_table(t: &Matrix) -> Result<Matrix, Error>
     if !link.1 { return triangular_root(t); }
     if !link.0 { return Err(Error::Shape); }
     let out = conjugate_table(values, link.2);
-    if !finite_input(out.data()) { return Err(Error::NonFinite); }
-    Ok(out)
+    if !finite_input(out.0.data()) { return Err(Error::NonFinite); }
+    if !resolved_root(out.1) { return Err(Error::NoConvergence); }
+    Ok(out.0)
+}
+
+// Valid shape, conjugate pair present, pair first, imaginary magnitude.
+// A missing pair delegates to the triangular recurrence.
+fn mixed_shape(values: &[f64]) -> (bool, bool, bool, Float)
+    requires square { length values.now ≡ 3 * 3 }
+    ensures { result ≡ specs.mixed_shape (tables.cells 3 values.now) }
+{
+    let top = edge(values, 3, 1);
+    let bottom = edge(values, 3, 2);
+    let clear = entry(values, 3, 2, 0) == float(0.);
+    if top.1 {
+        (clear && top.0 && !bottom.1, true, true, top.2)
+    } else {
+        (clear && bottom.0, bottom.1, false, bottom.2)
+    }
+}
+
+// Scalar, pair diagonal, upper and lower entries in the 2 × 2 solve.
+// A leading scalar gives a row equation, so interchange b and c.
+fn mixed_input(values: &[f64], first: bool) -> Four
+    requires square { length values.now ≡ 3 * 3 }
+    ensures { result ≡ specs.mixed_input (tables.cells 3 values.now) first }
+{
+    if first {
+        (entry(values, 3, 2, 2), entry(values, 3, 0, 0), entry(values, 3, 0, 1), entry(values, 3, 1, 0))
+    } else {
+        (entry(values, 3, 0, 0), entry(values, 3, 1, 1), entry(values, 3, 2, 1), entry(values, 3, 1, 2))
+    }
+}
+
+fn mixed_rhs(values: &[f64], first: bool) -> Way
+    requires square { length values.now ≡ 3 * 3 }
+    ensures { result ≡ specs.mixed_rhs (tables.cells 3 values.now) first }
+{
+    if first {
+        (entry(values, 3, 0, 2), entry(values, 3, 1, 2))
+    } else {
+        (entry(values, 3, 0, 1), entry(values, 3, 0, 2))
+    }
+}
+
+// For pair root B and scalar root s, scale B + sI before products.
+fn mixed_coefficients(input: Four, w: Float) -> (Four, Four)
+    ensures { result ≡ specs.mixed_coefficients input w }
+{
+    let s = input.0.sqrt();
+    let u = pair_diagonal(input.1, w);
+    let twice = u + u;
+    let b = input.2 / twice;
+    let c = input.3 / twice;
+    let h = u + s;
+    let m = h.max(b.abs().max(c.abs()));
+    ((s, u, b, c), (h / m, b / m, c / m, m))
+}
+
+fn mixed_determinant(coeff: Four) -> Float
+    ensures { result ≡ specs.mixed_determinant coeff }
+{
+    coeff.0 * coeff.0 - coeff.1 * coeff.2
+}
+
+// Solve (B + sI)x = f with the same scaling on the right side.
+fn mixed_solve(coeff: Four, det: Float, rhs: Way) -> Way
+    ensures { result ≡ specs.mixed_solve coeff det rhs }
+{
+    let f = rhs.0 / coeff.3;
+    let g = rhs.1 / coeff.3;
+    ((coeff.0 * f - coeff.1 * g) / det, (coeff.0 * g - coeff.2 * f) / det)
+}
+
+// Column order for restored(). Undo the transpose in the row equation.
+fn mixed_columns(first: bool, roots: Four, solution: Way) -> Vec<Float>
+    ensures size { length result ≡ 3 * 3 }
+    ensures cells { result ≡ specs.mixed_columns first roots solution }
+{
+    let mut out = Vec::with_capacity(9);
+    if first {
+        out.push(roots.1);
+        out.push(roots.3);
+        out.push(float(0.));
+        out.push(roots.2);
+        out.push(roots.1);
+        out.push(float(0.));
+        out.push(solution.0);
+        out.push(solution.1);
+        out.push(roots.0);
+    } else {
+        out.push(roots.0);
+        out.push(float(0.));
+        out.push(float(0.));
+        out.push(solution.0);
+        out.push(roots.1);
+        out.push(roots.2);
+        out.push(solution.1);
+        out.push(roots.3);
+        out.push(roots.1);
+    }
+    out
+}
+
+fn mixed_matrix(first: bool, roots: Four, solution: Way) -> Matrix
+    ensures { specs.MixedMatrix first roots solution result }
+{
+    let work = mixed_columns(first, roots, solution);
+    let Ok(root) = Matrix::new(3, 3, restored(&work, 3, false)) else { unreachable!() };
+    root
+}
+
+fn mixed_table(t: &Matrix) -> Result<Matrix, Error>
+    ensures root { (it : _) → result ≡ Ok it → specs.MixedRoot t.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.MixedFault t.now error }
+{
+    if t.rows() != 3 || t.cols() != 3 { return Err(Error::Shape); }
+    let values = t.data();
+    if !finite_input(values) { return Err(Error::NonFinite); }
+    let shape = mixed_shape(values);
+    if !shape.0 { return Err(Error::Shape); }
+    if !shape.1 { return triangular_root(t); }
+    let input = mixed_input(values, shape.2);
+    if !(float(0.) < input.0) { return Err(Error::NotPositive); }
+    let parts = mixed_coefficients(input, shape.3);
+    let det = mixed_determinant(parts.1);
+    // Each scaled coefficient has magnitude at most one. Reject NaN
+    // and overflow before testing for a lost or subnormal determinant.
+    if !(det <= float(2.)) { return Err(Error::NonFinite); }
+    if det < float(2.2250738585072014e-308) { return Err(Error::NoConvergence); }
+    let solution = mixed_solve(parts.1, det, mixed_rhs(values, shape.2));
+    let roots = parts.0;
+    let root = mixed_matrix(shape.2, roots, solution);
+    if !finite_input(root.data()) { return Err(Error::NonFinite); }
+    if !resolved_root(roots.1) { return Err(Error::NoConvergence); }
+    Ok(root)
 }
 
 impl Schur {
@@ -348,9 +601,23 @@ impl Schur {
         root_product(&left, &self.z.transpose())
     }
 
+    /// Principal square root for an order-three Schur form. A conjugate
+    /// pair can precede or follow a positive scalar. Three real eigenvalues
+    /// use the triangular recurrence. A subnormal pair root diagonal or a
+    /// lost or subnormal scaled determinant gives NoConvergence.
+    pub fn sqrt_3x3(&self) -> Result<Matrix, Error>
+        ensures root { (it : _) → result ≡ Ok it → specs.SchurMixedRoot self.now it }
+        ensures told { (error : _) → result ≡ Err error → specs.SchurMixedFault self.now error }
+    {
+        let root = mixed_table(&self.t)?;
+        let left = root_product(&self.z, &root)?;
+        root_product(&left, &self.z.transpose())
+    }
+
     /// Principal square root of a real 2 × 2 matrix in the original basis.
     /// Accept a conjugate pair or two strictly positive real eigenvalues.
     /// Other orders give Shape and the nonpositive real axis gives NotPositive.
+    /// A subnormal pair root diagonal with finite entries gives NoConvergence.
     pub fn sqrt_2x2(&self) -> Result<Matrix, Error>
         ensures root { (it : _) → result ≡ Ok it → specs.SchurPairRoot self.now it }
         ensures told { (error : _) → result ≡ Err error → specs.SchurPairFault self.now error }
@@ -369,6 +636,18 @@ impl Schur {
         ensures told { (error : _) → result ≡ Err error → specs.SchurLogFault self.now error }
     {
         let log = log_triangle(&self.t)?;
+        let left = root_product(&self.z, &log)?;
+        root_product(&left, &self.z.transpose())
+    }
+
+    /// Approximate the principal logarithm in the original basis for order
+    /// two. Accept a resolved conjugate pair or the domain of triangular_log.
+    /// Refuse nonpositive real eigenvalues and unresolved branch angles.
+    pub fn log_2x2(&self) -> Result<Matrix, Error>
+        ensures log { (it : _) → result ≡ Ok it → specs.SchurPairLog self.now it }
+        ensures told { (error : _) → result ≡ Err error → specs.SchurPairLogFault self.now error }
+    {
+        let log = block_log(&self.t)?;
         let left = root_product(&self.z, &log)?;
         root_product(&left, &self.z.transpose())
     }
