@@ -1,0 +1,113 @@
+// Appended to the original comparison driver by stage.py.
+fn fixture(rows: usize, cols: usize, seed: usize) -> Matrix {
+    let mut cells = Vec::with_capacity(rows * cols);
+    let mut state = seed;
+    for _ in 0..rows * cols {
+        state = (state * 1103515245 + 12345) % 2147483648;
+        cells.push(((state % 1009) as f64 - 504.) / 509.);
+    }
+    Matrix::new(rows, cols, cells).unwrap()
+}
+
+// The baseline also returns a new, contiguous square and reads the same inputs.
+fn serial_step(a: &Matrix, column: &[f64]) -> Matrix {
+    let n = a.rows();
+    let mut cells = Vec::with_capacity(n * n);
+    for i in 0..n {
+        let x = MaybeNan::new(column[i]);
+        for j in 0..n {
+            let old = MaybeNan::new(a.data()[i * n + j]);
+            let y = MaybeNan::new(column[j]);
+            cells.push(matrices::plain(old - x * y));
+        }
+    }
+    Matrix::new(n, n, cells).unwrap()
+}
+
+// Return a contiguous result, nanoseconds through dispatch, nanoseconds
+// through assembly, and the number of logical output tiles.
+fn sample(a: &Matrix, b: &Matrix, panel: bool, workers: usize, grain: usize, tiled: bool)
+    -> (Matrix, usize, usize, usize)
+{
+    let start = Instant::now();
+    if !tiled {
+        let out = if panel {
+            serial_step(a, b.data())
+        } else {
+            MatrixView::new(a).multiply(&MatrixView::new(b)).unwrap()
+        };
+        let result = black_box(out);
+        let ns = start.elapsed().as_nanos() as usize;
+        return (result, ns, ns, 1);
+    }
+
+    let pool = Pool::new(workers);
+    let rows = a.rows();
+    let cols = if panel { a.cols() } else { b.cols() };
+    if panel {
+        let tiles = black_box(product::update(&pool, a, b.data(), grain).unwrap());
+        let ready = start.elapsed().as_nanos() as usize;
+        let count = tiles.len();
+        let mut cells = Vec::with_capacity(rows * cols);
+        for (offset, tile) in tiles {
+            assert_eq!(offset * cols, cells.len());
+            assert_eq!(tile.cols(), cols);
+            cells.extend_from_slice(tile.data());
+        }
+        let out = black_box(Matrix::new(rows, cols, cells).unwrap());
+        return (out, ready, start.elapsed().as_nanos() as usize, count);
+    }
+
+    let tiles = black_box(product::multiply(&pool, &MatrixView::new(a), &MatrixView::new(b), grain).unwrap());
+    let ready = start.elapsed().as_nanos() as usize;
+    let count = tiles.len();
+    let mut cells = Vec::with_capacity(rows * cols);
+    for (offset, result) in tiles {
+        let tile = result.unwrap();
+        assert_eq!(offset * cols, cells.len());
+        assert_eq!(tile.cols(), cols);
+        cells.extend_from_slice(tile.data());
+    }
+    let out = black_box(Matrix::new(rows, cols, cells).unwrap());
+    (out, ready, start.elapsed().as_nanos() as usize, count)
+}
+
+fn paired(a: &Matrix, b: &Matrix, panel: bool, workers: usize, grain: usize, round: usize) {
+    let tiled_first = round % 2 == 0;
+    let first = sample(a, b, panel, workers, grain, tiled_first);
+    let second = sample(a, b, panel, workers, grain, !tiled_first);
+    let (plain, tiles) = if tiled_first { (second, first) } else { (first, second) };
+    let cols = if panel { a.cols() } else { b.cols() };
+    assert_eq!((plain.0.rows(), plain.0.cols()), (a.rows(), cols));
+    assert_eq!((tiles.0.rows(), tiles.0.cols()), (a.rows(), cols));
+    assert_eq!(tiles.3, shared::partitions(&Pool::new(workers), a.rows(), grain));
+    for i in 0..a.rows() * cols {
+        assert_eq!(plain.0.data()[i].to_bits(), tiles.0.data()[i].to_bits());
+    }
+    if round != 0 {
+        let kind = if panel { 1usize } else { 0usize };
+        println!("tilepair {} {} {} {} {} {} {} {} {} {} {}", kind, a.rows(), a.cols(), cols,
+            workers, grain, round, tiles.3, plain.2, tiles.1, tiles.2);
+    }
+}
+
+fn series(a: &Matrix, b: &Matrix, panel: bool, grain: usize) {
+    // Warm each budget once. Each budget occupies every position twice.
+    let budgets = [1usize, 2, 4];
+    for round in 0usize..7 {
+        for pos in 0usize..3 {
+            paired(a, b, panel, budgets[(pos + round) % 3], grain, round);
+        }
+    }
+}
+
+fn main() {
+    comparison();
+    for (m, k, n) in [(33usize, 24usize, 16usize), (97, 64, 49), (193, 128, 97), (257, 192, 161)] {
+        series(&fixture(m, k, 1), &fixture(k, n, 2), false, 8);
+    }
+    for n in [33usize, 129, 513, 1025] {
+        series(&fixture(n, n, 3), &fixture(n, 1, 4), true, 16);
+    }
+    println!("144 paired row tile timings checked");
+}

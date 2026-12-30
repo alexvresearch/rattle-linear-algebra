@@ -33,6 +33,10 @@ even for zero rows. The size check applies to each tile individually.
 A tile whose cell count overflows returns its error alongside its start
 row. The caller still receives the other results.
 
+The [row-tile benchmark](row_benchmark/README.md) times both receiving
+the ordered tiles and copying them into a contiguous result. It covers
+matrix products and one Cholesky column update.
+
 ## Advance one Cholesky column
 
 After computing the diagonal root and dividing the entries below it by

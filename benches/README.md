@@ -2,6 +2,8 @@
 
 [Dense products and Cholesky on one CPU](dense.md)
 
+[Row-tiled products and single-column updates](../examples/tiles/row_benchmark/README.md)
+
 [Serial and tiled Cholesky with a Threads pool](../examples/tiles/benchmark/README.md)
 
 [Peak memory for dense and blocked QR](qr-storage.md)
