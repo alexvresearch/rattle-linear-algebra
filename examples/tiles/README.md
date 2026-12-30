@@ -55,10 +55,9 @@ The ordered result includes every planned interval when the call returns.
 
 In [the factor comparison](check/src/main.rt), `advance` waits for this
 result and assembles all rows before `factor` reads the next pivot.
-That assembly copies a full trailing square in addition to the owned
-tiles and the input square. The example favors an explicit barrier over
-in-place storage. The update contract covers one step. Pivot selection,
-assembly and the outer factorization loop are tested in the executable.
+This comparison exercises the single-step API. It copies a full trailing
+square into a contiguous matrix. The complete factorization below has
+its own workspace and contract.
 
 ## Factor a complete square
 
@@ -71,24 +70,21 @@ negative or nonfinite pivot returns `Error::NotPositive`, including a
 pivot that fails after several successful columns. The empty square
 produces no columns.
 
-The [contract](product/specs/Lib.antt) records the sequence of squares.
-Each step checks its pivot, computes the binary64 square root and divides
-the remaining column by it. Parallel splits the trailing square into two
-row intervals. The pool joins their independent updates before the next
-square is assembled in row order. This fixed split permits at most two
-jobs at once even when the pool budget is four. The single-step
-`update` above remains available for grain-controlled partitioning.
+The [contract](product/specs/Lib.antt) records the sequence of logical
+squares. The implementation copies the input once into a mutable vector
+and keeps the original row stride. Each pivot takes the binary64 square
+root, divides the remaining column by it and updates the trailing square.
+Parallel chooses the split. Threads lends disjoint mutable row ranges
+to at most two jobs. The first skips completed rows and both skip
+completed columns. With zero or one row left, a single job suffices.
+The next pivot reads the workspace only after all chunks finish.
 
-For an active square of side `s` and `m = s - 1`, the old square uses
-`s²` floats. The extracted tail, two tiles together and assembled result
-use at most `3m²` more live elements. Completed columns including the
-new column hold at most `n(n+1)/2` floats in total. These logical counts
-exclude vector capacity, allocator overhead, worker stacks and scheduler
-storage. Across all pivots the workers update the sum of `m²` cells for
-`m` from zero through `n - 1`. Copying and arithmetic are both cubic.
-In a [whole-factor benchmark](benchmark/README.md), serial
-`Cholesky::new` finished first in all 90 pairs across five sizes from
-33 to 256. The sample includes logical storage bounds. Peak resident
+The logical storage bound includes the input, workspace and packed
+columns, or `2n² + n(n+1)/2` floats. The update visits `m²` cells when
+`m` rows remain. Arithmetic stays cubic. The [whole-factor benchmark](benchmark/README.md)
+compares this implementation with the earlier one that assembled a
+new square at every pivot. Serial `Cholesky::new` finished first in all
+90 pairs in each run across five sizes from 33 to 256. Peak resident
 memory was unavailable.
 
 ## Build and compare

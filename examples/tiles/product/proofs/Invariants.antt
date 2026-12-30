@@ -9,7 +9,7 @@ from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.product.specs as specs
 from Rattle.matrices.specs use item
 from native.List use length
-from Prim.Native.Nat use ℕ, ◌<◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌*◌, ◌+◌
 from std.Path use ◌≡◌
 
 abbrev pub block : goal.block-given {0}
@@ -27,9 +27,23 @@ block = record {
 abbrev pub leading : goal.leading-given {0}
 leading = record {
   loop-i = λ now. record {
-    inside : now.i ≤ now.a.now.height - 1;
+    inside : now.i ≤ now.m;
     long : length now.line ≡ now.i;
-    done : (j : ℕ) → j < now.i → number (item now.line j) ≡ specs.below now.a.now now.root j;
+    done : (j : ℕ) → j < now.i → number (item now.line j) ≡ specs.lower now.work.now now.n now.k now.root j;
+  };
+}
+
+abbrev pub revise : goal.revise-given {0}
+revise = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.rows;
+    long : length now.cells.old ≡ length now.args.cells.old;
+    done : specs.Progress now.args.cells.old now.cells.old now.line.now now.n now.p now.skip now.start now.rows now.i 0;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.m;
+    long : length now.cells.old ≡ length now.args.cells.old;
+    done : specs.Progress now.args.cells.old now.cells.old now.line.now now.n now.p now.skip now.start now.rows now.i now.j;
   };
 }
 
@@ -37,9 +51,8 @@ abbrev pub cholesky : goal.cholesky-given {0}
 cholesky = record {
   loop-k = λ now. record {
     inside : now.k ≤ now.args.input.height;
-    height : now.a.height ≡ now.args.input.height - now.k;
-    square : now.a.width ≡ now.a.height;
+    storage : length now.work ≡ now.args.input.height * now.args.input.height;
     long : length now.columns ≡ now.k;
-    done : specs.Prefix now.args.input now.k now.columns now.a;
+    done : specs.Active now.args.input now.k now.columns now.work;
   };
 }

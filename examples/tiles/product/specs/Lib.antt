@@ -132,3 +132,51 @@ Failed a error = (error ≡ NotPositive) × (pivot a ≡ false)
 
 abbrev pub Joined : List Float → List Float → List Float → Type 0
 Joined top bottom cells = (cells ≡ top ++ bottom) × (length cells ≡ length top + length bottom)
+
+-- The active square is a logical window of the original row stride.
+abbrev pub window : List Float → ℕ → ℕ → Grid
+window work n k i j = item work ((k + i) * n + k + j)
+
+abbrev pub sound : List Float → ℕ → ℕ → Bool
+sound work n k =
+    let x = item work (k * n + k) in lt nought x && is_finite x
+
+abbrev pub lower : List Float → ℕ → ℕ → Float → ℕ → Float
+lower work n k root i = div binary64 (number (item work ((k + 1 + i) * n + k))) (number root)
+
+abbrev pub Front : List Float → ℕ → ℕ → Float → List Float → Type 0
+Front work n k root line =
+    (sound work n k ≡ true) × (number root ≡ sqrt binary64 (number (item work (k * n + k))))
+    × (length line ≡ n - k - 1)
+    × ((i : ℕ) → i < length line → number (item line i) ≡ lower work n k root i)
+
+abbrev pub Bad : List Float → ℕ → ℕ → Error → Type 0
+Bad work n k error = (error ≡ NotPositive) × (sound work n k ≡ false)
+
+abbrev pub position : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+position n p skip i j = (skip + i) * n + p + j
+
+abbrev pub written : List Float → List Float → List Float → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+written old new line n p skip start i j =
+    let at = position n p skip i j in
+    number (item new at) ≡ sub binary64 (number (item old at)) (times (item line (start + i)) (item line j))
+
+-- Either worker can be called safely on unrelated captures. The real
+-- split satisfies all four premises, including the short bottom tile.
+abbrev pub Part : List Float → List Float → List Float → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Part old new line n p skip start rows =
+    p + length line ≡ n → start + rows ≤ length line → skip + rows ≤ n
+    → length old ≡ (skip + rows) * n
+    → (i j : ℕ) → i < rows → j < length line → written old new line n p skip start i j
+
+abbrev pub Progress : List Float → List Float → List Float → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Progress old new line n p skip start rows i j =
+    ((r c : ℕ) → r < rows → c < length line → ((r < i) ⊎ ((r ≡ i) × (c < j)))
+      → written old new line n p skip start r c)
+    × ((r c : ℕ) → r < rows → c < length line → ((i < r) ⊎ ((i ≡ r) × (j ≤ c)))
+      → item new (position n p skip r c) ≡ item old (position n p skip r c))
+
+abbrev pub Active : Matrix → ℕ → Columns → List Float → Type 0
+Active input k out work =
+    (a : Matrix) × Prefix input k out a
+    × Holds (input.height - k) (input.height - k) (λ x. x) (window work input.height k) a

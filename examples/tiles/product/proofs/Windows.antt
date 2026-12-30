@@ -1,0 +1,284 @@
+-- Packed logical squares for the Prefix witness. No run-time copies.
+mod Windows where
+from Prim.Native.Nat use ℕ, suc, zero, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.matrices.types use Matrix, Error
+from Rattle.matrices.specs use Grid, Holds, cell, item, nought, number, times
+from Rattle.matrices.specs.Cells use Filled, filled-cell, filled-row, filled-none, earlier-row, same-place
+from Rattle.product.specs use Active, Assembled, Bad, Column, Columns, Complete, Front, Part, Prefix, Progress, Refused, Tail, below, lower, pivot, position, sound, updated, window, written
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Arithmetic use div, sqrt, sub
+from native.List use drop, take_of_length-le, get_or-append, get_or-append_right, get_or-drop, get_or-set-ne, get_or-set_same, get_or-take, length, length-drop, length-take_of_le, set, take, take-append-drop
+from native.Nat use mul-le-mul_right
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌≡◌, ◌∙◌
+
+-- Existence of a row-major list agreeing with an arbitrary finite grid.
+row-cells : (m : ℕ) (g : Grid) (i j : ℕ) (before : List Float)
+    → Filled m (λ x. x) g i 0 before → j ≤ m
+    → (cells : List Float) × Filled m (λ x. x) g i j cells
+row-cells m g i zero before done size = (before, done)
+row-cells m g i (suc j) before done size =
+    let prev = row-cells m g i j before done (omega only size) in
+    (prev.0 ++ g i j ∷ [], filled-cell m (λ x. x) g i j prev.0 (g i j) size prev.1 refl)
+
+rows : (m : ℕ) (g : Grid) (i : ℕ) → (cells : List Float) × Filled m (λ x. x) g i 0 cells
+rows m g zero = ([], filled-none m (λ x. x) g)
+rows m g (suc i) =
+    let prev = rows m g i in
+    let full = row-cells m g i m prev.0 prev.1 (omega) in
+    (full.0, filled-row m (λ x. x) g i full.0 full.1)
+
+pack : (m : ℕ) (g : Grid) → (a : Matrix) × Holds m m (λ x. x) g a
+pack m g =
+    let table = rows m g m in
+    (record { height = m; width = m; values = table.0; },
+      (refl, refl, λ i j low less. table.1.1 i j less (let bound = earlier-row m i j m less low in omega only bound)))
+
+-- Convert the first cell and column of a live window to the old statement.
+origin : (work : List Float) (n k : ℕ) (a : Matrix) → k < n
+    → Holds (n - k) (n - k) (λ x. x) (window work n k) a
+    → cell a 0 0 ≡ item work (k * n + k)
+origin work n k a room view =
+    view.2 0 0 (omega only room) (omega only room)
+      ∙ ap (item work) (let row : (k + 0) * n ≡ k * n = ap (λ i. i * n) (omega) in omega only row)
+
+column-of : (work : List Float) (n k : ℕ) (a : Matrix) (root : Float) (line : List Float)
+    → k < n → Holds (n - k) (n - k) (λ x. x) (window work n k) a
+    → Front work n k root line → Column a root line
+column-of work n k a root line room view front =
+    let first = origin work n k a room view in
+    let side = view.0 in
+    let size = front.2 in
+    (grind only (first, front.0),
+      front.1 ∙ ap (λ x. sqrt binary64 (number x)) (sym first),
+      omega only (side, size),
+      λ i less.
+        let here = view.2 (i + 1) 0 (omega only (size, less)) (omega only room) in
+        let row : (k + (i + 1)) * n ≡ (k + 1 + i) * n = ap (λ x. x * n) (omega) in
+        let same : cell a (i + 1) 0 ≡ item work ((k + 1 + i) * n + k) =
+          here ∙ ap (item work) (omega only row) in
+        front.3 i less ∙ ap (λ x. div binary64 (number x) (number root)) (sym same))
+
+tail-of : (work : List Float) (n k p m : ℕ) (a tail : Matrix) → p ≡ k + 1 → m ≡ n - p
+    → Holds (n - k) (n - k) (λ x. x) (window work n k) a
+    → Holds m m (λ x. x) (window work n p) tail → Tail a tail
+tail-of work n k p m a tail step size view rest =
+    let side = view.0 in
+    let width : m ≡ a.height - 1 = omega only (step, size, side) in
+    (rest.0 ∙ width, rest.1 ∙ width,
+      λ i j low less.
+        let row : (p + i) * n ≡ (k + (1 + i)) * n = ap (λ x. x * n) (omega only step) in
+        rest.2 i j (omega only (width, low)) (omega only (width, less))
+          ∙ ap (item work) (omega only (row, step))
+          ∙ sym (view.2 (1 + i) (1 + j) (omega only (side, low)) (omega only (side, less))))
+
+abbrev pub Written : List Float → List Float → List Float → ℕ → ℕ → ℕ → Type 0
+Written work after line n p m = (i j : ℕ) → i < m → j < m
+    → number (window after n p i j) ≡ sub binary64 (number (window work n p i j)) (times (item line i) (item line j))
+
+-- The same split as the actual borrow, in packed coordinates.
+assembled : (work after line : List Float) (n p m split : ℕ) (tail next : Matrix)
+    → split ≤ m → Written work after line n p m
+    → Holds m m (λ x. x) (window work n p) tail
+    → Holds m m (λ x. x) (window after n p) next → Assembled tail line next
+assembled work after line n p m split tail next cut change before done =
+    let h = before.0 in
+    let w = before.1 in
+    let top : Matrix = record { height = split; width = m; values = take (split * m) next.values; } in
+    let bottom : Matrix = record { height = m - split; width = m; values = drop (split * m) next.values; } in
+    let result : (i j : ℕ) → i < m → j < m → number (item next.values (i * m + j))
+        ≡ sub binary64 (number (cell tail i j)) (times (item line i) (item line j)) =
+      λ i j low less.
+        ap (λ x. number (item next.values (i * x + j))) (sym done.1)
+          ∙ ap number (done.2 i j low less) ∙ change i j low less
+          ∙ ap (λ x. sub binary64 (number x) (times (item line i) (item line j))) (sym (before.2 i j low less)) in
+    (done.0 ∙ sym h, done.1 ∙ sym w,
+      (split, top, bottom, omega only (cut, h),
+        (refl, sym w, λ i j low less.
+          let small : j < m = omega only (w, less) in
+          ap number (get_or-take (split * m) next.values (i * m + j) nought (earlier-row m i j split small low))
+            ∙ result i j (omega only (low, cut)) small
+            ∙ ap (λ x. sub binary64 (number (cell tail x j)) (times (item line x) (item line j))) (let same : i ≡ 0 + i = omega in same)),
+        (omega only h, sym w, λ i j low less.
+          let here : split * m + (i * m + j) ≡ (split + i) * m + j = grind in
+          ap number (get_or-drop (split * m) next.values (i * m + j) nought ∙ ap (item next.values) here)
+            ∙ result (split + i) j (omega only (h, low)) (omega only (w, less))),
+        sym (take-append-drop (split * m) next.values)))
+
+-- Join the two actual write ranges. Only the fresh trailing square will
+-- be observed, so no claim about the prefix of the borrow is needed.
+pub joined : (work line a b x y : List Float) (n p m split count cut : ℕ)
+    → length work ≡ n * n → length line ≡ m → p + m ≡ n → split ≤ m
+    → count ≡ m - split → cut ≡ (p + split) * n
+    → a ≡ take cut work → b ≡ drop cut work → length x ≡ length a
+    → Part a x line n p p 0 split → Part b y line n p 0 split count
+    → Written work (x ++ y) line n p m
+joined work line a b x y n p m split count cut square wide stride inside remaining at first second same left right =
+    let bound : (p + split) * n ≤ n * n = mul-le-mul_right n (omega only (stride, inside)) in
+    let valid : cut ≤ length work = omega only (bound, square, at) in
+    let size : length a ≡ cut = ap length first ∙ length-take_of_le cut work valid in
+    let end : length x ≡ cut = same ∙ size in
+    let total : (0 + count) * n + (p + split) * n ≡ n * n =
+      let rows : 0 + count + (p + split) ≡ n = omega only (remaining, stride, inside) in
+      let both = ap (λ i. i * n) rows in grind only both in
+    let last = ap length second ∙ length-drop cut work in
+    let top = left (omega only (stride, wide)) (omega only (inside, wide)) (omega only (stride, inside)) (size ∙ at) in
+    let bottom = right (omega only (stride, wide)) (omega only (inside, wide, remaining))
+      (omega only (stride, remaining)) (omega only (total, last, at, square)) in
+    λ i j low less. elim (side i split) [
+      | inl short ↦
+          let row : p + i < p + split = omega only short in
+          let pos = earlier-row n (p + i) (p + j) (p + split) (omega only (stride, less)) row in
+          let here = (p + i) * n + p + j in
+          let head : item a here ≡ item work here =
+            ap (λ xs. item xs here) first ∙ get_or-take cut work here nought (omega only (pos, at)) in
+          ap number (get_or-append x y nought here (omega only (pos, end, at)))
+            ∙ top i j short (omega only (wide, less))
+            ∙ ap₂ (λ z u. sub binary64 (number z) (times (item line u) (item line j))) head (let index : 0 + i ≡ i = omega in index)
+      | inr long ↦
+          let r = i - split in
+          let here = (p + i) * n + p + j in
+          let offset = (0 + r) * n + p + j in
+          let rows : p + split + (0 + r) ≡ p + i = omega only long in
+          let add : (p + split) * n + (0 + r) * n ≡ (p + i) * n =
+            let both = ap (λ t. t * n) rows in grind only both in
+          let place : cut + offset ≡ here = omega only (add, at) in
+          let back : item b offset ≡ item work here =
+            ap (λ xs. item xs offset) second ∙ get_or-drop cut work offset nought ∙ ap (item work) place in
+          ap number (get_or-append_right x y nought here (omega only (place, end))
+            ∙ ap (item y) (let index : here - length x ≡ offset = omega only (place, end) in index))
+            ∙ bottom r j (omega only (long, remaining, low)) (omega only (wide, less))
+            ∙ ap₂ (λ z u. sub binary64 (number z) (times (item line u) (item line j))) back (let index : split + r ≡ i = omega only long in index)
+      ]
+  where
+    side : (i split : ℕ) → (i < split) ⊎ (split ≤ i)
+    side i split = omega
+
+-- Pool.each_chunk numbers the slices. Chunk zero always exists here.
+-- The second postcondition is needed only at a real bottom row.
+pub chunked : (work after line : List Float) (n p m split count cut : ℕ)
+    → length work ≡ n * n → length after ≡ length work → length line ≡ m
+    → p + m ≡ n → 0 < p → split ≤ m → n ≤ p + split + (p + split)
+    → count ≡ m - split → cut ≡ (p + split) * n
+    → ((0 * cut < length work) → Part (take cut (drop (0 * cut) work))
+        (take cut (drop (0 * cut) after)) line n p p 0 split)
+    → ((1 * cut < length work) → Part (take cut (drop (1 * cut) work))
+        (take cut (drop (1 * cut) after)) line n p 0 split count)
+    → Written work after line n p m
+chunked work after line n p m split count cut square same wide stride pos inside enough remaining at first second =
+    let bound : (p + split) * n ≤ n * n = mul-le-mul_right n (omega only (stride, inside)) in
+    let valid : cut ≤ length work = omega only (bound, square, at) in
+    let zero-at : 0 * cut ≡ 0 = omega in
+    let one-at : 1 * cut ≡ cut = omega in
+    let nonempty = earlier-row n 0 0 n (omega only (pos, stride)) (omega only (pos, stride)) in
+    let top : Part (take cut work) (take cut after) line n p p 0 split =
+      subst (λ t. Part (take cut (drop t work)) (take cut (drop t after)) line n p p 0 split)
+        zero-at (first (omega only (square, nonempty, zero-at))) in
+    let twice = mul-le-mul_right n enough in
+    let both : (p + split + (p + split)) * n ≡ cut + cut = grind only at in
+    let short : length (drop cut work) ≤ cut =
+      omega only (length-drop cut work, square, twice, both) in
+    let short-new : length (drop cut after) ≤ cut =
+      omega only (length-drop cut after, square, same, twice, both) in
+    let back : (xs : List Float) → length (drop cut xs) ≤ cut → take cut (drop (1 * cut) xs) ≡ drop cut xs =
+      λ xs small. ap (λ t. take cut (drop t xs)) one-at ∙ take_of_length-le (drop cut xs) {i = cut} small in
+    let bottom : Part (drop cut work) (drop cut after) line n p 0 split count =
+      λ width fits rows size i j low less.
+        let next = earlier-row n (p + split) 0 n (omega only (pos, stride))
+          (omega only (stride, low, remaining)) in
+        let part = second (omega only (one-at, at, square, next)) in
+        let real : Part (drop cut work) (drop cut after) line n p 0 split count =
+          subst (λ xs. Part (drop cut work) xs line n p 0 split count) (back after short-new)
+            (subst (λ xs. Part xs (take cut (drop (1 * cut) after)) line n p 0 split count) (back work short) part) in
+        real width fits rows size i j low less in
+    let equal = length-take_of_le cut after (omega only (valid, same)) ∙ sym (length-take_of_le cut work valid) in
+    subst (λ xs. Written work xs line n p m) (take-append-drop cut after)
+      (joined work line (take cut work) (drop cut work) (take cut after) (drop cut after)
+        n p m split count cut square wide stride inside remaining at refl refl equal top bottom)
+
+pub start : (input : Matrix) → input.height ≡ input.width → Active input 0 [] input.values
+start input same =
+    (input, (refl, refl), (omega, omega only same, λ i j low less.
+        let rows : i * input.width ≡ (0 + i) * input.height =
+          ap₂ (λ a b. a * b) (let same-i : i ≡ 0 + i = omega in same-i) (sym same) in
+        ap (item input.values) (omega only rows)))
+
+pub advance : (input : Matrix) (k : ℕ) (out : Columns) (work after : List Float) (column : Float × List Float)
+    (p m split : ℕ) → k < input.height → p ≡ k + 1 → m ≡ input.height - p → split ≤ m
+    → Active input k out work → Front work input.height k column.0 column.1
+    → Written work after column.1 input.height p m
+    → Active input (suc k) (out ++ column ∷ []) after
+advance input k out work after column p m split room step size cut active front change =
+    let n = input.height in
+    let prev = active.0 in
+    let view = active.2 in
+    let tail = pack m (window work n p) in
+    let next = pack m (window after n p) in
+    let prefix : Prefix input (suc k) (out ++ column ∷ []) next.0 =
+        (out, prev, tail.0, column.0, column.1, active.1, view.0, view.1 ∙ sym view.0,
+          omega only (room, view.0),
+          column-of work n k prev column.0 column.1 room view front,
+          tail-of work n k p m prev tail.0 step size view tail.1,
+          assembled work after column.1 n p m split tail.0 next.0 cut change tail.1 next.1, refl) in
+    let shift : p ≡ suc k = omega only step in
+    (next.0, prefix,
+      subst (λ t. Holds (n - t) (n - t) (λ x. x) (window after n t) next.0) shift
+        (subst (λ s. Holds s s (λ x. x) (window after n p) next.0) size next.1))
+
+pub refuse : (input : Matrix) (k : ℕ) (out : Columns) (work : List Float) (error : Error)
+    → input.height ≡ input.width → k < input.height → Active input k out work
+    → Bad work input.height k error → Refused input error
+refuse input k out work error square room active bad =
+    let first = origin work input.height k active.0 room active.2 in
+    inr (bad.0, square, (k, out, active.0, room, active.1, active.2.0, active.2.1 ∙ sym active.2.0,
+      grind only (first, bad.1)))
+
+pub complete : (input : Matrix) (out : Columns) (work : List Float)
+    → input.height ≡ input.width → length out ≡ input.height
+    → Active input input.height out work → Complete input out
+complete input out work square count active =
+    (square, count, (active.0, omega only active.2.0, omega only active.2.1, active.1))
+
+-- A cell can only be reached at one local row and column.
+pub write-cell : (old cells line : List Float) (n p skip start rows i j at : ℕ) (value : Float)
+    → Progress old cells line n p skip start rows i j
+    → i < rows → j < length line → p + length line ≡ n
+    → at ≡ position n p skip i j → at < length cells
+    → number value ≡ sub binary64 (number (item cells at)) (times (item line (start + i)) (item line j))
+    → Progress old (set cells at value) line n p skip start rows i (suc j)
+write-cell old cells line n p skip start rows i j at value progress row col width where-is inside gives =
+    let pos = position n p skip in
+    let result = set cells at value in
+    let kept : (r c : ℕ) → c < length line → (i ≢ r) ⊎ (j ≢ c)
+        → item result (pos r c) ≡ item cells (pos r c) =
+      λ r c less different. get_or-set-ne cells at (pos r c) value nought
+        (λ same.
+          let equal : (skip + i) * n + (p + j) ≡ (skip + r) * n + (p + c) = omega only (same, where-is) in
+          let both = same-place n (skip + i) (p + j) (skip + r) (p + c)
+                (omega only (col, width)) (omega only (less, width)) equal in
+          elim different [ inl other ↦ other (omega only both.0) | inr other ↦ other (omega only both.1) ]) in
+    let read : item cells at ≡ item old (pos i j) =
+      ap (item cells) where-is ∙ progress.1 i j row col (inr (refl, (omega))) in
+    let last : written old result line n p skip start i j =
+      ap number (ap (item result) (sym where-is) ∙ get_or-set_same cells at value nought inside)
+        ∙ gives ∙ ap (λ x. sub binary64 (number x) (times (item line (start + i)) (item line j))) read in
+    (λ r c low less prior. elim prior [
+      | inl earlier ↦ ap number (kept r c less (inl (λ same. omega only (earlier, same))))
+          ∙ progress.0 r c low less (inl earlier)
+      | inr current ↦ elim (which c j current.1) [
+          | inl earlier ↦ ap number (kept r c less (inr (λ same. omega only (earlier, same))))
+              ∙ progress.0 r c low less (inr (current.0, earlier))
+          | inr same ↦ subst (λ x. written old result line n p skip start x c) (sym current.0)
+              (subst (written old result line n p skip start i) (sym same) last)
+          ]
+      ],
+      λ r c low less later. elim later [
+        | inl more ↦ kept r c less (inl (λ same. omega only (more, same)))
+            ∙ progress.1 r c low less (inl more)
+        | inr current ↦ kept r c less (inr (λ same. omega only (current.1, same)))
+            ∙ progress.1 r c low less (inr (current.0, omega only current.1))
+        ])
+  where
+    which : (a b : ℕ) → a < suc b → (a < b) ⊎ (a ≡ b)
+    which a b less = omega only less

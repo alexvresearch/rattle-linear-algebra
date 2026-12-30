@@ -19,8 +19,13 @@ from std.Path use sym
 
 use Rattle.product.specs as specs
 from Rattle.matrices.specs use item
-from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+pub mod Windows
+use Rattle.product.crate.proofs.Windows as windows
+from Rattle.matrices.specs.Cells use earlier-row
+from RattleIeee.Arithmetic use div, mul, sub
+from RattleIeee.Float use binary64
+from native.List use length-set, set
+from Prim.Native.Nat use ◌-◌, ◌≤◌, ◌*◌
 from native.List use length, length-append, get_or-append, get_or-append_right
 from std.List use ◌++◌
 from std.Logic use inl, inr, ◌⊎◌
@@ -87,23 +92,27 @@ update-returns-clause-ordered it = λ tiles success.
           (project _ post 0 (max 0 n) it.map_range.result
             it.map_range.ensures.value (λ i out witness. witness.lower))))
 
-pub concatenate-returns : goal.concatenate-returns-goal
-concatenate-returns it =
-    let top = it.args.top.now in
-    let bottom = it.args.bottom.now in
-    let first = all_equal same-number _ _ it.to_vec-data.ensures.value in
-    let last = all_equal same-number _ _ it.extend_from_slice.ensures.value.1 in
-    let same : it.borrow-extend_from_slice.new ≡ top ++ bottom =
-      it.extend_from_slice.ensures.value.2
-        ∙ ap₂ (λ x y. x ++ y) first last in
-    (same, ap length same ∙ length-append top bottom)
+-- Each packed entry comes from column k in the original stride.
+pub leading-read-x-requires-clause-inside : goal.leading-read-x-requires-clause-inside-goal
+leading-read-x-requires-clause-inside it =
+    let n = it.args.n in
+    let k = it.args.k in
+    let i = it.loop-i.i in
+    let bound = earlier-row n (k + 1 + i) k n it.requires.square.0
+          (omega only (it.requires.square.0, it.loop-i-test.is, it.m.is)) in
+    omega only (bound, it.requires.square.1)
 
 pub leading-loop-i-preserved : goal.leading-loop-i-preserved-goal
 leading-loop-i-preserved it =
     let old = it.loop-i.invariant in
     let line = it.loop-i.line in
     let i = it.loop-i.i in
-    let q = it.quotient.result in
+    let q = it.plain-q.result in
+    let root = it.plain-root.result in
+    let lower = specs.lower it.args.work.now it.args.n it.args.k root in
+    let gives : number q ≡ lower i =
+      it.plain-q.ensures.value ∙ ap₂ (div binary64)
+        (it.new-2.ensures.value ∙ ap number it.read-x.ensures.value) it.new-3.ensures.value in
     let pushed = it.push.ensures.value in
     let next = it.i.is in
     let size : length (line ++ q ∷ []) ≡ length line + 1 = length-append line (q ∷ []) in
@@ -117,37 +126,106 @@ leading-loop-i-preserved it =
           | inr same ↦
             let offset : j - length line ≡ 0 = omega only (old.long, same) in
             ap number (get_or-append_right line (q ∷ []) nought j (omega only (old.long, same))
-              ∙ ap (item (q ∷ [])) offset) ∙ it.quotient.ensures.value
-              ∙ ap (specs.below it.args.a.now it.plain-root.result) (sym same)
+              ∙ ap (item (q ∷ [])) offset) ∙ gives ∙ ap lower (sym same)
         ];
     }
 
-pub assemble-returns : goal.assemble-returns-goal
-assemble-returns it =
-    (grind default_tactic, grind default_tactic,
-      (it.args.split, it.args.top, it.args.bottom,
-       grind default_tactic, grind default_tactic, grind default_tactic, grind default_tactic))
+pub revise-loop-j-preserved : goal.revise-loop-j-preserved-goal
+revise-loop-j-preserved it =
+    let args = it.args in
+    let old = it.loop-j.invariant in
+    let cells = it.loop-j.cells in
+    let i = it.loop-i.i in
+    let j = it.loop-j.j in
+    let at = it.at.result in
+    let value = it.plain-cells.result in
+    let step : it.j.result ≡ suc j = omega only it.j.is in
+    let wrote = windows.write-cell args.cells.old cells args.line.now args.n args.p args.skip args.start args.rows i j at value
+      old.done it.loop-i-test.is (omega only (it.loop-j-test.is, it.len-m.ensures.value))
+      (omega only (it.len-m.ensures.value, it.if-p-n.is, it.if-m-n.is))
+      (omega only (it.at.is, it.base.is))
+      (at_bound cells at it.element-cells.is)
+      (it.plain-cells.ensures.value ∙ ap₂ (sub binary64)
+        (it.new-old.ensures.value ∙ ap number it.read-2.ensures.value)
+        (ap₂ (mul binary64) (it.new-x.ensures.value ∙ ap number it.read.ensures.value)
+          (it.new-y.ensures.value ∙ ap number it.read-3.ensures.value))) in
+    record {
+      inside = omega only (it.loop-j-test.is, step);
+      long = length-set cells at value ∙ old.long;
+      done = subst (specs.Progress args.cells.old (set cells at value) args.line.now args.n args.p args.skip args.start args.rows i) (sym step) wrote;
+    }
 
--- Only this transition can extend the packed factor. Its witnesses include
--- both the old square and the entire result of the joined update.
+pub cholesky-each_chunk-requires-clause-positive : goal.cholesky-each_chunk-requires-clause-positive-goal
+cholesky-each_chunk-requires-clause-positive it =
+    let n = it.rows-n.result in
+    let first = earlier-row n 0 0 (it.p.result + it.bounds-split.result.1)
+      (omega only it.loop-k-test.is) (omega only it.p.is) in
+    omega only (first, it.cut.is)
+
+pub cholesky-loop-k-init : goal.cholesky-loop-k-init-goal
+cholesky-loop-k-init it =
+    let initial = windows.start it.args.input (grind default_tactic) in
+    record {
+      inside = omega;
+      storage = grind default_tactic;
+      long = grind default_tactic;
+      done = subst (λ out. specs.Active it.args.input 0 out it.workspace-work.result)
+        (sym it.with_capacity-columns.ensures.value)
+        (subst (specs.Active it.args.input 0 []) (sym it.workspace-work.ensures.value) initial);
+    }
+
+-- Turn the disjoint slice postconditions into a single updated window,
+-- then extend the exact Prefix witness by one column.
 pub cholesky-loop-k-preserved : goal.cholesky-loop-k-preserved-goal
 cholesky-loop-k-preserved it =
+    let input = it.args.input in
     let old = it.loop-k.invariant in
     let column = it.in_ok-column.field-0 in
     let k = it.loop-k.k in
+    let out = it.loop-k.columns in
+    let work = it.loop-k.work in
+    let p = it.p.result in
+    let m = it.m.result in
+    let split = it.bounds-split.result.1 in
+    let count = it.remaining.result in
+    let cut = it.cut.result in
+    let height = it.rows-n.ensures.value in
+    let inside : k < input.height = omega only (it.loop-k-test.is, height) in
+    let remaining : m ≡ input.height - p = omega only (it.m.is, height) in
+    let square : length work ≡ it.rows-n.result * it.rows-n.result =
+      old.storage ∙ ap (λ x. x * x) (sym height) in
+    let view = it.deref_mut.ensures.before in
+    let first = it.leading-column.ensures.accepted column it.in_ok-column.is in
+    let front : specs.Front work input.height k column.0 column.1 =
+      subst (λ xs. specs.Front xs input.height k column.0 column.1) it.deref.ensures.value
+        (subst (λ n. specs.Front it.deref.result.now n k column.0 column.1) height first) in
+    let line = it.deref-line.ensures.value in
+    let size : length it.deref-line.result.now ≡ m =
+      ap length line ∙ front.2 ∙ omega only (remaining, it.p.is) in
+    let stride : p + m ≡ it.rows-n.result = omega only (it.m.is, it.p.is, it.loop-k-test.is) in
+    let stop = it.bounds-split.ensures.stop (omega) in
+    let change = windows.chunked it.deref_mut.result.old it.deref_mut.result.new it.deref-line.result.now
+      it.rows-n.result p m split count cut (ap length view ∙ square) it.deref_mut.range-last_length size
+      stride (omega only it.p.is) it.bounds-split.ensures.valid.1
+      (omega only (stop, stride, it.p.is)) it.remaining.is it.cut.is
+      (λ here. (it.each_chunk.ensures.value 0 here).lower.0 (omega))
+      (λ here. (it.each_chunk.ensures.value 1 here).lower.1 (omega)) in
+    let writes : windows.Written work it.borrow-deref_mut.new column.1 input.height p m =
+      subst (λ n. windows.Written work it.borrow-deref_mut.new column.1 n p m) height
+        (subst (λ xs. windows.Written work it.borrow-deref_mut.new xs it.rows-n.result p m) line
+          (subst (λ xs. windows.Written work xs it.deref-line.result.now it.rows-n.result p m) it.deref_mut.ensures.after
+            (subst (λ xs. windows.Written xs it.deref_mut.result.new it.deref-line.result.now it.rows-n.result p m) view change))) in
+    let done = windows.advance input k out work it.borrow-deref_mut.new column p m split
+      inside it.p.is remaining it.bounds-split.ensures.valid.1 old.done front writes in
     let next : it.k.result ≡ suc k = omega only it.k.is in
-    let size : length (it.loop-k.columns ++ column ∷ []) ≡ length it.loop-k.columns + 1 =
-      length-append it.loop-k.columns (column ∷ []) in
+    let added : length (out ++ column ∷ []) ≡ length out + 1 = length-append out (column ∷ []) in
     record {
-      inside = grind default_tactic;
-      height = grind default_tactic;
-      square = grind default_tactic;
-      long = ap length it.push.ensures.value ∙ size ∙ omega only (old.long, next);
-      done = subst (λ step. specs.Prefix it.args.input step it.borrow-push.new it.assemble-next.result) (sym next)
-        (it.loop-k.columns, it.loop-k.a, it.trailing-tail.result, column.0, column.1,
-         old.done, old.height, old.square, grind default_tactic,
-         it.leading-column.ensures.accepted column it.in_ok-column.is,
-         it.trailing-tail.ensures.value, grind default_tactic, it.push.ensures.value);
+      inside = omega only (inside, next);
+      storage = ap length (sym it.deref_mut.ensures.after) ∙ it.deref_mut.range-last_length
+        ∙ ap length view ∙ old.storage;
+      long = ap length it.push.ensures.value ∙ added ∙ omega only (old.long, next);
+      done = subst (λ t. specs.Active input t it.borrow-push.new it.borrow-deref_mut.new) (sym next)
+        (subst (λ xs. specs.Active input (suc k) xs it.borrow-deref_mut.new) (sym it.push.ensures.value) done);
     }
 
 pub cholesky-returns-clause-completed : goal.cholesky-returns-clause-completed-goal
@@ -155,16 +233,19 @@ cholesky-returns-clause-completed it out success =
     let old = it.loop-k.invariant in
     let all : it.loop-k.k ≡ it.args.input.height = grind default_tactic in
     let same : it.loop-k.columns ≡ out = grind default_tactic in
-    (grind default_tactic, grind default_tactic,
-      (it.loop-k.a, grind default_tactic, grind default_tactic,
-       subst (λ xs. specs.Prefix it.args.input it.args.input.height xs it.loop-k.a) same
-         (subst (λ k. specs.Prefix it.args.input k it.loop-k.columns it.loop-k.a) all old.done)))
+    windows.complete it.args.input out it.loop-k.work (grind default_tactic)
+      (ap length (sym same) ∙ old.long ∙ all)
+      (subst (λ xs. specs.Active it.args.input it.args.input.height xs it.loop-k.work) same
+        (subst (λ k. specs.Active it.args.input k it.loop-k.columns it.loop-k.work) all old.done))
 
 pub cholesky-returns-in_err-column-clause-refused : goal.cholesky-returns-in_err-column-clause-refused-goal
 cholesky-returns-in_err-column-clause-refused it error same =
+    let input = it.args.input in
     let old = it.loop-k.invariant in
+    let k = it.loop-k.k in
     let bad = it.leading-column.ensures.rejected it.in_err-column.field-0 it.in_err-column.is in
     let equal : it.in_err-column.field-0 ≡ error = grind only same in
-    inr (sym equal ∙ bad.0, grind default_tactic,
-      (it.loop-k.k, it.loop-k.columns, it.loop-k.a,
-       grind default_tactic, old.done, old.height, old.square, bad.1))
+    windows.refuse input k it.loop-k.columns it.loop-k.work error (grind default_tactic) (grind default_tactic) old.done
+      (subst (specs.Bad it.loop-k.work input.height k) equal
+        (subst (λ xs. specs.Bad xs input.height k it.in_err-column.field-0) it.deref.ensures.value
+          (subst (λ n. specs.Bad it.deref.result.now n k it.in_err-column.field-0) it.rows-n.ensures.value bad)))

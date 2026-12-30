@@ -11,6 +11,7 @@ ghost { from Rattle.threads_loops.specs use Counted };
 ghost { from RattleGenerated.Prelude use Err, Ok };
 ghost { from std.Path use ◌≡◌ };
 ghost { from native.List use length };
+ghost { from Prim.Native.Nat use ◌*◌ };
 ghost { use Rattle.matrices.specs as tables };
 
 fn tile<'a>(left: &MatrixView<'a>, right: &MatrixView<'a>, parts: usize, i: usize)
@@ -122,80 +123,69 @@ pub fn update(pool: &Pool, a: &Matrix, column: &[f64], grain: usize)
     }))
 }
 
-fn quotient(a: &Matrix, root: f64, i: usize) -> f64
-    requires inside { (i + 1 < a.now.height) × (a.now.width ≡ a.now.height) }
-    ensures { tables.number result ≡ specs.below a.now root i }
+// Matrix exposes a shared slice. Make the only workspace copy up front.
+fn workspace(input: &Matrix) -> Vec<f64>
+    ensures { result ≡ input.now.values }
     panics_only_if { ⊥ }
 {
-    let x = read(a.data(), (i + 1) * a.cols());
-    matrices::plain(MaybeNan::new(x) / MaybeNan::new(root))
+    input.data().to_vec()
 }
 
-fn leading(a: &Matrix) -> Result<(f64, Vec<f64>), Error>
-    requires square { (0 < a.now.height) × (a.now.width ≡ a.now.height) }
-    ensures accepted { (value : _) → result ≡ Ok value → specs.Column a.now value.0 value.1 }
-    ensures rejected { (error : _) → result ≡ Err error → specs.Failed a.now error }
+fn leading(work: &[f64], n: usize, k: usize) -> Result<(f64, Vec<f64>), Error>
+    requires square { (k < n) × (length work.now ≡ n * n) }
+    ensures accepted { (value : _) → result ≡ Ok value → specs.Front work.now n k value.0 value.1 }
+    ensures rejected { (error : _) → result ≡ Err error → specs.Bad work.now n k error }
     panics_only_if { ⊥ }
 {
-    let pivot = read(a.data(), 0);
+    let pivot = read(work, k * n + k);
     if !(pivot > 0.0 && pivot.is_finite()) {
         return Err(Error::NotPositive);
     }
     let root = matrices::plain(MaybeNan::new(pivot).sqrt());
-    let mut line = Vec::new();
+    let m = n - k - 1;
+    let mut line = Vec::with_capacity(m);
     let mut i = 0usize;
-    while i < a.rows() - 1 {
-        line.push(quotient(a, root, i));
+    while i < m {
+        let x = read(work, (k + 1 + i) * n + k);
+        let q = matrices::plain(MaybeNan::new(x) / MaybeNan::new(root));
+        line.push(q);
         i += 1;
     }
     Ok((root, line))
 }
 
-fn trailing(a: &Matrix) -> Matrix
-    requires square { (0 < a.now.height) × (a.now.width ≡ a.now.height) }
-    ensures { specs.Tail a.now result }
+// The jobs share the packed column but own disjoint row ranges.
+// 'skip' includes the finished rows in the first borrow only.
+fn revise(cells: &mut [f64], line: &[f64], n: usize, p: usize, skip: usize, start: usize, rows: usize)
+    ensures { specs.Part cells.old cells.new line.now n p skip start rows }
     panics_only_if { ⊥ }
 {
-    let m = a.rows() - 1;
-    let Ok(view) = MatrixView::new(a).slice(1, 1, m, m) else { unreachable!() };
-    view.to_matrix()
-}
-
-// Pool::join requires each closure to accept any capture. Check the
-// borrowed interval locally, and rule out rejection at the join site.
-fn half(a: &Matrix, line: &[f64], lo: usize, hi: usize) -> Result<Matrix, Error>
-    ensures { specs.Half a.now line.now lo hi result }
-    panics_only_if { ⊥ }
-{
-    if a.rows() != line.len() || a.cols() != line.len() || lo > hi || hi > a.rows() {
-        return Err(Error::Shape);
+    // Pool callbacks must be safe for arbitrary captures.
+    let m = line.len();
+    if p > n || m != n - p || start > m || rows > m - start || skip > n || rows > n - skip {
+        return;
     }
-    Ok(block(a, line, lo, hi))
-}
-
-fn concatenate(top: &[f64], bottom: &[f64]) -> Vec<f64>
-    ensures { specs.Joined top.now bottom.now result }
-    panics_only_if { ⊥ }
-{
-    let mut data = top.to_vec();
-    data.extend_from_slice(bottom);
-    data
-}
-
-fn assemble(a: &Matrix, line: &[f64], split: usize, top: Matrix, bottom: Matrix) -> Matrix
-    requires inside { split ≤ a.now.height }
-    requires first { tables.Holds split a.now.width tables.number (specs.updated a.now line.now 0) top }
-    requires second { tables.Holds (a.now.height - split) a.now.width tables.number (specs.updated a.now line.now split) bottom }
-    ensures { specs.Assembled a.now line.now result }
-    panics_only_if { ⊥ }
-{
-    let data = concatenate(top.data(), bottom.data());
-    let Ok(out) = Matrix::new(a.rows(), a.cols(), data) else { unreachable!() };
-    out
+    let Some(total) = (skip + rows).checked_mul(n) else { return; };
+    if cells.len() != total { return; }
+    let mut i = 0usize;
+    while i < rows {
+        let base = (skip + i) * n + p;
+        let x = MaybeNan::new(read(line, start + i));
+        let mut j = 0usize;
+        while j < m {
+            let at = base + j;
+            let old = MaybeNan::new(read(cells, at));
+            let y = MaybeNan::new(read(line, j));
+            cells[at] = matrices::plain(old - x * y);
+            j += 1;
+        }
+        i += 1;
+    }
 }
 
 /// Consume a square matrix and return the lower triangle by column.
-/// Each pair contains a diagonal entry and the cells strictly below it.
+/// The workspace keeps the input stride. Once the chunks finish, the
+/// next pivot reads their updates directly, without assembling a square.
 #[partial]
 pub fn cholesky(pool: &Pool, input: Matrix) -> Result<Vec<(f64, Vec<f64>)>, Error>
     ensures completed { (columns : _) → result ≡ Ok columns → specs.Complete input columns }
@@ -205,30 +195,32 @@ pub fn cholesky(pool: &Pool, input: Matrix) -> Result<Vec<(f64, Vec<f64>)>, Erro
     if n != input.cols() {
         return Err(Error::Shape);
     }
-    let mut a = input;
-    let mut columns = Vec::new();
+    let mut work = workspace(&input);
+    let mut columns = Vec::with_capacity(n);
     let mut k = 0usize;
     while k < n {
-        let column = leading(&a)?;
-        let tail = trailing(&a);
-        let m = tail.rows();
+        let column = leading(&work, n, k)?;
+        let p = k + 1;
+        let m = n - p;
         let split = layout::bounds(m, 2, 0).1;
-        let square = &tail;
+        let remaining = m - split;
+        let cut = (p + split) * n;
         let line: &[f64] = &column.1;
-        let (first, second) = pool.join(
-            move ||
-                ensures { specs.Half square.now line.now 0 split result }
-                panics_only_if { ⊥ }
-            { half(square, line, 0, split) },
-            move ||
-                ensures { specs.Half square.now line.now split m result }
-                panics_only_if { ⊥ }
-            { half(square, line, split, m) },
-        );
-        let Ok(top) = first else { unreachable!() };
-        let Ok(bottom) = second else { unreachable!() };
-        let next = assemble(square, line, split, top, bottom);
-        a = next;
+        // The first chunk includes the completed prefix. A shorter
+        // second chunk exists only when there are rows left to update.
+        pool.each_chunk(&mut work, cut, |place: usize, cells: &mut [f64]|
+            ensures {
+                (place ≡ 0 → specs.Part cells.old cells.new line.now n.now p.now p.now 0 split.now)
+                × (place ≡ 1 → specs.Part cells.old cells.new line.now n.now p.now 0 split.now remaining.now)
+            }
+            panics_only_if { ⊥ }
+        {
+            if place == 0 {
+                revise(cells, line, n, p, p, 0, split);
+            } else {
+                revise(cells, line, n, p, 0, split, remaining);
+            }
+        });
         columns.push(column);
         k += 1;
     }
