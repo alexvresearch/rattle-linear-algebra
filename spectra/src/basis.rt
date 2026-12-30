@@ -1,6 +1,6 @@
 //! The real Schur form of a matrix together with its orthogonal basis.
 
-use crate::{Float, Hessenberg, active_block, aim, connected, entry, finite_input, finite_pair, float, francis_sweep, log_triangle, qr_matrix, qr_read, restored, root_product, schur_values, shown, tilt, transposed, triangular_root};
+use crate::{Float, Hessenberg, active_block, aim, connected, edge, entry, finite_input, finite_pair, float, francis_sweep, log_triangle, qr_matrix, qr_read, restored, root_product, schur_values, shown, tilt, transposed, triangular_root};
 use matrices::{Error, Matrix, plain};
 
 ghost { use Rattle.matrices.specs as tables };
@@ -279,6 +279,47 @@ impl Hessenberg {
     }
 }
 
+// The larger component of sqrt(a + iw) uses a sum of nonnegative
+// quantities. If a is negative, recover the real part from 2uv = w.
+fn pair_diagonal(a: Float, w: Float) -> Float
+    ensures { result ≡ specs.pair_diagonal a w }
+{
+    let scale = a.abs().max(w);
+    let x = a.abs() / scale;
+    let y = w / scale;
+    let radius = (x * x + y * y).sqrt();
+    let big = scale.sqrt() * (float(0.5) * (radius + x)).sqrt();
+    if a < float(0.) { w / (big + big) } else { big }
+}
+
+// For T = aI + N, N² = −w²I. The principal root is uI + N/(2u).
+fn conjugate_table(values: &[f64], w: Float) -> Matrix
+    requires square { length values.now ≡ 2 * 2 }
+    ensures { specs.ConjugateTable values.now w result }
+{
+    let u = pair_diagonal(entry(values, 2, 0, 0), w);
+    let twice = u + u;
+    let b = entry(values, 2, 0, 1) / twice;
+    let c = entry(values, 2, 1, 0) / twice;
+    let work = transposed(values, 2);
+    settled_matrix(&work, 2, 0, (u, b, c, u))
+}
+
+fn pair_table(t: &Matrix) -> Result<Matrix, Error>
+    ensures root { (it : _) → result ≡ Ok it → specs.PairRoot t.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.PairFault t.now error }
+{
+    if t.rows() != 2 || t.cols() != 2 { return Err(Error::Shape); }
+    let values = t.data();
+    if !finite_input(values) { return Err(Error::NonFinite); }
+    let link = edge(values, 2, 1);
+    if !link.1 { return triangular_root(t); }
+    if !link.0 { return Err(Error::Shape); }
+    let out = conjugate_table(values, link.2);
+    if !finite_input(out.data()) { return Err(Error::NonFinite); }
+    Ok(out)
+}
+
 impl Schur {
     /// Reduce to Hessenberg form, then sweep at most `budget` times.
     pub fn new(matrix: &Matrix, budget: usize) -> Result<Self, Error>
@@ -303,6 +344,18 @@ impl Schur {
         ensures told { (error : _) → result ≡ Err error → specs.SchurRootFault self.now error }
     {
         let root = triangular_root(&self.t)?;
+        let left = root_product(&self.z, &root)?;
+        root_product(&left, &self.z.transpose())
+    }
+
+    /// Principal square root of a real 2 × 2 matrix in the original basis.
+    /// Accept a conjugate pair or two strictly positive real eigenvalues.
+    /// Other orders give Shape and the nonpositive real axis gives NotPositive.
+    pub fn sqrt_2x2(&self) -> Result<Matrix, Error>
+        ensures root { (it : _) → result ≡ Ok it → specs.SchurPairRoot self.now it }
+        ensures told { (error : _) → result ≡ Err error → specs.SchurPairFault self.now error }
+    {
+        let root = pair_table(&self.t)?;
         let left = root_product(&self.z, &root)?;
         root_product(&left, &self.z.transpose())
     }

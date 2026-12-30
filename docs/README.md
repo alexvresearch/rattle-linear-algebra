@@ -27,6 +27,7 @@
 | A symmetric matrix, and you want its main directions | `Eigen` |
 | A symmetric positive semidefinite matrix whose square root you need (`main` after `0.2.1`) | [`symmetric_sqrt`](../API.md#symmetric-square-root) |
 | A small change from identity with positive real eigenvalues, and you want its logarithm (unreleased) | [`Schur::triangular_log`](../API.md#logarithm-near-the-identity) |
+| A 2 × 2 update with a conjugate pair (unreleased) | [`Schur::sqrt_2x2`](../API.md#square-root-at-order-two) |
 | A nonsymmetric matrix with positive real eigenvalues (unreleased) | [`Schur::triangular_sqrt`](#split-a-linear-update-into-two-steps) |
 
 `Cholesky::new`, `Eigen::new` and `symmetric_sqrt` use the diagonal and the
@@ -421,6 +422,20 @@ Once the form exists, the square root uses no more sweeps. Check
 `form.t()` if that step fails. A remaining 2 × 2 block gives `Shape`.
 With only scalar blocks, any zero or negative diagonal gives
 `NotPositive`. Increasing the budget cannot change those checks.
+
+For a two-component oscillation, use `form.sqrt_2x2()?` (unreleased).
+The [example](../examples/schur_pair.rt) starts with rows [−3, −8] and
+[2, −3]. The eigenvalues −3 ± 4i lie off the negative real axis. The
+principal half step has rows [1, −4] and [1, 1]. Applying it twice
+recovers the original update. This method handles the full order-two
+problem. Larger forms containing coupled blocks remain unsupported.
+
+With NumPy and SciPy installed, compare five such roots and their squares
+using the [checker](../benches/schur_pair.py) from the repository root.
+
+```sh
+./run examples/schur_pair.rt > pairs.txt && python3 benches/schur_pair.py < pairs.txt
+```
 
 ## Generate correlated sensor errors
 

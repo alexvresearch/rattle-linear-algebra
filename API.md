@@ -704,6 +704,28 @@ The [contract](spectra/src/basis.rt) specifies the rounded operations
 and their order. It gives no bound on the residual. See the
 [guide](docs/README.md#split-a-linear-update-into-two-steps) for a check.
 
+### Square root at order two
+
+`Schur::sqrt_2x2(&self) -> Result<Matrix, Error>` (unreleased) accepts
+a conjugate pair or two strictly positive real eigenvalues. It returns
+the principal root in the original basis. Other orders give `Shape`.
+For a triangular form it uses [the triangular recurrence](#square-root-from-a-schur-form).
+A real eigenvalue on the nonpositive axis gives `NotPositive`, including
+zero. A conjugate pair can have negative real part.
+
+For a standard block with diagonal a and off-diagonals b and c, set
+w = √|b| √|c| and h = √((hypot(a, w) + |a|) / 2). The implementation
+scales by max(|a|, w) before squaring. It takes u = h when a ≥ 0 and
+u = w / (2h) otherwise to avoid cancellation. The root has diagonal u
+and off-diagonals b / (2u) and c / (2u). Two matrix products restore
+the original basis. Nonfinite results give `NonFinite`, including when
+u underflows to zero and the off-diagonal divisions overflow.
+
+The [contract](spectra/specs/Lib.antt) describes the binary64 operations
+on the computed Schur form. Near the branch cut, small perturbations can
+change the selected branch or whether a real root is accepted. Check the
+[squaring residual](docs/README.md#split-a-linear-update-into-two-steps).
+
 ### Logarithm near the identity
 
 `Schur::triangular_log(&self) -> Result<Matrix, Error>` (unreleased)
@@ -867,7 +889,7 @@ them. The operation determines which checks run and in what order.
 | Variant | What to check |
 | --- | --- |
 | `Shape` | Check dimensions, storage length and whether the cell count fits in `usize`. For `triangular_sqrt` and `triangular_log`, check for 2 × 2 Schur blocks. |
-| `NotPositive` | Cholesky needs positive finite pivots. On main, `symmetric_sqrt` allows zero but rejects even a tiny negative computed eigenvalue. Both `triangular_sqrt` and `triangular_log` reject zero. |
+| `NotPositive` | Cholesky needs positive finite pivots. On main, `symmetric_sqrt` allows zero but rejects even a tiny negative computed eigenvalue. `triangular_sqrt`, `sqrt_2x2` and `triangular_log` reject zero eigenvalues. |
 | `Singular` | Inspect the pivots or dependent columns. For a rank-deficient fit, consider [`Svd::solve`](#singular-values). |
 | `NonFinite` | A checked value was infinite or NaN. Inspect the input and the scale of intermediate results. |
 | `InvalidPenalty` | Supply a finite, nonnegative penalty for least squares. |

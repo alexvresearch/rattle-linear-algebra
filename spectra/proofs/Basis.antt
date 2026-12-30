@@ -327,3 +327,32 @@ basis-impl-Schur-triangular_log-returns-clause-told known error is =
           , known.root_product-left.ensures.product left known.in_ok-left.is
           , known.transpose.ensures.value
           , known.root_product.ensures.told error is ))
+
+pub basis-impl-Schur-sqrt_2x2-returns-in_err-left-clause-told :
+    goal.basis-impl-Schur-sqrt_2x2-returns-in_err-left-clause-told-goal
+basis-impl-Schur-sqrt_2x2-returns-in_err-left-clause-told known error is =
+    let root = known.in_ok-root.field-0 in
+    inr (root, known.pair_table-root.ensures.root root known.in_ok-root.is,
+      inl (known.root_product-left.ensures.told error (known.in_err-left.is ∙ is)))
+
+pub basis-impl-Schur-sqrt_2x2-returns-clause-root :
+    goal.basis-impl-Schur-sqrt_2x2-returns-clause-root-goal
+basis-impl-Schur-sqrt_2x2-returns-clause-root known it is =
+    let root = known.in_ok-root.field-0 in
+    let left = known.in_ok-left.field-0 in
+    ( root, left, known.transpose.result
+    , known.pair_table-root.ensures.root root known.in_ok-root.is
+    , known.root_product-left.ensures.product left known.in_ok-left.is
+    , known.transpose.ensures.value
+    , known.root_product.ensures.product it is )
+
+pub basis-impl-Schur-sqrt_2x2-returns-clause-told :
+    goal.basis-impl-Schur-sqrt_2x2-returns-clause-told-goal
+basis-impl-Schur-sqrt_2x2-returns-clause-told known error is =
+    let root = known.in_ok-root.field-0 in
+    let left = known.in_ok-left.field-0 in
+    inr (root, known.pair_table-root.ensures.root root known.in_ok-root.is,
+      inr ( left, known.transpose.result
+          , known.root_product-left.ensures.product left known.in_ok-left.is
+          , known.transpose.ensures.value
+          , known.root_product.ensures.told error is ))

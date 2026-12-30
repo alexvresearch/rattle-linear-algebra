@@ -923,3 +923,62 @@ SchurLogFault form error = LogFault form.t error
         (ProductFault form.z log error
           ⊎ ((left right : Matrix) × RootProduct form.z log left × BasisTranspose form.z right
             × ProductFault left right error)))
+
+-- A standard two-row conjugate block has diagonal a and eigenvalues
+-- a ± iw. Compute the larger component first, then rationalize for a < 0.
+abbrev pub pair_diagonal : Float → Float → Float
+pair_diagonal a w =
+    let scale = greatest (abs a) w in
+    let x = div binary64 (abs a) scale in
+    let y = div binary64 w scale in
+    let radius = sqrt binary64 (add binary64 (mul binary64 x x) (mul binary64 y y)) in
+    let big = mul binary64 (sqrt binary64 scale)
+      (sqrt binary64 (mul binary64 half (add binary64 radius x))) in
+    cond (lt a nought) (div binary64 w (add binary64 big big)) big
+
+abbrev pub pair_entries : Grid → Float → Four
+pair_entries g w =
+    let u = pair_diagonal (number (g 0 0)) w in
+    let twice = add binary64 u u in
+    (u, div binary64 (number (g 0 1)) twice, div binary64 (number (g 1 0)) twice, u)
+
+-- All four positions are inside the replacement block of settled_cell.
+abbrev pub ConjugateTable : List Float → Float → Matrix → Type 0
+ConjugateTable values w out =
+    (work : List Float) × Agrees 2 2 (transposed (cells 2 values)) work
+      × Holds 2 2 number (settled_cell 0 (pair_entries (cells 2 values) w) (cells 2 work)) out
+
+abbrev pub pair_edge : Matrix → Link
+pair_edge t = edge (cells 2 t.values) 2 1
+
+abbrev pub OrderTwo : Matrix → Type 0
+OrderTwo t = (t.height ≡ 2) × (t.width ≡ 2)
+
+abbrev pub Conjugate : Matrix → Type 0
+Conjugate t = OrderTwo t × Finite t.values × ((pair_edge t).1 ≡ true) × ((pair_edge t).0 ≡ true)
+
+abbrev pub PairRoot : Matrix → Matrix → Type 0
+PairRoot t out =
+    (OrderTwo t × Finite t.values × ((pair_edge t).1 ≡ false) × TriangularRoot t out)
+    ⊎ (Conjugate t × ConjugateTable t.values (pair_edge t).2 out × Finite out.values)
+
+abbrev pub PairFault : Matrix → Error → Type 0
+PairFault t error =
+    ((error ≡ Shape) × ((t.height ≢ 2) ⊎ (t.width ≢ 2)))
+    ⊎ (OrderTwo t × Broken t.values × (error ≡ NonFinite))
+    ⊎ (OrderTwo t × Finite t.values × ((pair_edge t).1 ≡ false) × TriangleFault t error)
+    ⊎ (OrderTwo t × Finite t.values × ((pair_edge t).1 ≡ true)
+        × ((pair_edge t).0 ≡ false) × (error ≡ Shape))
+    ⊎ (Conjugate t × (error ≡ NonFinite)
+        × ((out : Matrix) × ConjugateTable t.values (pair_edge t).2 out × Broken out.values))
+
+abbrev pub SchurPairRoot : basis-Schur → Matrix → Type 0
+SchurPairRoot form out = (root left right : Matrix) × PairRoot form.t root
+    × RootProduct form.z root left × BasisTranspose form.z right × RootProduct left right out
+
+abbrev pub SchurPairFault : basis-Schur → Error → Type 0
+SchurPairFault form error = PairFault form.t error
+    ⊎ ((root : Matrix) × PairRoot form.t root ×
+        (ProductFault form.z root error
+          ⊎ ((left right : Matrix) × RootProduct form.z root left × BasisTranspose form.z right
+            × ProductFault left right error)))
