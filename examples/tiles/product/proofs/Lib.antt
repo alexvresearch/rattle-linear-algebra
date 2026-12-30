@@ -9,6 +9,14 @@ from Prim.Native.Nat use ℕ, max, ◌+◌
 from std.List use List, [], ◌∷◌
 from std.Path use subst, ◌≡◌
 
+from Prim.Native.Nat use suc, ◌<◌
+from Rattle.product.specs use Panel, updated
+from Rattle.matrices.specs use number, nought
+from Rattle.matrices.specs.Cells use Filled, filled-cell
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from native.List use get_elem?-eq-get_or
+from std.Path use sym
+
 -- Preserve the exact index while passing from each closure's return
 -- witness to the product of that row interval.
 project : {U : Type 0} (P Q : ℕ → U → Type 0) (i end : ℕ) (outputs : List U)
@@ -22,6 +30,44 @@ multiply-returns-clause-ordered it = λ tiles success.
     let n = it.partitions-parts.result in
     let post = Tile it.args.left.now it.args.right.now n in
     let size : it.rows-height.result ≡ it.args.left.now.height = grind default_tactic in
+    let same : it.map_range.result ≡ tiles = grind default_tactic in
+    let end : max 0 n ≡ n = omega in
+    (grind default_tactic, n,
+      subst (λ rows. Plan rows it.args.pool.now.threads it.args.grain n) size
+        it.partitions-parts.ensures.value,
+      subst (Counted post 0 n) same
+        (subst (λ stop. Counted post 0 stop it.map_range.result) end
+          (project _ post 0 (max 0 n) it.map_range.result
+            it.map_range.ensures.value (λ i out witness. witness.lower))))
+
+pub read-returns : goal.read-returns-goal
+read-returns it =
+    let same = get_elem?-eq-get_or it.args.values.now nought (at_bound it.args.values.now it.args.index it.element-values.is) in
+    grind only (same, it.element-values.is)
+
+pub block-loop-j-preserved : goal.block-loop-j-preserved-goal
+block-loop-j-preserved it =
+    let width = it.args.a.now.width in
+    let grid = updated it.args.a.now it.args.column.now it.args.start in
+    let i = it.loop-i.i in
+    let j = it.loop-j.j in
+    let next : it.j.result ≡ suc j = omega only it.j.is in
+    let test : j < width = grind default_tactic in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ k. Filled width number grid i k it.borrow-push.new) (sym next)
+        (subst (Filled width number grid i (suc j)) (sym it.push.ensures.value)
+          (filled-cell width number grid i j it.loop-j.out it.change.result test
+            it.loop-j.invariant.done it.change.ensures.value));
+    }
+
+-- Counted ends only when the complete ordered set of updated intervals
+-- has returned, including the last short tile.
+pub update-returns-clause-ordered : goal.update-returns-clause-ordered-goal
+update-returns-clause-ordered it = λ tiles success.
+    let n = it.partitions-parts.result in
+    let post = Panel it.args.a.now it.args.column.now n in
+    let size : it.rows-height.result ≡ it.args.a.now.height = grind default_tactic in
     let same : it.map_range.result ≡ tiles = grind default_tactic in
     let end : max 0 n ≡ n = omega in
     (grind default_tactic, n,

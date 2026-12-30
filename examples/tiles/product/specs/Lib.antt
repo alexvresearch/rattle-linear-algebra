@@ -8,6 +8,13 @@ from RattleGenerated.Prelude use Err, None, Ok, Result, Some
 from std.Logic use ◌≢◌
 from std.Path use ◌≡◌
 
+from Rattle.matrices.specs use Grid, cell, item, times
+from RattleIeee.Arithmetic use sub
+from RattleIeee.Float use Float, binary64
+from native.List use length
+from std.List use List
+from std.Logic use ◌⊎◌
+
 abbrev pub Mismatch : MatrixView → MatrixView → Error → Type 0
 Mismatch left right error = (error ≡ Shape) × (left.width ≢ right.height)
 
@@ -31,3 +38,21 @@ Tile left right parts i output =
         Err error ↦ fault ≡ Some error
       | Ok _ ↦ fault ≡ None
       ]
+
+abbrev pub Invalid : Matrix → List Float → Error → Type 0
+Invalid a column error =
+    (error ≡ Shape) × ((a.height ≢ length column) ⊎ (a.width ≢ length column))
+
+-- One column at a time. Subtract the rounded product directly, including
+-- when the product is a signed zero.
+abbrev pub updated : Matrix → List Float → ℕ → Grid
+updated a column start i j =
+    sub binary64 (number (cell a (start + i) j))
+      (times (item column (start + i)) (item column j))
+
+abbrev pub Panel : Matrix → List Float → ℕ → ℕ → ℕ × Matrix → Type 0
+Panel a column parts i output =
+    let start = boundary a.height parts i in
+    let stop = boundary a.height parts (i + 1) in
+    (output.0 ≡ start) × (start ≤ stop) × (stop ≤ a.height)
+      × Holds (stop - start) a.width number (updated a column start) output.1

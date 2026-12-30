@@ -1,14 +1,17 @@
-//! Multiply borrowed rectangles into independently owned row tiles.
+//! Products and rank-one Cholesky updates in independently owned row tiles.
 #![targets("x86_64-linux")]
 
 use linear_algebra::{Error, Matrix, MatrixView};
 use shared::Pool;
+use std::num::MaybeNan;
 
-ghost { from Prim.Native.Nat use ℕ, ◌<◌ };
+ghost { from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌, ◌-◌ };
 ghost { from Rattle.shared.specs use Plan };
 ghost { from Rattle.threads_loops.specs use Counted };
 ghost { from RattleGenerated.Prelude use Err, Ok };
 ghost { from std.Path use ◌≡◌ };
+ghost { from native.List use length };
+ghost { use Rattle.matrices.specs as tables };
 
 fn tile<'a>(left: &MatrixView<'a>, right: &MatrixView<'a>, parts: usize, i: usize)
     -> (usize, Result<Matrix, Error>)
@@ -47,4 +50,74 @@ pub fn multiply<'a>(pool: &Pool, left: &MatrixView<'a>, right: &MatrixView<'a>, 
         ensures { specs.Tile left.now right.now parts.now i result }
         panics_only_if { ⊥ }
     { tile(left, right, parts, i) }))
+}
+
+fn read(values: &[f64], index: usize) -> f64
+    requires inside { index < length values.now }
+    ensures { result ≡ tables.item values.now index }
+    panics_only_if { ⊥ }
+{ values[index] }
+
+fn change(a: &Matrix, column: &[f64], start: usize, i: usize, j: usize) -> f64
+    requires square { (a.now.height ≡ length column.now) × (a.now.width ≡ length column.now) }
+    requires inside { (start + i < a.now.height) × (j < a.now.width) }
+    ensures { tables.number result ≡ specs.updated a.now column.now start i j }
+    panics_only_if { ⊥ }
+{
+    let row = start + i;
+    let old = MaybeNan::new(read(a.data(), row * a.cols() + j));
+    let x = MaybeNan::new(read(column, row));
+    let y = MaybeNan::new(read(column, j));
+    matrices::plain(old - x * y)
+}
+
+fn block(a: &Matrix, column: &[f64], start: usize, stop: usize) -> Matrix
+    requires square { (a.now.height ≡ length column.now) × (a.now.width ≡ length column.now) }
+    requires inside { (start ≤ stop) × (stop ≤ a.now.height) }
+    ensures { tables.Holds (stop - start) a.now.width tables.number (specs.updated a.now column.now start) result }
+    panics_only_if { ⊥ }
+{
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < stop - start {
+        let mut j = 0usize;
+        while j < a.cols() {
+            out.push(change(a, column, start, i, j));
+            j += 1;
+        }
+        i += 1;
+    }
+    let Ok(result) = Matrix::new(stop - start, a.cols(), out) else { unreachable!() };
+    result
+}
+
+/// Subtract the outer product of the completed Cholesky column from the
+/// trailing square. The next pivot can consume the returned tiles in order.
+#[partial]
+pub fn update(pool: &Pool, a: &Matrix, column: &[f64], grain: usize)
+    -> Result<Vec<(usize, Matrix)>, Error>
+    ensures mismatch {
+        (error : _) → result ≡ Err error → specs.Invalid a.now column.now error
+    }
+    ensures ordered {
+        (tiles : _) → result ≡ Ok tiles →
+        ((a.now.height ≡ length column.now) × (a.now.width ≡ length column.now))
+        × (parts : ℕ) × Plan a.now.height pool.now.threads grain parts
+        × Counted (specs.Panel a.now column.now parts) 0 parts tiles
+    }
+{
+    let height = a.rows();
+    if height != column.len() || a.cols() != column.len() {
+        return Err(Error::Shape);
+    }
+    let parts = shared::partitions(pool, height, grain);
+    Ok(pool.map_range(0..parts, |i: usize|
+        requires inside { i < parts.now }
+        requires square { (a.now.height ≡ length column.now) × (a.now.width ≡ length column.now) }
+        ensures { specs.Panel a.now column.now parts.now i result }
+        panics_only_if { ⊥ }
+    {
+        let (start, stop) = layout::bounds(a.rows(), parts, i);
+        (start, block(a, column, start, stop))
+    }))
 }

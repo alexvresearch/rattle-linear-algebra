@@ -1,4 +1,4 @@
-# Multiply borrowed matrices in row tiles
+# Products and Cholesky updates in row tiles
 
 Use this independent Bazel example when the caller owns a Threads pool
 and can consume the product a block of rows at a time. The core library
@@ -33,6 +33,29 @@ even for zero rows. The size check applies to each tile individually.
 A tile whose cell count overflows returns its error alongside its start
 row. The caller still receives the other results.
 
+## Advance one Cholesky column
+
+After computing the diagonal root and dividing the entries below it by
+the root, call `product::update(&pool, &tail, &column, grain)`. Here
+`tail` is the remaining square matrix and `column` contains only the
+multipliers below the pivot. A mismatch on either axis returns
+`Error::Shape` before dispatch. An empty square and empty column give
+an empty vector. The caller checks the pivot and supplies the column.
+
+For each cell, the job rounds `column[i] * column[j]` to binary64 and
+subtracts it from `tail[i, j]`. This preserves the serial subtraction
+order, including signed zeros. No other column is processed in that
+call. Each job reads immutable inputs and writes its own matrix. An
+output at offset `start` ends exactly where the following one begins.
+The ordered result includes every planned interval when the call returns.
+
+In [the factor comparison](check/src/main.rt), `advance` waits for this
+result and assembles all rows before `factor` reads the next pivot.
+That assembly copies a full trailing square in addition to the owned
+tiles and the input square. The example favors an explicit barrier over
+in-place storage. The update contract covers one step. Pivot selection,
+assembly and the outer factorization loop are tested in the executable.
+
 ## Build and compare
 
 Start in a fresh directory with a [bootstrapped compiler](../../docs/install.md#use-a-compiler-that-you-built)
@@ -54,11 +77,17 @@ bazel build --override_module=rattle="$PWD/../upstream/rattle" \
 timeout 120s ./bazel-bin/check/check
 ```
 
-Expected output is `row tiles match serial dot products at budgets 1, 2 and 4`.
+Expected output
+
+```text
+Cholesky panels match serial factors at budgets 1, 2 and 4
+row tiles match serial dot products at budgets 1, 2 and 4
+```
 
 Build `//product:product` explicitly to check the [AnTT contract](product/specs/Lib.antt).
 It specifies each tile's offset, shape, arithmetic and errors in the
-ordered result. The dispatch call uses partial correctness. Its guarantees
+ordered result. Both direct calls to the
+Threads pool use partial correctness. Their guarantees
 apply when the pool returns. They say nothing about termination, worker
 availability, speedup or error relative to exact real arithmetic.
 

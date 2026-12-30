@@ -1,0 +1,19 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.product.crate.given {𝓁} as goal
+from Rattle.product.specs use updated
+from Rattle.matrices.specs use number
+from Rattle.matrices.specs.Cells use Filled
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+
+abbrev pub block : goal.block-given {0}
+block = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.stop - now.start;
+    done : Filled now.a.now.width number (updated now.a.now now.column.now now.start) now.i 0 now.out;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.a.now.width;
+    done : Filled now.a.now.width number (updated now.a.now now.column.now now.start) now.i now.j now.out;
+  };
+}
