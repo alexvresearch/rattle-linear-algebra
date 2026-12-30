@@ -20,6 +20,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
 | Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
+| Unreleased | [Complex square systems](#complex-lu) | `ComplexLu` |
 | main | [Views](#matrix-views) and [repeated fits](#repeated-responses-with-the-same-design) | `MatrixView`, `Qr` |
 | main | [Add design rows in blocks](#blocked-qr) | `BlockedQr` |
 | main | [Tridiagonal](#tridiagonal-systems) and [banded](#general-bands) systems | `TridiagonalLu`, `BandLu`, `pack_scipy_banded` |
@@ -88,7 +89,36 @@ and overflow. For example, multiplying the row [10²⁰ + 10²⁰i, 1] by the
 column [1 + i, 1] gives real part 0 because 10²⁰ + 1 rounds to 10²⁰ before
 the subtraction. Combining each complex term first would give 1.
 A nonfinite result in either part returns `Error::NonFinite`.
-Complex LU and Hermitian factorizations are outside this API.
+Use [complex LU](#complex-lu) for square systems. Hermitian factorizations
+are outside this API.
+
+## Complex LU
+
+Unreleased. [Solve a complex network](docs/README.md#solve-a-complex-network)
+shows how to reuse one factor for several inputs.
+
+| Call | Result |
+| --- | --- |
+| `ComplexLu::new(&a)` | `Result<ComplexLu, Error>` for a square `ComplexMatrix`. A nonsquare input gives `Error::Shape`. |
+| `lu.solve(&b)` | `Result<ComplexMatrix, Error>` for one n × 1 complex column, including 0 × 1 at order zero. Other shapes give `Error::Shape`. A failed solve leaves the factor reusable. |
+| `lu.permutation()` | A borrowed `&[usize]`. Entry i gives the original row now at factor row i. |
+| `lu.packed_real()`, `lu.packed_imag()` | Borrowed row-major `&[f64]` slices. The strict lower triangle stores L with its unit diagonal implicit. The diagonal and upper triangle store U. |
+
+In each active column, the first remaining row maximizing
+`max(abs(real), abs(imag))` wins. For example, 1 and 1 + i tie even though
+their Euclidean magnitudes differ. A zero maximum gives `Error::Singular`.
+There is no near-zero tolerance. To check the factorization, compare LU
+with A reordered by `permutation()`. Pass the original right-hand side
+to `solve`, which applies the permutation internally.
+
+Updates round the complex product components before subtracting them.
+Forward substitution visits columns in increasing order and backward
+substitution in decreasing order. Division scales both operands by the
+denominator's pivot score before using the normalized denominator's
+squared magnitude. This avoids squaring large components directly.
+Scaling the numerator can still overflow even for a finite quotient,
+as in `1e308 / (0.5 + 0.5i)`. A nonfinite entry after an elimination or
+substitution step gives `Error::NonFinite`. Tiny components can round to zero.
 
 ## Matrix views
 

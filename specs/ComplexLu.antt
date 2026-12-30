@@ -1,0 +1,141 @@
+mod ComplexLu where
+use Rattle.matrices.specs as t
+use Rattle.pivots.specs as p
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use Shape, Singular, NonFinite
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from RattleIeee.Arithmetic use add, sub, mul, div
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, ltb
+from native.List use length
+from std.List use List
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub Z : Type 0
+Z = Float × Float
+abbrev pub Grid : Type 0
+Grid = ℕ → ℕ → Z
+abbrev pub Line : Type 0
+Line = ℕ → Z
+abbrev pub State : Type 0
+State = Grid × (ℕ → ℕ)
+
+abbrev pub point : Float → Float → Z
+point a b = (t.number a, t.number b)
+abbrev pub cells : ℕ → List Float → List Float → Grid
+cells n r s i j = point (t.cells n r i j) (t.cells n s i j)
+abbrev pub pair : Matrix → Matrix → Grid
+pair r s i j = point (t.cell r i j) (t.cell s i j)
+abbrev pub at : List Float → List Float → Line
+at r s i = point (t.item r i) (t.item s i)
+abbrev pub score : Z → Float
+score a = greatest (abs a.0) (abs a.1)
+abbrev pub minus : Z → Z → Z → Z
+minus x a b =
+    (sub binary64 x.0 (sub binary64 (mul binary64 a.0 b.0) (mul binary64 a.1 b.1)),
+     sub binary64 x.1 (add binary64 (mul binary64 a.0 b.1) (mul binary64 a.1 b.0)))
+
+-- Normalize before forming the squared length. Divide the normalized
+-- denominator by that length before applying the conjugate product.
+abbrev pub quotient : Z → Z → Z
+quotient x b =
+    let d = score b in
+    let a = div binary64 b.0 d in
+    let c = div binary64 b.1 d in
+    let norm = add binary64 (mul binary64 a a) (mul binary64 c c) in
+    let u = div binary64 a norm in
+    let v = div binary64 c norm in
+    let f = div binary64 x.0 d in
+    let g = div binary64 x.1 d in
+    (add binary64 (mul binary64 f u) (mul binary64 g v),
+     sub binary64 (mul binary64 g u) (mul binary64 f v))
+
+abbrev pub best : Grid → ℕ → ℕ → ℕ
+best grid k zero = k
+best grid k (suc count) =
+    let j = best grid k count in
+    cond (lt (score (grid j k)) (score (grid (k + count) k))) (k + count) j
+abbrev pub choice : ℕ → ℕ → Grid → ℕ
+choice n k g = best g k (n - k)
+abbrev pub exchanged : ℕ → ℕ → State → State
+exchanged k j state = (λ i. state.0 (p.swapped k j i), λ i. state.1 (p.swapped k j i))
+abbrev pub row : Grid → ℕ → ℕ → ℕ → Z
+row g k i j =
+    let m = quotient (g i k) (g k k) in
+    cond (ltb j k) (g i j) (cond (eqb j k) m (minus (g i j) m (g k j)))
+abbrev pub reduced : Grid → ℕ → ℕ → Grid
+reduced g k end i j = cond (ltb k i && ltb i end) (row g k i j) (g i j)
+abbrev pub stage : ℕ → ℕ → Grid → State
+stage n zero g = (g, λ i. i)
+stage n (suc k) g =
+    let before = stage n k g in
+    let swapped = exchanged k (choice n k before.0) before in
+    (reduced swapped.0 k n, swapped.1)
+
+abbrev pub Finite : Z → Type 0
+Finite z = (is_finite z.0 ≡ true) × (is_finite z.1 ≡ true)
+abbrev pub Bad : Z → Type 0
+Bad z = (is_finite z.0 ≡ false) ⊎ (is_finite z.1 ≡ false)
+abbrev pub positive : ℕ → ℕ → Grid → Bool
+positive n k g =
+    let a = (stage n k g).0 in
+    lt t.nought (score (a (choice n k a) k))
+abbrev pub Progress : ℕ → ℕ → Grid → Type 0
+Progress n end g = (k : ℕ) → k < end → (positive n k g ≡ true)
+    × ((i j : ℕ) → i < n → j < n → Finite ((stage n (suc k) g).0 i j))
+abbrev pub Packed : ℕ → State → List Float → List Float → List ℕ → Type 0
+Packed n state r s order =
+    ((i j : ℕ) → i < n → j < n → cells n r s i j ≡ state.0 i j)
+    × ((i : ℕ) → i < n → p.place order i ≡ state.1 i)
+abbrev pub Failed : Matrix → Matrix → Error → Type 0
+Failed r s error =
+    let n = r.height in
+    let g = pair r s in
+    ((error ≡ Shape) × (n ≢ r.width))
+    ⊎ ((n ≡ r.width) × ((k : ℕ) × (k < n) × Progress n k g
+        × (((error ≡ Singular) × (positive n k g ≡ false))
+        ⊎ ((error ≡ NonFinite) × (positive n k g ≡ true)
+          × ((i j : ℕ) × (i < n) × (j < n) × Bad ((stage n (suc k) g).0 i j))))))
+
+-- Forward substitution updates all rows below k. Back substitution divides
+-- the current row first, then updates only earlier rows.
+abbrev pub forward : Grid → ℕ → Line → Line
+forward g zero b = b
+forward g (suc k) b =
+    let x = forward g k b in
+    λ i. cond (ltb k i) (minus (x i) (g i k) (x k)) (x i)
+abbrev pub reverse : Grid → ℕ → ℕ → Line → Line
+reverse g n zero b = forward g n b
+reverse g n (suc count) b =
+    let k = n - suc count in
+    let x = reverse g n count b in
+    let v = quotient (x k) (g k k) in
+    λ i. cond (ltb i k) (minus (x i) (g i k) v) (cond (eqb i k) v (x i))
+abbrev pub rhs : List ℕ → Matrix → Matrix → Line
+rhs order r s i = pair r s (p.place order i) 0
+abbrev pub Agrees : ℕ → Line → List Float → List Float → Type 0
+Agrees n x r s = (i : ℕ) → i < n → at r s i ≡ x i
+abbrev pub update : Grid → Line → ℕ → ℕ → ℕ → Line
+update g x k start end i =
+    cond (ltb i start) (x i) (cond (ltb i end) (minus (x i) (g i k) (x k)) (x i))
+abbrev pub Good : ℕ → ℕ → (ℕ → Line) → Type 0
+Good n steps trace = (k i : ℕ) → k < steps → i < n → Finite (trace (suc k) i)
+abbrev pub Fault : ℕ → (ℕ → Line) → Type 0
+Fault n trace = (k i : ℕ) × (k < n) × (i < n) × Good n k trace × Bad (trace (suc k) i)
+abbrev pub Solved : Grid → ℕ → Line → Matrix → Matrix → Type 0
+Solved g n b r s =
+    (r.height ≡ n) × (r.width ≡ 1) × (s.height ≡ n) × (s.width ≡ 1)
+    × Good n n (λ k. forward g k b) × Good n n (λ k. reverse g n k b)
+    × Agrees n (reverse g n n b) r.values s.values
+abbrev pub Refused : Grid → ℕ → List ℕ → Matrix → Matrix → Error → Type 0
+Refused g n order r s error =
+    let b = rhs order r s in
+    ((error ≡ Shape) × ((r.height ≢ n) ⊎ (r.width ≢ 1)))
+    ⊎ ((error ≡ NonFinite) × (r.height ≡ n) × (r.width ≡ 1)
+       × (Fault n (λ k. forward g k b)
+          ⊎ (Good n n (λ k. forward g k b) × Fault n (λ k. reverse g n k b))))

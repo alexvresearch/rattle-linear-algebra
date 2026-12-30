@@ -8,6 +8,7 @@
 | --- | --- |
 | Complex signal columns to compare (unreleased) | [`ComplexMatrix`](#compare-complex-signals) |
 | Two matrix views and a Threads pool | [Multiply in row tiles](../examples/tiles/README.md) (optional example on `main`) |
+| A square complex system with one or more loads (unreleased) | [`ComplexLu`](#solve-a-complex-network), one column per solve |
 | As many equations as unknowns | `Lu` |
 | Several diagonals on either side or a need for row swaps in a band (`main` after `0.2.1`) | [`BandLu`](../API.md#general-bands) |
 | Three adjacent diagonals where a row exchange may be needed (`main` after `0.2.1`) | [`BandLu::from_tridiagonal`](../API.md#pivoted-tridiagonal-systems) |
@@ -82,6 +83,27 @@ gram Frobenius residual 0.0
 
 Other inputs can round differently because the two implementations may
 combine terms in different orders.
+
+## Solve a complex network
+
+Unreleased. The [three-node AC example](../examples/complex_lu.rt) uses
+the same admittance matrix for two sets of injected currents. Factor the
+matrix once with `ComplexLu::new(&network)`. For each current column,
+call `lu.solve(&currents)` to get the node voltages. Multiply the voltages
+by the original network matrix to check that they reproduce the currents.
+
+The example also solves a system whose first pivot is purely imaginary.
+Its row order is `[2, 1, 0]`. Other solvers can choose different rows
+because they use a different [pivot score](../API.md#complex-lu).
+
+To check both systems against NumPy, run these commands from the repository
+root. The [checker](../benches/complex_lu.py) reconstructs both triangular
+factors, checks the permuted factorization and compares each voltage column
+with `numpy.linalg.solve`. It reports scaled residuals for both loads.
+
+```sh
+./run examples/complex_lu.rt > complex_lu.txt && python3 benches/complex_lu.py < complex_lu.txt
+```
 
 ## Solve a tridiagonal system
 

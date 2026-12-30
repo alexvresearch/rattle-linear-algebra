@@ -19,7 +19,9 @@ ghost { use Rattle.linear_algebra.specs.Complex as complex };
 ghost { use Rattle.matrices.types as dense };
 ghost { use Rattle.matrices.specs as tables };
 ghost { from native.List use length };
-ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌ };
+ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌ };
+ghost { use Rattle.linear_algebra.specs.ComplexLu as clu };
+ghost { use Rattle.pivots.specs as perm };
 ghost { from Rattle.matrices.specs use cell_at, needs };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
 ghost { from native.Bool use ltb };
@@ -405,5 +407,247 @@ impl ComplexMatrix {
         let bc = self.imag.multiply(&right.real)?;
         let imag = ad.add(&bc)?;
         Self::new(real, imag)
+    }
+}
+
+type Entry = (f64, f64);
+
+fn cx_score(a: Entry) -> MaybeNan<f64>
+    ensures { result ≡ clu.score (clu.point a.0 a.1) }
+{
+    as_number(a.0).abs().max(as_number(a.1).abs())
+}
+
+fn cx_div(x: Entry, b: Entry) -> Entry
+    ensures { clu.point result.0 result.1 ≡ clu.quotient (clu.point x.0 x.1) (clu.point b.0 b.1) }
+{
+    let d = cx_score(b);
+    let a = as_number(b.0) / d;
+    let c = as_number(b.1) / d;
+    let norm = a * a + c * c;
+    let u = a / norm;
+    let v = c / norm;
+    let f = as_number(x.0) / d;
+    let g = as_number(x.1) / d;
+    (plain(f * u + g * v), plain(g * u - f * v))
+}
+
+fn cx_minus(x: Entry, a: Entry, b: Entry) -> Entry
+    ensures {
+        clu.point result.0 result.1 ≡ clu.minus (clu.point x.0 x.1) (clu.point a.0 a.1) (clu.point b.0 b.1)
+    }
+{
+    let u = as_number(a.0);
+    let v = as_number(a.1);
+    let f = as_number(b.0);
+    let g = as_number(b.1);
+    (plain(as_number(x.0) - (u * f - v * g)), plain(as_number(x.1) - (u * g + v * f)))
+}
+
+fn cx_pivot(r: &[f64], s: &[f64], n: usize, k: usize) -> usize
+    requires square { (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    requires inside { k < n }
+    ensures inside { (k ≤ result) × (result < n) }
+    ensures chosen { result ≡ clu.choice n k (clu.cells n r.now s.now) }
+{
+    let mut best = k;
+    let mut i = k;
+    while i < n {
+        let old = best * n + k;
+        let next = i * n + k;
+        if cx_score((r[old], s[old])) < cx_score((r[next], s[next])) {
+            best = i;
+        }
+        i += 1;
+    }
+    best
+}
+
+fn cx_exchange(cells: &mut [f64], n: usize, k: usize, p: usize)
+    requires square { length cells.old ≡ n * n }
+    requires inside { (k < n) × (p < n) }
+    ensures square { length cells.new ≡ n * n }
+    ensures moved {
+        (i j : ℕ) → i < n → j < n
+        → tables.cells n cells.new i j ≡ tables.cells n cells.old (perm.swapped k p i) j
+    }
+{
+    let mut j = 0usize;
+    while j < n {
+        let x = cells[k * n + j];
+        cells[k * n + j] = cells[p * n + j];
+        cells[p * n + j] = x;
+        j += 1;
+    }
+}
+
+fn cx_clear(r: &mut [f64], s: &mut [f64], n: usize, k: usize)
+    requires square { (length r.old ≡ n * n) × (length s.old ≡ n * n) }
+    requires inside { k < n }
+    ensures square { (length r.new ≡ n * n) × (length s.new ≡ n * n) }
+    ensures reduced {
+        (i j : ℕ) → i < n → j < n
+          → clu.cells n r.new s.new i j ≡ clu.reduced (clu.cells n r.old s.old) k n i j
+    }
+{
+    let diag = (r[k * n + k], s[k * n + k]);
+    let mut i = k + 1;
+    while i < n {
+        let base = i * n;
+        let by = cx_div((r[base + k], s[base + k]), diag);
+        r[base + k] = by.0;
+        s[base + k] = by.1;
+        let mut j = k + 1;
+        while j < n {
+            let t = base + j;
+            let u = k * n + j;
+            let value = cx_minus((r[t], s[t]), by, (r[u], s[u]));
+            r[t] = value.0;
+            s[t] = value.1;
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+/// A permutation and packed unit-lower and upper triangular factors.
+#[derive(Clone, Debug, Drop)]
+pub struct ComplexLu {
+    n: usize,
+    real: Vec<f64>,
+    imag: Vec<f64>,
+    order: Vec<usize>,
+    ghost square: { (length real ≡ n * n) × (length imag ≡ n * n) },
+    ghost placed: { (length order ≡ n) × ((i : ℕ) → i < n → perm.place order i < n) },
+    ghost finite: { checked.Finite real × checked.Finite imag },
+}
+
+impl ComplexLu {
+    /// Pick the first row maximizing max(abs(real), abs(imag)).
+    /// An exactly zero maximum is singular. Check both planes at each step.
+    pub fn new(matrix: &ComplexMatrix) -> Result<Self, Error>
+        ensures packed {
+            (it : _) → result ≡ Ok it → (it.n ≡ matrix.now.real.height)
+              × (it.n ≡ matrix.now.real.width)
+              × clu.Progress it.n it.n (clu.pair matrix.now.real matrix.now.imag)
+              × clu.Packed it.n (clu.stage it.n it.n (clu.pair matrix.now.real matrix.now.imag)) it.real it.imag it.order
+        }
+        ensures told { (e : _) → result ≡ Err e → clu.Failed matrix.now.real matrix.now.imag e }
+    {
+        let n = matrix.real.rows();
+        if matrix.real.cols() != n { return Err(Error::Shape); }
+        let mut r = matrix.real.data().to_vec();
+        let mut s = matrix.imag.data().to_vec();
+        let mut order = Vec::with_capacity(n);
+        let mut i = 0usize;
+        while i < n {
+            order.push(i);
+            i += 1;
+        }
+        let mut k = 0usize;
+        while k < n {
+            let p = cx_pivot(&r, &s, n, k);
+            let index = p * n + k;
+            if !(as_number(0.0) < cx_score((r[index], s[index]))) {
+                return Err(Error::Singular);
+            }
+            if p != k {
+                cx_exchange(&mut r, n, k, p);
+                cx_exchange(&mut s, n, k, p);
+                let held = order[p];
+                order[p] = order[k];
+                order[k] = held;
+            }
+            cx_clear(&mut r, &mut s, n, k);
+            if !finite_plane(&r) || !finite_plane(&s) {
+                return Err(Error::NonFinite);
+            }
+            k += 1;
+        }
+        Ok(Self { n, real: r, imag: s, order })
+    }
+
+    /// Source row of each factor row.
+    pub fn permutation(&self) -> &[usize]
+        ensures { result.now ≡ self.now.order }
+    { &self.order }
+
+    pub fn packed_real(&self) -> &[f64]
+        ensures { result.now ≡ self.now.real }
+    { &self.real }
+
+    pub fn packed_imag(&self) -> &[f64]
+        ensures { result.now ≡ self.now.imag }
+    { &self.imag }
+
+    /// Solve one column. Forward updates visit increasing columns, backward
+    /// updates decreasing ones. The factor is unchanged on every exit.
+    pub fn solve(&self, target: &ComplexMatrix) -> Result<ComplexMatrix, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it
+              → clu.Solved (clu.cells self.now.n self.now.real self.now.imag) self.now.n
+                  (clu.rhs self.now.order target.now.real target.now.imag) it.real it.imag
+        }
+        ensures told {
+            (e : _) → result ≡ Err e
+              → clu.Refused (clu.cells self.now.n self.now.real self.now.imag) self.now.n
+                  self.now.order target.now.real target.now.imag e
+        }
+    {
+        let n = self.n;
+        if target.real.rows() != n || target.real.cols() != 1 {
+            return Err(Error::Shape);
+        }
+        let mut r = Vec::with_capacity(n);
+        let mut s = Vec::with_capacity(n);
+        let mut i = 0usize;
+        while i < n {
+            let p = self.order[i];
+            r.push(target.real.data()[p]);
+            s.push(target.imag.data()[p]);
+            i += 1;
+        }
+        let mut k = 0usize;
+        while k < n {
+            self.update(&mut r, &mut s, k, k + 1, n);
+            if !finite_plane(&r) || !finite_plane(&s) {
+                return Err(Error::NonFinite);
+            }
+            k += 1;
+        }
+        let mut left = n;
+        while left > 0 {
+            let col = left - 1;
+            let t = col * n + col;
+            let x = cx_div((r[col], s[col]), (self.real[t], self.imag[t]));
+            r[col] = x.0;
+            s[col] = x.1;
+            self.update(&mut r, &mut s, col, 0, col);
+            if !finite_plane(&r) || !finite_plane(&s) {
+                return Err(Error::NonFinite);
+            }
+            left = col;
+        }
+        ComplexMatrix::new(Matrix::new(n, 1, r)?, Matrix::new(n, 1, s)?)
+    }
+
+    fn update(&self, r: &mut [f64], s: &mut [f64], k: usize, start: usize, end: usize)
+        requires long { (length r.old ≡ self.now.n) × (length s.old ≡ self.now.n) }
+        requires inside { (k < self.now.n) × (start ≤ end) × (end ≤ self.now.n) }
+        ensures long { (length r.new ≡ self.now.n) × (length s.new ≡ self.now.n) }
+        ensures values {
+            (i : ℕ) → i < self.now.n → clu.at r.new s.new i
+              ≡ clu.update (clu.cells self.now.n self.now.real self.now.imag) (clu.at r.old s.old) k start end i
+        }
+    {
+        let x = (r[k], s[k]);
+        let mut i = start;
+        while i < end {
+            let t = i * self.n + k;
+            let z = cx_minus((r[i], s[i]), (self.real[t], self.imag[t]), x);
+            r[i] = z.0;
+            s[i] = z.1;
+            i += 1;
+        }
     }
 }

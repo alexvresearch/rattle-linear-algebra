@@ -1,0 +1,394 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ComplexSolve {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.ComplexLu as c
+use Rattle.matrices.specs as t
+use Rattle.factors.specs as checked
+use Rattle.pivots.specs as p
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.types.Error use NonFinite
+from RattleGenerated.Prelude use Some
+from RattleIeee.Float use Float, fin, inf, nan
+from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff, ltb, ltb-eq-true_iff, ltb-eq-false_iff
+from native.List use get_elem?, get_elem?-eq-get_or, get_or-append, get_or-append_right, get_or-set-ne, get_or-set_same, length, length-append, set
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Bool use Bool, cond, true, false
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+read : (l : List Float) (i : ℕ) (v : Float) → get_elem? l i ≡ Some v → t.item l i ≡ v
+read l i v at =
+    let same = get_elem?-eq-get_or l t.nought (at_bound l i at) in grind only (same, at)
+
+placed : (order source : List ℕ) (i v : ℕ) → source ≡ order → get_elem? source i ≡ Some v → p.place order i ≡ v
+placed order source i v same at =
+    let got = get_elem?-eq-get_or source 0 (at_bound source i at) in grind only (got, same, at)
+
+last-or : (k i : ℕ) → k < suc i → (k < i) ⊎ (k ≡ i)
+last-or k i less = omega only less
+
+kept : (l : List Float) (x : Float) (i k : ℕ) → length l ≡ i → k < i → t.item (l ++ x ∷ []) k ≡ t.item l k
+kept l x i k long less = get_or-append l (x ∷ []) t.nought k (omega only (long, less))
+
+last : (l : List Float) (x : Float) (i : ℕ) → length l ≡ i → t.item (l ++ x ∷ []) i ≡ x
+last l x i long =
+    let offset : i - length l ≡ 0 = omega only long in
+    get_or-append_right l (x ∷ []) t.nought i (omega only long)
+      ∙ ap (t.item (x ∷ [])) offset
+
+pushed : (l : List Float) (x : Float) → checked.Finite l → is_finite x ≡ true → checked.Finite (l ++ x ∷ [])
+pushed l x prior fine k less =
+    let long = length-append l (x ∷ []) in
+    elim (last-or k (length l) (omega only (less, long))) [
+      | inl old ↦ ap is_finite (kept l x (length l) k refl old) ∙ prior k old
+      | inr same ↦ ap is_finite (ap (t.item (l ++ x ∷ [])) same ∙ last l x (length l) refl) ∙ fine
+      ]
+
+pub impl-ComplexLu-solve-in_bounds-value-2 : goal.impl-ComplexLu-solve-in_bounds-value-2-goal
+impl-ComplexLu-solve-in_bounds-value-2 known =
+    let self = known.args.self.now in
+    let tgt = known.args.target.now in
+    let i = known.loop-i.i in
+    let at = placed self.order known.deref-p.result.now i known.element-value.value known.deref-p.ensures.value known.element-value.is in
+    let bound = known.ranges.self-invariant.placed.1 i known.loop-i-test.is in
+    let height = sym known.rows.ensures.value ∙ known.if-rows-n.is in
+    let width = sym known.cols.ensures.value ∙ known.if-cols-ne1.is in
+    let long = ap length known.data.ensures.value ∙ known.ranges.target-real-invariant.shape
+          ∙ ap₂ (λ h w. h * w) height width in
+    omega only (long, at, bound)
+
+pub impl-ComplexLu-solve-in_bounds-value-3 : goal.impl-ComplexLu-solve-in_bounds-value-3-goal
+impl-ComplexLu-solve-in_bounds-value-3 known =
+    let self = known.args.self.now in
+    let tgt = known.args.target.now in
+    let i = known.loop-i.i in
+    let at = placed self.order known.deref-p.result.now i known.element-value.value known.deref-p.ensures.value known.element-value.is in
+    let bound = known.ranges.self-invariant.placed.1 i known.loop-i-test.is in
+    let height = sym known.rows.ensures.value ∙ known.if-rows-n.is in
+    let width = sym known.cols.ensures.value ∙ known.if-cols-ne1.is in
+    let long = ap length known.data-2.ensures.value ∙ known.ranges.target-imag-invariant.shape
+          ∙ ap₂ (λ h w. h * w) (sym known.ranges.target-invariant.paired.0 ∙ height) (sym known.ranges.target-invariant.paired.1 ∙ width) in
+    omega only (long, at, bound)
+
+pub impl-ComplexLu-solve-loop-i-preserved : goal.impl-ComplexLu-solve-loop-i-preserved-goal
+impl-ComplexLu-solve-loop-i-preserved known =
+    let self = known.args.self.now in
+    let tgt = known.args.target.now in
+    let b = c.rhs self.order tgt.real tgt.imag in
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let pos = known.element-value.value in
+    let at = placed self.order known.deref-p.result.now i pos known.deref-p.ensures.value known.element-value.is in
+    let width = sym known.cols.ensures.value ∙ known.if-cols-ne1.is in
+    let width-s = sym known.ranges.target-invariant.paired.1 ∙ width in
+    let r = known.loop-i.r in
+    let s = known.loop-i.s in
+    let x = known.element-value-2.value in
+    let y = known.element-value-3.value in
+    let rx = sym (read known.data.result.now pos x known.element-value-2.is)
+        ∙ ap (λ l. t.item l pos) known.data.ensures.value in
+    let sy = sym (read known.data-2.result.now pos y known.element-value-3.is)
+        ∙ ap (λ l. t.item l pos) known.data-2.ensures.value in
+    let xr = ap length known.data.ensures.value in
+    let ys = ap length known.data-2.ensures.value in
+    let fine-x = ap is_finite rx ∙ known.ranges.target-invariant.finite.0 pos
+        (subst (λ n. pos < n) xr (at_bound known.data.result.now pos known.element-value-2.is)) in
+    let fine-y = ap is_finite sy ∙ known.ranges.target-invariant.finite.1 pos
+        (subst (λ n. pos < n) ys (at_bound known.data-2.result.now pos known.element-value-3.is)) in
+    let index-r : p.place self.order i * tgt.real.width + 0 ≡ pos =
+        ap₂ (λ a w. a * w + 0) at width ∙ omega in
+    let index-s : p.place self.order i * tgt.imag.width + 0 ≡ pos =
+        ap₂ (λ a w. a * w + 0) at width-s ∙ omega in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    let more-r = known.push.ensures.value in
+    let more-s = known.push-2.ensures.value in
+    let fresh : c.point x y ≡ b i = ap₂ c.point
+        (rx ∙ sym (ap (t.item tgt.real.values) index-r))
+        (sy ∙ sym (ap (t.item tgt.imag.values) index-s)) in
+    let done : c.Agrees (suc i) b (r ++ x ∷ []) (s ++ y ∷ []) =
+        λ k less. elim (last-or k i less) [
+          | inl early ↦ ap₂ c.point (kept r x i k old.long.0 early) (kept s y i k old.long.1 early) ∙ old.done k early
+          | inr same ↦ ap (c.at (r ++ x ∷ []) (s ++ y ∷ [])) same
+            ∙ ap₂ c.point (last r x i old.long.0) (last s y i old.long.1) ∙ fresh ∙ sym (ap b same)
+          ] in
+    let lr = ap length more-r ∙ length-append r (x ∷ []) in
+    let ls = ap length more-s ∙ length-append s (y ∷ []) in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      long = (omega only (lr, old.long.0, next), omega only (ls, old.long.1, next));
+      finite = (subst checked.Finite (sym more-r) (pushed r x old.finite.0 fine-x),
+                subst checked.Finite (sym more-s) (pushed s y old.finite.1 fine-y));
+      done = λ k less. ap₂ (λ a d. c.at a d k) more-r more-s ∙ done k (omega only (less, next));
+    }
+
+finite-number : (x : Float) → is_finite (t.number x) ≡ is_finite x
+finite-number (fin _ _ _) = refl
+finite-number (inf _) = refl
+finite-number (nan _ _ _) = refl
+
+advance : (n k : ℕ) (trace : ℕ → c.Line) (r s : List Float)
+    → length r ≡ n → length s ≡ n → c.Good n k trace → c.Agrees n (trace (suc k)) r s
+    → checked.Finite r → checked.Finite s → c.Good n (suc k) trace
+advance n k trace r s lr ls prior done fr fs j i less row =
+    elim (last-or j k less) [
+      | inl old ↦ prior j i old row
+      | inr same ↦ subst c.Finite (done i row ∙ sym (ap (λ step. trace (suc step) i) same))
+          (finite-number (t.item r i) ∙ fr i (omega only (row, lr)),
+           finite-number (t.item s i) ∙ fs i (omega only (row, ls)))
+      ]
+
+fault : (n k : ℕ) (trace : ℕ → c.Line) (r s : List Float)
+    → length r ≡ n → length s ≡ n → k < n → c.Good n k trace → c.Agrees n (trace (suc k)) r s
+    → checked.Broken r ⊎ checked.Broken s → c.Fault n trace
+fault n k trace r s lr ls step prior done bad = elim bad [
+  | inl x ↦
+    let row : x.0 < n = omega only (x.1, lr) in
+    (k, x.0, step, row, prior, subst c.Bad (done x.0 row) (inl (finite-number (t.item r x.0) ∙ x.2)))
+  | inr y ↦
+    let row : y.0 < n = omega only (y.1, ls) in
+    (k, y.0, step, row, prior, subst c.Bad (done y.0 row) (inr (finite-number (t.item s y.0) ∙ y.2)))
+  ]
+
+split : (i k : ℕ) → (i < k) ⊎ (k ≤ i)
+split i k = omega
+
+forward-step : (n k : ℕ) (g : c.Grid) (b x : c.Line)
+    → k < n → ((i : ℕ) → i < n → x i ≡ c.forward g k b i)
+    → (i : ℕ) → i < n → c.update g x k (k + 1) n i ≡ c.forward g (suc k) b i
+forward-step n k g b x step prior i row =
+    let a = c.forward g k b in
+    let change = c.minus (x i) (g i k) (x k) in
+    let choice : Bool → c.Z = λ flag. cond flag (x i) (cond (ltb i n) change (x i)) in
+    let want : Bool → c.Z = λ flag. cond flag (c.minus (a i) (g i k) (a k)) (a i) in
+    elim (split k i) [
+      | inl later ↦
+          ap choice ((ltb-eq-false_iff i (k + 1)).1 (omega only later))
+          ∙ ap (λ flag. cond flag change (x i)) ((ltb-eq-true_iff i n).1 row)
+          ∙ ap₂ (λ v w. c.minus v (g i k) w) (prior i row) (prior k step)
+          ∙ sym (ap want ((ltb-eq-true_iff k i).1 later))
+      | inr earlier ↦
+          ap choice ((ltb-eq-true_iff i (k + 1)).1 (omega only earlier))
+          ∙ prior i row ∙ sym (ap want ((ltb-eq-false_iff k i).1 earlier))
+      ]
+
+-- Replace the pivot by its quotient before touching earlier rows.
+back-step : (n count k : ℕ) (g : c.Grid) (b : c.Line) (r s : List Float) (u v : Float)
+    → k ≡ n - suc count → k < n → length r ≡ n → length s ≡ n
+    → c.Agrees n (c.reverse g n count b) r s
+    → c.point u v ≡ c.quotient (c.at r s k) (g k k)
+    → (i : ℕ) → i < n → c.update g (c.at (set r k u) (set s k v)) k 0 k i ≡ c.reverse g n (suc count) b i
+back-step n count k g b r s u v where-k step lr ls prior value i row =
+    let a = c.reverse g n count b in
+    let x = c.at (set r k u) (set s k v) in
+    let q : ℕ → c.Z = λ j. c.quotient (a j) (g j j) in
+    let want : ℕ → c.Z = λ j. cond (ltb i j) (c.minus (a i) (g i j) (q j)) (cond (eqb i j) (q j) (a i)) in
+    let pivot : x k ≡ q k =
+        ap₂ c.point (get_or-set_same r k u t.nought (omega only (step, lr)))
+          (get_or-set_same s k v t.nought (omega only (step, ls)))
+          ∙ value ∙ ap (λ z. c.quotient z (g k k)) (prior k step) in
+    let other : i ≢ k → x i ≡ a i =
+        λ ne. ap₂ c.point (get_or-set-ne r k i u t.nought (λ same. absurd (omega only (same, ne))))
+          (get_or-set-ne s k i v t.nought (λ same. absurd (omega only (same, ne)))) ∙ prior i row in
+    let changed = c.minus (x i) (g i k) (x k) in
+    let update : Bool → c.Z = λ flag. cond flag changed (x i) in
+    let choose : Bool → c.Z = λ flag. cond flag (c.minus (a i) (g i k) (q k)) (cond (eqb i k) (q k) (a i)) in
+    let keep : Bool → c.Z = λ flag. cond flag (q k) (a i) in
+    let equal-or-later : k ≤ i → (i ≡ k) ⊎ (k < i) = λ le. omega only le in
+    ap (λ flag. cond flag (x i) (update (ltb i k))) ((ltb-eq-false_iff i 0).1 (omega))
+      ∙ elim (split i k) [
+        | inl early ↦
+            let test = (ltb-eq-true_iff i k).1 early in
+            ap update test ∙ ap₂ (λ z w. c.minus z (g i k) w) (other (omega only early)) pivot ∙ sym (ap choose test)
+        | inr rest ↦
+            let test = (ltb-eq-false_iff i k).1 rest in
+            ap update test ∙ elim (equal-or-later rest) [
+              | inl same ↦ ap x same ∙ pivot ∙ sym (ap keep ((eqb-eq-true_iff i k).1 same))
+              | inr past ↦ other (omega only past) ∙ sym (ap keep ((eqb-eq-false_iff i k).1 (omega only past)))
+              ] ∙ sym (ap choose test)
+        ] ∙ ap want where-k
+
+pub impl-ComplexLu-solve-loop-k-preserved : goal.impl-ComplexLu-solve-loop-k-preserved-goal
+impl-ComplexLu-solve-loop-k-preserved known =
+    let self = known.args.self.now in
+    let n = self.n in
+    let tgt = known.args.target.now in
+    let g = c.cells n self.real self.imag in
+    let b = c.rhs self.order tgt.real tgt.imag in
+    let old = known.loop-k.invariant in
+    let r = known.borrow-deref_mut.new in
+    let s = known.borrow-deref_mut-2.new in
+    let lr = ap length (sym known.deref_mut.ensures.after) ∙ known.update.ensures.long.0 in
+    let ls = ap length (sym known.deref_mut-2.ensures.after) ∙ known.update.ensures.long.1 in
+    let count = known.loop-k.k in
+    let step = known.loop-k-test.is in
+    let trace : ℕ → c.Line = λ j. c.forward g j b in
+    let line = c.at known.deref_mut.result.old known.deref_mut-2.result.old in
+    let prior : (i : ℕ) → i < n → line i ≡ trace count i =
+        λ i row. ap₂ (λ l m. c.at l m i) known.deref_mut.ensures.before known.deref_mut-2.ensures.before ∙ old.done i row in
+    let done : c.Agrees n (trace (suc count)) r s =
+        λ i row. ap₂ (λ l m. c.at l m i) (sym known.deref_mut.ensures.after) (sym known.deref_mut-2.ensures.after)
+          ∙ known.update.ensures.values i row ∙ forward-step n count g b line step prior i row in
+    let fr = subst checked.Finite known.deref.ensures.value
+        (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let fs = subst checked.Finite known.deref-else-not-finite_plane.ensures.value
+        (known.finite_plane-else-not-finite_plane.ensures.yes known.if-not-finite_plane-else-not-finite_plane.is) in
+    let more : known.k.result ≡ suc count = omega only known.k.is in
+    record {
+      inside = omega only (step, more);
+      long = (lr, ls);
+      finite = (fr, fs);
+      progress = subst (λ j. c.Good n j trace) (sym more) (advance n count trace r s lr ls old.progress done fr fs);
+      done = subst (λ j. c.Agrees n (trace j) r s) (sym more) done;
+    }
+
+pub impl-ComplexLu-solve-returns-then-not-finite_plane-clause-told : goal.impl-ComplexLu-solve-returns-then-not-finite_plane-clause-told-goal
+impl-ComplexLu-solve-returns-then-not-finite_plane-clause-told known e is =
+    let self = known.args.self.now in
+    let n = self.n in
+    let tgt = known.args.target.now in
+    let g = c.cells n self.real self.imag in
+    let b = c.rhs self.order tgt.real tgt.imag in
+    let old = known.loop-k.invariant in
+    let r = known.borrow-deref_mut.new in
+    let s = known.borrow-deref_mut-2.new in
+    let lr = ap length (sym known.deref_mut.ensures.after) ∙ known.update.ensures.long.0 in
+    let ls = ap length (sym known.deref_mut-2.ensures.after) ∙ known.update.ensures.long.1 in
+    let count = known.loop-k.k in
+    let step = known.loop-k-test.is in
+    let trace : ℕ → c.Line = λ j. c.forward g j b in
+    let line = c.at known.deref_mut.result.old known.deref_mut-2.result.old in
+    let prior : (i : ℕ) → i < n → line i ≡ trace count i =
+        λ i row. ap₂ (λ l m. c.at l m i) known.deref_mut.ensures.before known.deref_mut-2.ensures.before ∙ old.done i row in
+    let done : c.Agrees n (trace (suc count)) r s =
+        λ i row. ap₂ (λ l m. c.at l m i) (sym known.deref_mut.ensures.after) (sym known.deref_mut-2.ensures.after)
+          ∙ known.update.ensures.values i row ∙ forward-step n count g b line step prior i row in
+    let bad : checked.Broken r ⊎ checked.Broken s =
+        elim known.after-if-not-finite_plane-2.branch [
+          | inl way ↦ inl (subst checked.Broken known.deref.ensures.value
+              (known.finite_plane.ensures.no way.if-not-finite_plane.is))
+          | inr way ↦ inr (subst checked.Broken way.deref-else-not-finite_plane.ensures.value
+              (way.finite_plane-else-not-finite_plane.ensures.no way.if-not-finite_plane-else-not-finite_plane.is))
+          ] in
+    let failed = fault n count trace r s lr ls step old.progress done bad in
+    let code : e ≡ NonFinite = grind only is in
+    let height = sym known.rows.ensures.value ∙ known.if-rows-n.is in
+    let width = sym known.cols.ensures.value ∙ known.if-cols-ne1.is in
+    inr (code, height, width, inl failed)
+
+pub impl-ComplexLu-solve-loop-left-preserved : goal.impl-ComplexLu-solve-loop-left-preserved-goal
+impl-ComplexLu-solve-loop-left-preserved known =
+    let self = known.args.self.now in
+    let n = self.n in
+    let tgt = known.args.target.now in
+    let g = c.cells n self.real self.imag in
+    let b = c.rhs self.order tgt.real tgt.imag in
+    let old = known.loop-left.invariant in
+    let r = known.borrow-deref_mut-5.new in
+    let s = known.borrow-deref_mut-6.new in
+    let lr = ap length (sym known.deref_mut-5.ensures.after) ∙ known.update-2.ensures.long.0 in
+    let ls = ap length (sym known.deref_mut-6.ensures.after) ∙ known.update-2.ensures.long.1 in
+    let count = n - known.loop-left.left in
+    let k = known.col.result in
+    let inside = old.inside in
+    let positive = known.loop-left-test.is in
+    let dec = known.col.is in
+    let step : count < n = omega only (positive, inside) in
+    let index : k ≡ n - suc count = omega only (positive, inside, dec) in
+    let trace : ℕ → c.Line = λ j. c.reverse g n j b in
+    let x = known.cx_div-x.result in
+    let pr = known.loop-left.r in
+    let ps = known.loop-left.s in
+    let where-r = known.deref_mut-5.ensures.before ∙ sym known.deref_mut-3.ensures.after
+        ∙ known.end-value ∙ ap (λ l. set l k x.0) known.deref_mut-3.ensures.before in
+    let where-s = known.deref_mut-6.ensures.before ∙ sym known.deref_mut-4.ensures.after
+        ∙ known.end-value-2 ∙ ap (λ l. set l k x.1) known.deref_mut-4.ensures.before in
+    let v2 = sym (read known.deref-2.result.now k known.element-value.value known.element-value.is)
+        ∙ ap (λ l. t.item l k) known.deref-2.ensures.value in
+    let v3 = sym (read known.deref-3.result.now k known.element-value-2.value known.element-value-2.is)
+        ∙ ap (λ l. t.item l k) known.deref-3.ensures.value in
+    let v4 = sym (read known.deref-4.result.now known.t.result known.element-value-3.value known.element-value-3.is)
+        ∙ ap (λ l. t.item l known.t.result) known.deref-4.ensures.value in
+    let v5 = sym (read known.deref-5.result.now known.t.result known.element-value-4.value known.element-value-4.is)
+        ∙ ap (λ l. t.item l known.t.result) known.deref-5.ensures.value in
+    let quotient : c.point x.0 x.1 ≡ c.quotient (c.at pr ps k) (g k k) =
+        known.cx_div-x.ensures.value ∙ ap₂ c.quotient (ap₂ c.point v2 v3)
+          (ap₂ c.point v4 v5 ∙ ap (c.at self.real self.imag) known.t.is) in
+    let next = back-step n count k g b pr ps x.0 x.1 index (omega only (positive, inside, dec))
+        old.long.0 old.long.1 old.done quotient in
+    let done : c.Agrees n (trace (suc count)) r s =
+        λ i row. ap₂ (λ l m. c.at l m i) (sym known.deref_mut-5.ensures.after) (sym known.deref_mut-6.ensures.after)
+          ∙ known.update-2.ensures.values i row
+          ∙ ap₂ (λ l m. c.update g (c.at l m) k 0 k i) where-r where-s ∙ next i row in
+    let fr = subst checked.Finite known.deref-6.ensures.value
+        (known.finite_plane-2.ensures.yes known.if-not-finite_plane-2.is) in
+    let fs = subst checked.Finite known.deref-else-not-finite_plane-2.ensures.value
+        (known.finite_plane-else-not-finite_plane-2.ensures.yes known.if-not-finite_plane-else-not-finite_plane-2.is) in
+    let more : n - k ≡ suc count = omega only (positive, inside, dec) in
+    record {
+      inside = omega only (positive, inside, dec);
+      long = (lr, ls);
+      finite = (fr, fs);
+      progress = subst (λ j. c.Good n j trace) (sym more) (advance n count trace r s lr ls old.progress done fr fs);
+      done = subst (λ j. c.Agrees n (trace j) r s) (sym more) done;
+    }
+
+pub impl-ComplexLu-solve-returns-then-not-finite_plane-2-clause-told : goal.impl-ComplexLu-solve-returns-then-not-finite_plane-2-clause-told-goal
+impl-ComplexLu-solve-returns-then-not-finite_plane-2-clause-told known e is =
+    let self = known.args.self.now in
+    let n = self.n in
+    let tgt = known.args.target.now in
+    let g = c.cells n self.real self.imag in
+    let b = c.rhs self.order tgt.real tgt.imag in
+    let old = known.loop-left.invariant in
+    let r = known.borrow-deref_mut-5.new in
+    let s = known.borrow-deref_mut-6.new in
+    let lr = ap length (sym known.deref_mut-5.ensures.after) ∙ known.update-2.ensures.long.0 in
+    let ls = ap length (sym known.deref_mut-6.ensures.after) ∙ known.update-2.ensures.long.1 in
+    let count = n - known.loop-left.left in
+    let k = known.col.result in
+    let inside = old.inside in
+    let positive = known.loop-left-test.is in
+    let dec = known.col.is in
+    let step : count < n = omega only (positive, inside) in
+    let index : k ≡ n - suc count = omega only (positive, inside, dec) in
+    let trace : ℕ → c.Line = λ j. c.reverse g n j b in
+    let x = known.cx_div-x.result in
+    let pr = known.loop-left.r in
+    let ps = known.loop-left.s in
+    let where-r = known.deref_mut-5.ensures.before ∙ sym known.deref_mut-3.ensures.after
+        ∙ known.end-value ∙ ap (λ l. set l k x.0) known.deref_mut-3.ensures.before in
+    let where-s = known.deref_mut-6.ensures.before ∙ sym known.deref_mut-4.ensures.after
+        ∙ known.end-value-2 ∙ ap (λ l. set l k x.1) known.deref_mut-4.ensures.before in
+    let v2 = sym (read known.deref-2.result.now k known.element-value.value known.element-value.is)
+        ∙ ap (λ l. t.item l k) known.deref-2.ensures.value in
+    let v3 = sym (read known.deref-3.result.now k known.element-value-2.value known.element-value-2.is)
+        ∙ ap (λ l. t.item l k) known.deref-3.ensures.value in
+    let v4 = sym (read known.deref-4.result.now known.t.result known.element-value-3.value known.element-value-3.is)
+        ∙ ap (λ l. t.item l known.t.result) known.deref-4.ensures.value in
+    let v5 = sym (read known.deref-5.result.now known.t.result known.element-value-4.value known.element-value-4.is)
+        ∙ ap (λ l. t.item l known.t.result) known.deref-5.ensures.value in
+    let quotient : c.point x.0 x.1 ≡ c.quotient (c.at pr ps k) (g k k) =
+        known.cx_div-x.ensures.value ∙ ap₂ c.quotient (ap₂ c.point v2 v3)
+          (ap₂ c.point v4 v5 ∙ ap (c.at self.real self.imag) known.t.is) in
+    let next = back-step n count k g b pr ps x.0 x.1 index (omega only (positive, inside, dec))
+        old.long.0 old.long.1 old.done quotient in
+    let done : c.Agrees n (trace (suc count)) r s =
+        λ i row. ap₂ (λ l m. c.at l m i) (sym known.deref_mut-5.ensures.after) (sym known.deref_mut-6.ensures.after)
+          ∙ known.update-2.ensures.values i row
+          ∙ ap₂ (λ l m. c.update g (c.at l m) k 0 k i) where-r where-s ∙ next i row in
+    let bad : checked.Broken r ⊎ checked.Broken s =
+        elim known.after-if-not-finite_plane-4.branch [
+          | inl way ↦ inl (subst checked.Broken known.deref-6.ensures.value
+              (known.finite_plane-2.ensures.no way.if-not-finite_plane-2.is))
+          | inr way ↦ inr (subst checked.Broken way.deref-else-not-finite_plane-2.ensures.value
+              (way.finite_plane-else-not-finite_plane-2.ensures.no way.if-not-finite_plane-else-not-finite_plane-2.is))
+          ] in
+    let failed = fault n count trace r s lr ls step old.progress done bad in
+    let code : e ≡ NonFinite = grind only is in
+    let height = sym known.rows.ensures.value ∙ known.if-rows-n.is in
+    let width = sym known.cols.ensures.value ∙ known.if-cols-ne1.is in
+    let all : known.loop-k.k ≡ n = omega only (known.loop-k-test.is, known.loop-k.invariant.inside) in
+    let forward = subst (λ j. c.Good n j (λ m. c.forward g m b)) all known.loop-k.invariant.progress in
+    inr (code, height, width, inr (forward, failed))

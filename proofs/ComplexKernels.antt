@@ -1,0 +1,337 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ComplexKernels {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.ComplexLu as c
+use Rattle.pivots.specs as p
+use Rattle.matrices.specs as t
+from Rattle.matrices.specs.Cells use same-place, order-of
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use same-or, read, seen
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from RattleGenerated.Prelude use Some
+from RattleIeee.Float use Float
+from RattleIeee.Compare use lt
+from native.Bool use eqb, ltb, eqb-eq-true_iff, eqb-eq-false_iff, ltb-eq-true_iff, ltb-eq-false_iff
+from native.List use get_elem?, get_or-set-ne, get_or-set_same, set, length, length-set
+from std.Bool use Bool, cond, true, false, ◌&&◌
+from std.List use List
+from std.Logic use inl, inr, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, sym, subst
+
+pub ruleset default_tactic = (auto, length-set)
+
+entry : (r s : List Float) (at : ℕ) (x y : Float)
+    → get_elem? r at ≡ Some x → get_elem? s at ≡ Some y → c.point x y ≡ c.at r s at
+entry r s at x y first second =
+    sym (ap₂ c.point (read r at x t.nought first) (read s at y t.nought second))
+
+pub cx_pivot-loop-i-preserved : goal.cx_pivot-loop-i-preserved-goal
+cx_pivot-loop-i-preserved known =
+    let a = known.args in
+    let k = a.k in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let test = known.loop-i-test.is in
+    let next = known.i.is in
+    let grid = c.cells a.n a.r.now a.s.now in
+    let start = old.inside in
+    let count : known.i.result - k ≡ suc (i - k) = omega only (start, next) in
+    let spot : i ≡ k + (i - k) = omega only start in
+    let first = known.cx_score.ensures.value ∙ ap c.score
+      (entry a.r.now a.s.now known.old.result known.element-r.value known.element-s.value known.element-r.is known.element-s.is
+       ∙ ap (c.at a.r.now a.s.now) known.old.is ∙ ap (λ j. grid j k) old.winner) in
+    let second = known.cx_score-2.ensures.value ∙ ap c.score
+      (entry a.r.now a.s.now known.next.result known.element-r-2.value known.element-s-2.value known.element-r-2.is known.element-s-2.is
+       ∙ ap (c.at a.r.now a.s.now) known.next.is ∙ ap (λ j. grid j k) spot) in
+    let select : Bool → ℕ = λ flag. cond flag (k + (i - k)) (c.best grid k (i - k)) in
+    let step = ap (c.best grid k) count ∙ sym (ap select (ap₂ lt first second)) in
+    let valid = old.valid in
+    record {
+      inside = (omega only (start, next), omega only (test, next));
+      valid = elim known.if-cx_score-cx_score.branch [
+        | inl way ↦ subst (λ j. (k ≤ j) × (j < a.n)) (sym way.best-is) (start.0, test)
+        | inr way ↦ subst (λ j. (k ≤ j) × (j < a.n)) (sym way.best-is) valid
+        ];
+      winner = elim known.if-cx_score-cx_score.branch [
+        | inl way ↦ way.best-is ∙ spot ∙ sym (step ∙ ap select way.if-cx_score-cx_score.is)
+        | inr way ↦ way.best-is ∙ old.winner ∙ sym (step ∙ ap select way.if-cx_score-cx_score.is)
+        ];
+    }
+
+-- A flat write changes precisely one grid position.
+write : (n i j u v : ℕ) (xs : List Float) (x : Float)
+    → j < n → v < n → i * n + j < length xs
+    → t.cells n (set xs (i * n + j) x) u v
+      ≡ cond (eqb u i && eqb v j) x (t.cells n xs u v)
+write n i j u v xs x col inside room = elim (same-or i u) [
+  | inl row ↦ elim (same-or j v) [
+    | inl same ↦
+        let pos = ap₂ (λ a b. a * n + b) row same in
+        ap (t.item (set xs (i * n + j) x)) (sym pos) ∙ get_or-set_same xs (i * n + j) x t.nought room
+        ∙ sym (ap₂ (λ a b. cond (a && b) x (t.cells n xs u v))
+            ((eqb-eq-true_iff u i).1 (sym row)) ((eqb-eq-true_iff v j).1 (sym same)))
+    | inr diff ↦
+        get_or-set-ne xs (i * n + j) (u * n + v) x t.nought
+          (λ e. diff (same-place n i j u v col inside e).1)
+        ∙ sym (ap₂ (λ a b. cond (a && b) x (t.cells n xs u v))
+            ((eqb-eq-true_iff u i).1 (sym row)) ((eqb-eq-false_iff v j).1 (λ e. diff (sym e))))
+    ]
+  | inr diff ↦
+      get_or-set-ne xs (i * n + j) (u * n + v) x t.nought
+        (λ e. diff (same-place n i j u v col inside e).0)
+      ∙ sym (ap (λ a. cond (a && eqb v j) x (t.cells n xs u v))
+           ((eqb-eq-false_iff u i).1 (λ e. diff (sym e))))
+  ]
+
+past : (j i next : ℕ) → i ≢ j → next ≡ i + 1 → ltb j i ≡ ltb j next
+past j i next diff step = elim (order-of j i) [
+  | inl less ↦ (ltb-eq-true_iff j i).1 less ∙ sym ((ltb-eq-true_iff j next).1 (omega only (less, step)))
+  | inr rest ↦ elim rest [
+      | inl same ↦ absurd (diff (sym same))
+      | inr more ↦ (ltb-eq-false_iff j i).1 (omega only more)
+          ∙ sym ((ltb-eq-false_iff j next).1 (omega only (more, step)))
+      ]
+  ]
+
+and-no : (b : Bool) → (b && false) ≡ false
+and-no false = refl
+and-no true = refl
+
+pub cx_exchange-loop-j-preserved : goal.cx_exchange-loop-j-preserved-goal
+cx_exchange-loop-j-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = a.k in
+    let p = a.p in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let xs = known.loop-j.cells in
+    let x = known.element-cells.value in
+    let y = known.element-cells-2.value in
+    let ys = set xs (k * n + j) y in
+    let room = at_bound xs (k * n + j) known.element-cells.is in
+    let more = at_bound ys (p * n + j) known.element-cells-3.is in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    let bounds = known.requires.inside in
+    let first = sym (read xs (k * n + j) x t.nought known.element-cells.is) ∙ old.done k j bounds.0 test in
+    let second = sym (read xs (p * n + j) y t.nought known.element-cells-2.is) ∙ old.done p j bounds.1 test in
+    record {
+      inside = omega only (test, next);
+      long = length-set ys (p * n + j) x ∙ length-set xs (k * n + j) y ∙ old.long;
+      done = λ u v row col.
+        let b = write n p j u v ys x test col more in
+        let d = write n k j u v xs y test col room in
+        let before = old.done u v row col in
+        let no = (ltb-eq-false_iff j j).1 (omega only) in
+        let yes = (ltb-eq-true_iff j known.j.result).1 (omega only next) in
+        elim (same-or j v) [
+          | inl same ↦
+              let equal = (eqb-eq-true_iff v j).1 (sym same) in
+              elim (same-or u k) [
+                | inl hit ↦ let picked = (eqb-eq-true_iff u k).1 hit in
+                    elim (same-or u p) [
+                      | inl both ↦ let also = (eqb-eq-true_iff u p).1 both in grind auto
+                      | inr other ↦ let also = (eqb-eq-false_iff u p).1 other in grind auto
+                      ]
+                | inr miss ↦ let skipped = (eqb-eq-false_iff u k).1 miss in
+                    elim (same-or u p) [
+                      | inl hit ↦ let also = (eqb-eq-true_iff u p).1 hit in grind auto
+                      | inr other ↦ let also = (eqb-eq-false_iff u p).1 other in grind auto
+                      ]
+                ]
+          | inr diff ↦
+              let equal = past v j known.j.result diff next in
+              let off = (eqb-eq-false_iff v j).1 (λ e. diff (sym e)) in
+              let no-k = and-no (eqb u k) in
+              let no-p = and-no (eqb u p) in
+              grind auto
+          ];
+    }
+
+paired : (flag : Bool) (a b x y : Float)
+    → c.point (cond flag a x) (cond flag b y) ≡ cond flag (c.point a b) (c.point x y)
+paired false a b x y = refl
+paired true a b x y = refl
+
+write-pair : (n i j u v pos : ℕ) (r s : List Float) (x y : Float)
+    → j < n → v < n → pos ≡ i * n + j → pos < length r → pos < length s
+    → c.cells n (set r pos x) (set s pos y) u v
+      ≡ cond (eqb u i && eqb v j) (c.point x y) (c.cells n r s u v)
+write-pair n i j u v pos r s x y col inside index a b =
+    ap (λ h. c.cells n (set r h x) (set s h y) u v) index
+      ∙ ap₂ c.point (write n i j u v r x col inside (omega only (index, a)))
+          (write n i j u v s y col inside (omega only (index, b)))
+      ∙ paired (eqb u i && eqb v j) x y (t.cells n r u v) (t.cells n s u v)
+
+-- The dividend and pivot still have their original values on entry to
+-- each row. Keep this argument independent of the inner loop state.
+multiplier : (g : c.Grid) (n i k pos : ℕ) (r s : List Float) (x y a b u v : Float)
+    → pos ≡ i * n + k → get_elem? r pos ≡ Some x → get_elem? s pos ≡ Some y
+    → c.cells n r s i k ≡ c.reduced g k i i k
+    → c.point a b ≡ g k k
+    → c.point u v ≡ c.quotient (c.point x y) (c.point a b)
+    → c.point u v ≡ c.quotient (g i k) (g k k)
+multiplier g n i k pos r s x y a b u v index xr ys at diag value =
+    let same : c.reduced g k i i k ≡ g i k =
+      ap (λ flag. cond (ltb k i && flag) (c.row g k i k) (g i k)) ((ltb-eq-false_iff i i).1 (omega only))
+        ∙ ap (λ flag. cond flag (c.row g k i k) (g i k)) (and-no (ltb k i)) in
+    value ∙ ap₂ c.quotient (entry r s pos x y xr ys ∙ ap (c.at r s) index ∙ at ∙ same) diag
+
+pub cx_clear-loop-j-init : goal.cx_clear-loop-j-init-goal
+cx_clear-loop-j-init known =
+    let a = known.args in
+    let n = a.n in
+    let k = a.k in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let r = known.loop-i.r in
+    let s = known.loop-i.s in
+    let g = c.cells n a.r.old a.s.old in
+    let test = known.loop-i-test.is in
+    let col = known.requires.inside in
+    let start = known.j.is in
+    let pos = known.base.result + k in
+    let index = ap (λ h. h + k) known.base.is in
+    let by = known.cx_div-by.result in
+    let diag = entry a.r.old a.s.old (k * n + k) known.element-r.value known.element-s.value known.element-r.is known.element-s.is in
+    let fact = multiplier g n i k pos r s known.element-r-2.value known.element-s-2.value known.element-r.value known.element-s.value by.0 by.1
+      index known.element-r-2.is known.element-s-2.is (old.done i k test col) diag known.cx_div-by.ensures.value in
+    record {
+      inside = (omega only start, omega only (start, col));
+      long = (length-set r pos by.0 ∙ old.long.0, length-set s pos by.1 ∙ old.long.1);
+      done = λ u v row inside.
+        let put = write-pair n i k u v pos r s by.0 by.1 col inside index
+          (at_bound r pos known.element-r-2.is) (at_bound s pos known.element-s-2.is) in
+        let prev = old.done u v row inside in
+        let moved = ap₂ (λ x y. cond (eqb u i && eqb v k) x y) fact prev in
+        put ∙ moved ∙ (elim (same-or u i) [
+          | inr diff ↦ let skip = (eqb-eq-false_iff u i).1 diff in grind auto
+          | inl hit ↦
+              let yes = (eqb-eq-true_iff u i).1 hit in
+              let no = (ltb-eq-false_iff i i).1 (omega only) in
+              let same = and-no (ltb k i) in
+              elim (same-or k v) [
+                | inl at ↦ let here = (eqb-eq-true_iff v k).1 (sym at) in
+                    let under = (ltb-eq-true_iff k known.j.result).1 (omega only start) in
+                    let not-before = (ltb-eq-false_iff k k).1 (omega only) in grind auto
+                | inr away ↦
+                    let skip = (eqb-eq-false_iff v k).1 (λ e. away (sym e)) in
+                    let unchanged = past v k known.j.result away start in grind auto
+                ]
+          ]);
+    }
+
+pub cx_clear-loop-j-preserved : goal.cx_clear-loop-j-preserved-goal
+cx_clear-loop-j-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = a.k in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let r = known.loop-j.r in
+    let s = known.loop-j.s in
+    let g = c.cells n a.r.old a.s.old in
+    let row = known.loop-i-test.is in
+    let col = known.requires.inside in
+    let test = known.loop-j-test.is in
+    let next = known.j-2.is in
+    let after = old.inside in
+    let below = known.loop-i.invariant.inside in
+    let pos = known.t.result in
+    let index = known.t.is ∙ ap (λ h. h + j) known.base.is in
+    let by = known.cx_div-by.result in
+    let diag = entry a.r.old a.s.old (k * n + k) known.element-r.value known.element-s.value known.element-r.is known.element-s.is in
+    let fact = multiplier g n i k (known.base.result + k) known.loop-i.r known.loop-i.s
+      known.element-r-2.value known.element-s-2.value known.element-r.value known.element-s.value by.0 by.1
+      (ap (λ h. h + k) known.base.is) known.element-r-2.is known.element-s-2.is
+      (known.loop-i.invariant.done i k row col) diag known.cx_div-by.ensures.value in
+    let stop = (ltb-eq-false_iff j j).1 (omega only) in
+    let off = (ltb-eq-false_iff i i).1 (omega only) in
+    let pivot = (ltb-eq-false_iff k k).1 (omega only) in
+    let off-i = and-no (ltb k i) in
+    let off-j = and-no (eqb i i) in
+    let off-k = and-no (eqb k i) in
+    let x : c.point known.element-r-3.value known.element-s-3.value ≡ g i j =
+      entry r s pos known.element-r-3.value known.element-s-3.value known.element-r-3.is known.element-s-3.is
+        ∙ ap (c.at r s) index ∙ old.done i j row test ∙ (grind auto) in
+    let y : c.point known.element-r-4.value known.element-s-4.value ≡ g k j =
+      entry r s known.u.result known.element-r-4.value known.element-s-4.value known.element-r-4.is known.element-s-4.is
+        ∙ ap (c.at r s) known.u.is ∙ old.done k j col test ∙ (grind auto) in
+    let z = known.cx_minus-value.result in
+    let value = known.cx_minus-value.ensures.value
+      ∙ ap₂ (λ t m. c.minus t m (c.point known.element-r-4.value known.element-s-4.value)) x fact
+      ∙ ap (c.minus (g i j) (c.quotient (g i k) (g k k))) y in
+    record {
+      inside = (omega only (next, after), omega only (next, test));
+      long = (length-set r pos z.0 ∙ old.long.0, length-set s pos z.1 ∙ old.long.1);
+      done = λ u v hi hj.
+        let put = write-pair n i j u v pos r s z.0 z.1 test hj index
+          (at_bound r pos known.element-r-3.is) (at_bound s pos known.element-s-3.is) in
+        let prev = old.done u v hi hj in
+        let moved = ap₂ (λ x y. cond (eqb u i && eqb v j) x y) value prev in
+        put ∙ moved ∙ (elim (same-or u i) [
+          | inr diff ↦ let skip = (eqb-eq-false_iff u i).1 diff in grind auto
+          | inl hit ↦ let yes = (eqb-eq-true_iff u i).1 hit in
+              elim (same-or j v) [
+                | inl at ↦ let here = (eqb-eq-true_iff v j).1 (sym at) in
+                    let under = (ltb-eq-true_iff j known.j-2.result).1 (omega only next) in
+                    let not-before = (ltb-eq-false_iff j k).1 (omega only after) in
+                    let not-at = (eqb-eq-false_iff j k).1 (omega only after) in grind auto
+                | inr away ↦
+                    let skip = (eqb-eq-false_iff v j).1 (λ e. away (sym e)) in
+                    let unchanged = past v j known.j-2.result away next in grind auto
+                ]
+          ]);
+    }
+
+pub impl-ComplexLu-update-loop-i-preserved : goal.impl-ComplexLu-update-loop-i-preserved-goal
+impl-ComplexLu-update-loop-i-preserved known =
+    let a = known.args in
+    let lu = a.self.now in
+    let i = known.loop-i.i in
+    let k = a.k in
+    let old = known.loop-i.invariant in
+    let r = known.loop-i.r in
+    let s = known.loop-i.s in
+    let g = c.cells lu.n lu.real lu.imag in
+    let b = c.at a.r.old a.s.old in
+    let test = known.loop-i-test.is in
+    let next = known.i.is in
+    let limits = known.requires.inside in
+    let start = old.inside in
+    let inside : i < lu.n = omega only (test, limits) in
+    let x = entry a.r.old a.s.old k known.element-r.value known.element-s.value known.element-r.is known.element-s.is in
+    let pos = known.t.result in
+    let coef : c.point known.element-value.value known.element-value-2.value ≡ g i k =
+      sym (ap₂ c.point
+        (seen lu.real known.deref.result.now pos known.element-value.value t.nought known.deref.ensures.value known.element-value.is)
+        (seen lu.imag known.deref-2.result.now pos known.element-value-2.value t.nought known.deref-2.ensures.value known.element-value-2.is))
+        ∙ ap (c.at lu.real lu.imag) known.t.is in
+    let select : Bool → Bool → c.Z = λ a d. cond a (b i) (cond d (c.minus (b i) (g i k) (b k)) (b i)) in
+    let before = (ltb-eq-false_iff i a.start).1 (omega only start) in
+    let old-i : c.point known.element-r-2.value known.element-s-2.value ≡ b i =
+      entry r s i known.element-r-2.value known.element-s-2.value known.element-r-2.is known.element-s-2.is
+        ∙ old.done i inside ∙ ap₂ select before ((ltb-eq-false_iff i i).1 (omega only)) in
+    let z = known.cx_minus-z.result in
+    let result : c.point z.0 z.1 ≡ c.update g b k a.start known.i.result i =
+      known.cx_minus-z.ensures.value
+        ∙ ap₂ (λ u v. c.minus u v (c.point known.element-r.value known.element-s.value)) old-i coef
+        ∙ ap (c.minus (b i) (g i k)) x
+        ∙ sym (ap₂ select before ((ltb-eq-true_iff i known.i.result).1 (omega only next))) in
+    record {
+      inside = (omega only (start, next), omega only (test, next));
+      long = (length-set r i z.0 ∙ old.long.0, length-set s i z.1 ∙ old.long.1);
+      done = λ j hj. elim (same-or i j) [
+        | inl same ↦
+            let here = ap₂ c.point (get_or-set_same r i z.0 t.nought (at_bound r i known.element-r-2.is))
+              (get_or-set_same s i z.1 t.nought (at_bound s i known.element-s-2.is)) ∙ result in
+            subst (λ l. c.at (set r i z.0) (set s i z.1) l ≡ c.update g b k a.start known.i.result l) same here
+        | inr diff ↦
+            let keep = ap₂ c.point (get_or-set-ne r i j z.0 t.nought diff) (get_or-set-ne s i j z.1 t.nought diff) in
+            let equal = past j i known.i.result diff next in
+            keep ∙ old.done j hj ∙ ap (λ d. cond (ltb j a.start) (b j) (cond d (c.minus (b j) (g j k) (b k)) (b j))) equal
+        ];
+    }

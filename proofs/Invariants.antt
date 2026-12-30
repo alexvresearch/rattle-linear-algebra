@@ -5,7 +5,12 @@ use Rattle.linear_algebra.specs as specs
 use Rattle.matrices.specs as tables
 from Rattle.matrices.specs.Cells use Filled
 use Rattle.squares.specs as fits
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+use Rattle.linear_algebra.specs.ComplexLu as clu
+use Rattle.pivots.specs as perm
+use Rattle.factors.specs as checked
+from std.Bool use cond, ◌&&◌
+from native.Bool use eqb, ltb
 from native.List use length
 from std.Path use ◌≡◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
@@ -105,5 +110,100 @@ finite_plane = record {
   loop-k = λ now. record {
     inside : now.k ≤ length now.cells.now;
     done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
+  };
+}
+
+abbrev pub cx_pivot : goal.cx_pivot-given {0}
+cx_pivot = record {
+  loop-i = λ now. record {
+    inside : (now.k ≤ now.i) × (now.i ≤ now.n);
+    valid : (now.k ≤ now.best) × (now.best < now.n);
+    winner : now.best ≡ clu.best (clu.cells now.n now.r.now now.s.now) now.k (now.i - now.k);
+  };
+}
+
+abbrev pub cx_exchange : goal.cx_exchange-given {0}
+cx_exchange = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    long : length now.cells.old ≡ now.n * now.n;
+    done : (i j : ℕ) → i < now.n → j < now.n
+      → tables.cells now.n now.cells.old i j ≡ tables.cells now.n now.args.cells.old
+          (cond (ltb j now.j) (perm.swapped now.k now.p i) i) j;
+  };
+}
+
+abbrev pub cx_clear : goal.cx_clear-given {0}
+cx_clear = record {
+  loop-i = λ now. record {
+    inside : (now.k < now.i) × (now.i ≤ now.n);
+    long : (length now.r.old ≡ now.n * now.n) × (length now.s.old ≡ now.n * now.n);
+    done : (i j : ℕ) → i < now.n → j < now.n →
+      clu.cells now.n now.r.old now.s.old i j ≡ clu.reduced (clu.cells now.n now.args.r.old now.args.s.old) now.k now.i i j;
+  };
+  loop-j = λ now. record {
+    inside : (now.k < now.j) × (now.j ≤ now.n);
+    long : (length now.r.old ≡ now.n * now.n) × (length now.s.old ≡ now.n * now.n);
+    done : (i j : ℕ) → i < now.n → j < now.n →
+      let g = clu.cells now.n now.args.r.old now.args.s.old in
+      clu.cells now.n now.r.old now.s.old i j ≡
+        cond (eqb i now.i && ltb j now.j) (clu.row g now.k now.i j) (clu.reduced g now.k now.i i j);
+  };
+}
+
+abbrev pub impl-ComplexLu-new : goal.impl-ComplexLu-new-given {0}
+impl-ComplexLu-new = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    long : length now.order ≡ now.i;
+    done : (i : ℕ) → i < now.i → perm.place now.order i ≡ i;
+  };
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    long : (length now.r ≡ now.n * now.n) × (length now.s ≡ now.n * now.n);
+    paired : length now.order ≡ now.n;
+    placed : (i : ℕ) → i < now.n → perm.place now.order i < now.n;
+    finite : checked.Finite now.r × checked.Finite now.s;
+    progress : clu.Progress now.n now.k (clu.pair now.matrix.now.real now.matrix.now.imag);
+    done : clu.Packed now.n (clu.stage now.n now.k (clu.pair now.matrix.now.real now.matrix.now.imag)) now.r now.s now.order;
+  };
+}
+
+abbrev pub impl-ComplexLu-update : goal.impl-ComplexLu-update-given {0}
+impl-ComplexLu-update = record {
+  loop-i = λ now. record {
+    inside : (now.start ≤ now.i) × (now.i ≤ now.end);
+    long : (length now.r.old ≡ now.self.now.n) × (length now.s.old ≡ now.self.now.n);
+    done : clu.Agrees now.self.now.n
+      (clu.update (clu.cells now.self.now.n now.self.now.real now.self.now.imag)
+         (clu.at now.args.r.old now.args.s.old) now.k now.start now.i) now.r.old now.s.old;
+  };
+}
+
+abbrev pub impl-ComplexLu-solve : goal.impl-ComplexLu-solve-given {0}
+impl-ComplexLu-solve = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    long : (length now.r ≡ now.i) × (length now.s ≡ now.i);
+    done : clu.Agrees now.i (clu.rhs now.self.now.order now.target.now.real now.target.now.imag) now.r now.s;
+    finite : checked.Finite now.r × checked.Finite now.s;
+  };
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    long : (length now.r ≡ now.n) × (length now.s ≡ now.n);
+    finite : checked.Finite now.r × checked.Finite now.s;
+    progress : clu.Good now.n now.k (λ k. clu.forward (clu.cells now.n now.self.now.real now.self.now.imag) k
+        (clu.rhs now.self.now.order now.target.now.real now.target.now.imag));
+    done : clu.Agrees now.n (clu.forward (clu.cells now.n now.self.now.real now.self.now.imag) now.k
+        (clu.rhs now.self.now.order now.target.now.real now.target.now.imag)) now.r now.s;
+  };
+  loop-left = λ now. record {
+    inside : now.left ≤ now.n;
+    long : (length now.r ≡ now.n) × (length now.s ≡ now.n);
+    finite : checked.Finite now.r × checked.Finite now.s;
+    progress : clu.Good now.n (now.n - now.left) (λ k. clu.reverse (clu.cells now.n now.self.now.real now.self.now.imag)
+        now.n k (clu.rhs now.self.now.order now.target.now.real now.target.now.imag));
+    done : clu.Agrees now.n (clu.reverse (clu.cells now.n now.self.now.real now.self.now.imag) now.n (now.n - now.left)
+        (clu.rhs now.self.now.order now.target.now.real now.target.now.imag)) now.r now.s;
   };
 }

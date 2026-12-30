@@ -1,0 +1,426 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ComplexFactor {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.ComplexLu as clu
+use Rattle.factors.specs as checked
+use Rattle.matrices.specs as tables
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs use number
+from Rattle.matrices.specs.Cells use in-table, order-of
+from Rattle.pivots.specs use place, swapped
+from RattleGenerated.Prelude use Some
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64, fin, inf, nan
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, ltb
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-set-ne, get_or-set_same, length, length-append, length-set, set
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append, length-set)
+
+-- List and index lemmas follow the real LU proof in pivots/proofs/Steps.
+pub read : {A : Type 0} (list : List A) (i : ℕ) (x default : A) → get_elem? list i ≡ Some x → get_or list i default ≡ x
+read list i x default at =
+    let same = get_elem?-eq-get_or list default (at_bound list i at) in grind only (same, at)
+
+-- The same, through a slice of the whole list.
+pub seen : {A : Type 0} (list now : List A) (i : ℕ) (x default : A) → now ≡ list → get_elem? now i ≡ Some x → get_or list i default ≡ x
+seen list now i x default same at = read list i x default (ap (λ it. get_elem? it i) (sym same) ∙ at)
+
+last-or : (k i : ℕ) → k < suc i → (k < i) ⊎ (k ≡ i)
+last-or k i less = omega only less
+
+pub same-or : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+same-or a b = elim (order-of a b) [
+  | inl under ↦ inr (λ same. absurd (omega only (under, same)))
+  | inr rest ↦ elim rest [
+      | inl same ↦ inl same
+      | inr over ↦ inr (λ same. absurd (omega only (over, same)))
+      ]
+  ]
+
+yes : {A : Type 0} (test : Bool) (a b : A) → test ≡ true → cond test a b ≡ a
+yes test a b is = ap (λ it. cond it a b) is
+
+no : {A : Type 0} (test : Bool) (a b : A) → test ≡ false → cond test a b ≡ b
+no test a b is = ap (λ it. cond it a b) is
+
+is-same : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+is-same a b same = (eqb-eq-true_iff a b).1 same
+
+not-same : (a b : ℕ) → a ≢ b → eqb a b ≡ false
+not-same a b differ = (eqb-eq-false_iff a b).1 differ
+
+finite-number : (x : Float) → is_finite (number x) ≡ is_finite x
+finite-number (fin _ _ _) = refl
+finite-number (inf _) = refl
+finite-number (nan _ _ _) = refl
+
+next-row : (k w : ℕ) → suc k * w ≡ k * w + w
+next-row k w = grind
+
+longer-by : {A : Type 0} (default : A) (Is : ℕ → A → Type 0) (list new : List A) (x : A) (k k-new : ℕ) → k-new ≡ k + 1 → new ≡ list ++ x ∷ []
+    → length list ≡ k → ((i : ℕ) → i < k → Is i (get_or list i default)) → Is k x
+    → (length new ≡ k-new) × ((i : ℕ) → i < k-new → Is i (get_or new i default))
+longer-by default Is list new x k k-new next push long known-before now =
+    ( ap length push ∙ joined ∙ omega only (long, next)
+    , λ i less. elim (last-or i k (omega only (less, next))) [
+        | inl under ↦ subst (Is i) (sym (ap (λ it. get_or it i default) push ∙ get_or-append list (x ∷ []) default i (omega only (under, long)))) (known-before i under)
+        | inr same ↦
+            let past : length list ≤ i = omega only (same, long) in
+            let offset : i - length list ≡ 0 = omega only (same, long) in
+            subst (Is i)
+              (sym (ap (λ it. get_or it i default) push ∙ get_or-append_right list (x ∷ []) default i past ∙ ap (λ it. get_or (x ∷ []) it default) offset))
+              (subst (λ it. Is it x) (sym same) now)
+        ] )
+  where
+    joined : length (list ++ x ∷ []) ≡ length list + 1
+    joined = length-append list (x ∷ [])
+
+-- Where a row comes from after rows `a` and `b` are swapped.
+swap-at-a : (a b : ℕ) → swapped a b a ≡ b
+swap-at-a a b = yes (eqb a a) b (cond (eqb a b) a a) (is-same a a refl)
+
+swap-at-b : (a b : ℕ) → a ≢ b → swapped a b b ≡ a
+swap-at-b a b differ =
+    no (eqb b a) b (cond (eqb b b) a b) (not-same b a (λ same. differ (sym same))) ∙ yes (eqb b b) a b (is-same b b refl)
+
+swap-away : (a b i : ℕ) → i ≢ a → i ≢ b → swapped a b i ≡ i
+swap-away a b i not-a not-b =
+    no (eqb i a) b (cond (eqb i b) a i) (not-same i a not-a) ∙ no (eqb i b) a i (not-same i b not-b)
+
+swap-none : (a i : ℕ) → swapped a a i ≡ i
+swap-none a i = elim (same-or i a) [
+  | inl same ↦ ap (swapped a a) same ∙ swap-at-a a a ∙ sym same
+  | inr differ ↦ swap-away a a i differ differ
+  ]
+
+swapped-inside : (size a b i : ℕ) → a < size → b < size → i < size → swapped a b i < size
+swapped-inside size a b i a-in b-in i-in = elim (same-or i a) [
+  | inl at-a ↦ subst (λ it. it < size) (sym (ap (swapped a b) at-a ∙ swap-at-a a b)) b-in
+  | inr not-a ↦ elim (same-or i b) [
+      | inl at-b ↦ subst (λ it. it < size) (sym (ap (swapped a b) at-b ∙ swap-at-b a b (λ same. not-a (at-b ∙ sym same)))) a-in
+      | inr not-b ↦ subst (λ it. it < size) (sym (swap-away a b i not-a not-b)) i-in
+      ]
+  ]
+
+-- The row and the column of a place.
+locate : (width height at : ℕ) → at < height * width → (i : ℕ) × (j : ℕ) × (i < height) × (j < width) × (i * width + j ≡ at)
+locate width zero at less = absurd (omega only less)
+locate width (suc height) at less = elim (split) [
+  | inl under ↦
+      let rest = locate width height at under in
+      (rest.0, rest.1, omega only (rest.2), rest.3, rest.4)
+  | inr over ↦
+      let step = next-row height width in
+      (height, at - height * width, omega, omega only (less, step, over), omega only over)
+  ]
+  where
+    split : (at < height * width) ⊎ (height * width ≤ at)
+    split = omega
+
+pub impl-ComplexLu-new-loop-i-preserved : goal.impl-ComplexLu-new-loop-i-preserved-goal
+impl-ComplexLu-new-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let more = longer-by 0 (λ k x. x ≡ k) known.loop-i.order known.borrow-push.new i
+      i known.i.result known.i.is known.push.ensures.value old.long old.done refl in
+    record {
+      inside = omega only (known.loop-i-test.is, known.i.is);
+      long = more.0;
+      done = more.1;
+    }
+
+-- The two scans see the same scores, including ties. The induction also
+-- bounds the previous winner so that only actual rows are compared.
+abbrev Same : ℕ → clu.Grid → clu.Grid → Type 0
+Same n a b = (i j : ℕ) → i < n → j < n → a i j ≡ b i j
+
+best-same : (n k count : ℕ) (a b : clu.Grid) → k < n → k + count ≤ n → Same n a b
+    → (clu.best a k count ≡ clu.best b k count) × (clu.best a k count < n)
+best-same n k zero a b inside _ _ = (refl, inside)
+best-same n k (suc count) a b inside bound same =
+    let old = best-same n k count a b inside (omega only bound) same in
+    let j = clu.best a k count in
+    let i = k + count in
+    let test = lt (clu.score (a j k)) (clu.score (a i k)) in
+    let changed = ap₂ (λ x y. lt (clu.score x) (clu.score y))
+      (same j k old.1 inside ∙ ap (λ it. b it k) old.0) (same i k (omega only bound) inside) in
+    (ap₂ (λ flag at. cond flag i at) changed old.0, bounded test i j n (omega only bound) old.1)
+  where
+    bounded : (flag : Bool) (i j n : ℕ) → i < n → j < n → cond flag i j < n
+    bounded true i j n under _ = under
+    bounded false i j n _ under = under
+
+-- The order array is updated at p first, then at k.
+ordered : (o : List ℕ) (k p x y i : ℕ) → k < p → p < length o → place o k ≡ x → place o p ≡ y
+    → place (set (set o p x) k y) i ≡ place o (swapped k p i)
+ordered o k p x y i less under first second = elim (same-or i k) [
+  | inl at-k ↦
+      let long = length-set o p x in
+      ap (place (set (set o p x) k y)) at-k
+        ∙ get_or-set_same (set o p x) k y 0 (omega only (less, under, long)) ∙ sym second
+        ∙ ap (place o) (sym (ap (swapped k p) at-k ∙ swap-at-a k p))
+  | inr away ↦
+      get_or-set-ne (set o p x) k i y 0 (λ clash. away (sym clash))
+        ∙ elim (same-or i p) [
+          | inl at-p ↦ ap (place (set o p x)) at-p ∙ get_or-set_same o p x 0 under ∙ sym first
+              ∙ ap (place o) (sym (ap (swapped k p) at-p ∙ swap-at-b k p (λ clash. absurd (omega only (less, clash)))))
+          | inr other ↦ get_or-set-ne o p i x 0 (λ clash. other (sym clash))
+              ∙ ap (place o) (sym (swap-away k p i away other))
+          ]
+  ]
+
+reduced-same : (n k : ℕ) (a b : clu.Grid) → k < n → Same n a b
+    → Same n (clu.reduced a k n) (clu.reduced b k n)
+reduced-same n k a b inside same i j row col =
+    let m = ap₂ clu.quotient (same i k row inside) (same k k inside inside) in
+    let x = same i j row col in
+    let tail = ap₂ (λ v u. clu.minus v u (a k j)) x m
+      ∙ ap (clu.minus (b i j) (clu.quotient (b i k) (b k k))) (same k j inside col) in
+    let changed = ap₂ (λ v w. cond (ltb j k) v w) x (ap₂ (λ v w. cond (eqb j k) v w) m tail) in
+    ap₂ (λ v w. cond (ltb k i && ltb i n) v w) changed x
+
+abbrev SwappedPlane : (n k p : ℕ) → List Float → List Float → Type 0
+SwappedPlane n k p old new =
+    (i j : ℕ) → i < n → j < n → tables.cells n new i j ≡ tables.cells n old (swapped k p i) j
+
+exchange-plane : (n k p : ℕ) (old new before after : List Float)
+    → before ≡ old → after ≡ new → SwappedPlane n k p before after → SwappedPlane n k p old new
+exchange-plane n k p old new before after input output moved i j row col =
+    ap (λ v. tables.cells n v i j) (sym output) ∙ moved i j row col
+      ∙ ap (λ v. tables.cells n v (swapped k p i) j) input
+
+unchanged : (n k p : ℕ) (old new : List Float) → p ≡ k → new ≡ old → SwappedPlane n k p old new
+unchanged n k p old new same kept i j _ _ =
+    ap (λ v. tables.cells n v i j) kept
+      ∙ ap (λ at. tables.cells n old at j) (sym (ap (λ x. swapped k x i) same ∙ swap-none k i))
+
+abbrev BadCell : ℕ → clu.Grid → Type 0
+BadCell n grid = (i j : ℕ) × (i < n) × (j < n) × clu.Bad (grid i j)
+
+broken-cell : (n : ℕ) (r s : List Float) (grid : clu.Grid)
+    → length r ≡ n * n → length s ≡ n * n → Same n (clu.cells n r s) grid
+    → checked.Broken r ⊎ checked.Broken s → BadCell n grid
+broken-cell n r s grid lr ls agree broken = elim broken [
+  | inl bad ↦
+    let at = locate n n bad.0 (omega only (bad.1, lr)) in
+    (at.0, at.1, at.2, at.3, subst clu.Bad (agree at.0 at.1 at.2 at.3)
+      (inl (finite-number (tables.cells n r at.0 at.1) ∙ ap (λ m. is_finite (tables.item r m)) at.4 ∙ bad.2)))
+  | inr bad ↦
+    let at = locate n n bad.0 (omega only (bad.1, ls)) in
+    (at.0, at.1, at.2, at.3, subst clu.Bad (agree at.0 at.1 at.2 at.3)
+      (inr (finite-number (tables.cells n s at.0 at.1) ∙ ap (λ m. is_finite (tables.item s m)) at.4 ∙ bad.2)))
+  ]
+
+advance : (n k : ℕ) (g : clu.Grid) (r s : List Float)
+    → clu.Progress n k g → clu.positive n k g ≡ true
+    → length r ≡ n * n → length s ≡ n * n → checked.Finite r → checked.Finite s
+    → Same n (clu.cells n r s) (clu.stage n (suc k) g).0 → clu.Progress n (suc k) g
+advance n k g r s old good lr ls fr fs agree step under = elim (last-or step k under) [
+  | inl less ↦ old step less
+  | inr same ↦ subst (λ m. (clu.positive n m g ≡ true) ×
+      ((i j : ℕ) → i < n → j < n → clu.Finite ((clu.stage n (suc m) g).0 i j))) (sym same)
+      (good, λ i j row col.
+        let at = in-table n n i j row col in
+        subst clu.Finite (agree i j row col)
+          ( finite-number (tables.cells n r i j) ∙ fr (i * n + j) (omega only (at, lr))
+          , finite-number (tables.cells n s i j) ∙ fs (i * n + j) (omega only (at, ls)) ))
+  ]
+
+pub impl-ComplexLu-new-returns-then-not-as_number-cx_score-clause-told : goal.impl-ComplexLu-new-returns-then-not-as_number-cx_score-clause-told-goal
+impl-ComplexLu-new-returns-then-not-as_number-cx_score-clause-told known error is =
+    let matrix = known.args.matrix.now in
+    let n = known.rows-n.result in
+    let k = known.loop-k.k in
+    let r = known.loop-k.r in
+    let s = known.loop-k.s in
+    let old = known.loop-k.invariant in
+    let inside = known.loop-k-test.is in
+    let g = clu.pair matrix.real matrix.imag in
+    let state = clu.stage n k g in
+    let p = known.cx_pivot-p.result in
+    let bound = known.cx_pivot-p.ensures.inside in
+    let choice : p ≡ clu.choice n k state.0 =
+      known.cx_pivot-p.ensures.chosen
+        ∙ ap (clu.choice n k) (ap₂ (clu.cells n) known.deref.ensures.value known.deref-2.ensures.value)
+        ∙ (best-same n k (n - k) (clu.cells n r s) state.0 inside (omega only inside) old.done.0).0 in
+    let a = seen r known.deref-3.result.now known.index.result known.element-value.value tables.nought
+      known.deref-3.ensures.value known.element-value.is in
+    let b = seen s known.deref-4.result.now known.index.result known.element-value-2.value tables.nought
+      known.deref-4.ensures.value known.element-value-2.is in
+    let score = known.cx_score.ensures.value ∙ ap clu.score
+      (sym (ap₂ clu.point a b) ∙ ap (clu.at r s) known.index.is ∙ old.done.0 p k bound.1 inside
+        ∙ ap (λ i. state.0 i k) choice) in
+    let good : clu.positive n k g ≡ false =
+      sym (ap₂ lt known.as_number.ensures.value score) ∙ known.if-not-as_number-cx_score.is in
+    let tall = known.rows-n.ensures.value in
+    let square = sym tall ∙ sym known.if-cols-n.is ∙ known.cols.ensures.value in
+    inr (square, (k, omega only (inside, tall), subst (λ m. clu.Progress m k g) tall old.progress,
+      inl (grind only is, subst (λ m. clu.positive m k g ≡ false) tall good)))
+
+pub impl-ComplexLu-new-returns-then-not-finite_plane-clause-told : goal.impl-ComplexLu-new-returns-then-not-finite_plane-clause-told-goal
+impl-ComplexLu-new-returns-then-not-finite_plane-clause-told known error is =
+    let matrix = known.args.matrix.now in
+    let n = known.rows-n.result in
+    let k = known.loop-k.k in
+    let r = known.loop-k.r in
+    let s = known.loop-k.s in
+    let old = known.loop-k.invariant in
+    let inside = known.loop-k-test.is in
+    let g = clu.pair matrix.real matrix.imag in
+    let state = clu.stage n k g in
+    let p = known.cx_pivot-p.result in
+    let bound = known.cx_pivot-p.ensures.inside in
+    let choice : p ≡ clu.choice n k state.0 =
+      known.cx_pivot-p.ensures.chosen
+        ∙ ap (clu.choice n k) (ap₂ (clu.cells n) known.deref.ensures.value known.deref-2.ensures.value)
+        ∙ (best-same n k (n - k) (clu.cells n r s) state.0 inside (omega only inside) old.done.0).0 in
+    let a = seen r known.deref-3.result.now known.index.result known.element-value.value tables.nought
+      known.deref-3.ensures.value known.element-value.is in
+    let b = seen s known.deref-4.result.now known.index.result known.element-value-2.value tables.nought
+      known.deref-4.ensures.value known.element-value-2.is in
+    let score = known.cx_score.ensures.value ∙ ap clu.score
+      (sym (ap₂ clu.point a b) ∙ ap (clu.at r s) known.index.is ∙ old.done.0 p k bound.1 inside
+        ∙ ap (λ i. state.0 i k) choice) in
+    let good : clu.positive n k g ≡ true =
+      sym (ap₂ lt known.as_number.ensures.value score) ∙ known.if-not-as_number-cx_score.is in
+    let x = known.if-p-k.r in
+    let y = known.if-p-k.s in
+    let shifted : SwappedPlane n k p r x × SwappedPlane n k p s y =
+      elim known.if-p-k.branch [
+        | inl way ↦
+          ( exchange-plane n k p r x way.deref_mut.result.old way.deref_mut.result.new
+              way.deref_mut.ensures.before (way.deref_mut.ensures.after ∙ sym way.r-is) way.cx_exchange.ensures.moved
+          , exchange-plane n k p s y way.deref_mut-then-p-k.result.old way.deref_mut-then-p-k.result.new
+              way.deref_mut-then-p-k.ensures.before (way.deref_mut-then-p-k.ensures.after ∙ sym way.s-is)
+              way.cx_exchange-then-p-k.ensures.moved )
+        | inr way ↦ (unchanged n k p r x way.if-p-k.is way.r-is, unchanged n k p s y way.if-p-k.is way.s-is)
+        ] in
+    let moved : Same n (clu.cells n known.deref_mut-2.result.old known.deref_mut-3.result.old)
+        (clu.exchanged k (clu.choice n k state.0) state).0 = λ i j row col.
+      ap₂ (λ u v. clu.cells n u v i j) known.deref_mut-2.ensures.before known.deref_mut-3.ensures.before
+        ∙ ap₂ clu.point (shifted.0 i j row col) (shifted.1 i j row col)
+        ∙ old.done.0 (swapped k p i) j (swapped-inside n k p i inside bound.1 row) col
+        ∙ ap (λ q. state.0 (swapped k q i) j) choice in
+    let u = known.borrow-deref_mut-2.new in
+    let v = known.borrow-deref_mut-3.new in
+    let lu = ap length (sym known.deref_mut-2.ensures.after) ∙ known.cx_clear.ensures.square.0 in
+    let lv = ap length (sym known.deref_mut-3.ensures.after) ∙ known.cx_clear.ensures.square.1 in
+    let after : Same n (clu.cells n u v) (clu.stage n (suc k) g).0 = λ i j row col.
+      ap₂ (λ a b. clu.cells n a b i j) (sym known.deref_mut-2.ensures.after) (sym known.deref_mut-3.ensures.after)
+        ∙ known.cx_clear.ensures.reduced i j row col
+        ∙ reduced-same n k (clu.cells n known.deref_mut-2.result.old known.deref_mut-3.result.old)
+          (clu.exchanged k (clu.choice n k state.0) state).0 inside moved i j row col in
+    let bad : checked.Broken u ⊎ checked.Broken v = elim known.after-if-not-finite_plane-2.branch [
+      | inl way ↦ inl (subst checked.Broken known.deref-5.ensures.value (known.finite_plane.ensures.no way.if-not-finite_plane.is))
+      | inr way ↦ inr (subst checked.Broken way.deref-else-not-finite_plane.ensures.value
+          (way.finite_plane-else-not-finite_plane.ensures.no way.if-not-finite_plane-else-not-finite_plane.is))
+      ] in
+    let failed = broken-cell n u v (clu.stage n (suc k) g).0 lu lv after bad in
+    let tall = known.rows-n.ensures.value in
+    let square = sym tall ∙ sym known.if-cols-n.is ∙ known.cols.ensures.value in
+    inr (square, (k, omega only (inside, tall), subst (λ m. clu.Progress m k g) tall old.progress,
+      inr (grind only is, subst (λ m. clu.positive m k g ≡ true) tall good,
+        subst (λ m. BadCell m (clu.stage m (suc k) g).0) tall failed)))
+
+pub impl-ComplexLu-new-loop-k-preserved : goal.impl-ComplexLu-new-loop-k-preserved-goal
+impl-ComplexLu-new-loop-k-preserved known =
+    let matrix = known.args.matrix.now in
+    let n = known.rows-n.result in
+    let k = known.loop-k.k in
+    let r = known.loop-k.r in
+    let s = known.loop-k.s in
+    let old = known.loop-k.invariant in
+    let inside = known.loop-k-test.is in
+    let g = clu.pair matrix.real matrix.imag in
+    let state = clu.stage n k g in
+    let p = known.cx_pivot-p.result in
+    let bound = known.cx_pivot-p.ensures.inside in
+    let choice : p ≡ clu.choice n k state.0 =
+      known.cx_pivot-p.ensures.chosen
+        ∙ ap (clu.choice n k) (ap₂ (clu.cells n) known.deref.ensures.value known.deref-2.ensures.value)
+        ∙ (best-same n k (n - k) (clu.cells n r s) state.0 inside (omega only inside) old.done.0).0 in
+    let a = seen r known.deref-3.result.now known.index.result known.element-value.value tables.nought
+      known.deref-3.ensures.value known.element-value.is in
+    let b = seen s known.deref-4.result.now known.index.result known.element-value-2.value tables.nought
+      known.deref-4.ensures.value known.element-value-2.is in
+    let score = known.cx_score.ensures.value ∙ ap clu.score
+      (sym (ap₂ clu.point a b) ∙ ap (clu.at r s) known.index.is ∙ old.done.0 p k bound.1 inside
+        ∙ ap (λ i. state.0 i k) choice) in
+    let good : clu.positive n k g ≡ true =
+      sym (ap₂ lt known.as_number.ensures.value score) ∙ known.if-not-as_number-cx_score.is in
+    let x = known.if-p-k.r in
+    let y = known.if-p-k.s in
+    let shifted : SwappedPlane n k p r x × SwappedPlane n k p s y =
+      elim known.if-p-k.branch [
+        | inl way ↦
+          ( exchange-plane n k p r x way.deref_mut.result.old way.deref_mut.result.new
+              way.deref_mut.ensures.before (way.deref_mut.ensures.after ∙ sym way.r-is) way.cx_exchange.ensures.moved
+          , exchange-plane n k p s y way.deref_mut-then-p-k.result.old way.deref_mut-then-p-k.result.new
+              way.deref_mut-then-p-k.ensures.before (way.deref_mut-then-p-k.ensures.after ∙ sym way.s-is)
+              way.cx_exchange-then-p-k.ensures.moved )
+        | inr way ↦ (unchanged n k p r x way.if-p-k.is way.r-is, unchanged n k p s y way.if-p-k.is way.s-is)
+        ] in
+    let moved : Same n (clu.cells n known.deref_mut-2.result.old known.deref_mut-3.result.old)
+        (clu.exchanged k (clu.choice n k state.0) state).0 = λ i j row col.
+      ap₂ (λ u v. clu.cells n u v i j) known.deref_mut-2.ensures.before known.deref_mut-3.ensures.before
+        ∙ ap₂ clu.point (shifted.0 i j row col) (shifted.1 i j row col)
+        ∙ old.done.0 (swapped k p i) j (swapped-inside n k p i inside bound.1 row) col
+        ∙ ap (λ q. state.0 (swapped k q i) j) choice in
+    let u = known.borrow-deref_mut-2.new in
+    let v = known.borrow-deref_mut-3.new in
+    let lu = ap length (sym known.deref_mut-2.ensures.after) ∙ known.cx_clear.ensures.square.0 in
+    let lv = ap length (sym known.deref_mut-3.ensures.after) ∙ known.cx_clear.ensures.square.1 in
+    let after : Same n (clu.cells n u v) (clu.stage n (suc k) g).0 = λ i j row col.
+      ap₂ (λ a b. clu.cells n a b i j) (sym known.deref_mut-2.ensures.after) (sym known.deref_mut-3.ensures.after)
+        ∙ known.cx_clear.ensures.reduced i j row col
+        ∙ reduced-same n k (clu.cells n known.deref_mut-2.result.old known.deref_mut-3.result.old)
+          (clu.exchanged k (clu.choice n k state.0) state).0 inside moved i j row col in
+    let fr = subst checked.Finite known.deref-5.ensures.value
+      (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let fs = subst checked.Finite known.deref-else-not-finite_plane.ensures.value
+      (known.finite_plane-else-not-finite_plane.ensures.yes known.if-not-finite_plane-else-not-finite_plane.is) in
+    let order = known.loop-k.order in
+    let next = known.if-p-k.order in
+    let permuted : (length next ≡ n) × ((i : ℕ) → place next i ≡ place order (swapped k p i)) =
+      elim known.if-p-k.branch [
+        | inl way ↦
+          let first = way.element-value-4.value in
+          let second = way.element-value-3.value in
+          let a = seen order way.deref-deref_mut.result.now k first 0
+            way.deref-deref_mut.ensures.value way.element-value-4.is in
+          let b = seen order way.deref-held.result.now p second 0
+            way.deref-held.ensures.value way.element-value-3.is in
+          let once = sym way.deref_mut-then-p-k-2.ensures.after ∙ way.end-value
+            ∙ ap (λ o. set o p first) way.deref_mut-then-p-k-2.ensures.before in
+          let twice = way.order-is ∙ sym way.deref_mut-then-p-k-3.ensures.after ∙ way.end-value-2
+            ∙ ap (λ o. set o k second) (way.deref_mut-then-p-k-3.ensures.before ∙ once) in
+          let strict : k < p = omega only (bound, way.if-p-k.is) in
+          ( ap length twice ∙ length-set (set order p first) k second ∙ length-set order p first ∙ old.paired
+          , λ i. ap (λ o. place o i) twice
+              ∙ ordered order k p first second i strict (omega only (bound, old.paired)) a b )
+        | inr way ↦
+          ( ap length way.order-is ∙ old.paired
+          , λ i. ap (λ o. place o i) way.order-is
+              ∙ ap (place order) (sym (ap (λ q. swapped k q i) way.if-p-k.is ∙ swap-none k i)) )
+        ] in
+    let packed : clu.Packed n (clu.stage n (suc k) g) u v next =
+      (after, λ i row. permuted.1 i ∙ old.done.1 (swapped k p i) (swapped-inside n k p i inside bound.1 row)
+        ∙ ap (λ q. state.1 (swapped k q i)) choice) in
+    let step : suc k ≡ known.k.result = omega only known.k.is in
+    record {
+      inside = omega only (inside, step);
+      long = (lu, lv);
+      paired = permuted.0;
+      placed = λ i row. subst (λ j. j < n) (sym (permuted.1 i))
+        (old.placed (swapped k p i) (swapped-inside n k p i inside bound.1 row));
+      finite = (fr, fs);
+      progress = subst (λ m. clu.Progress n m g) step (advance n k g u v old.progress good lu lv fr fs after);
+      done = subst (λ m. clu.Packed n (clu.stage n m g) u v next) step packed;
+    }
