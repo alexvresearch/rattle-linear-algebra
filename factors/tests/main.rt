@@ -690,8 +690,50 @@ fn cholesky_edges() {
     }
 }
 
+// The leading identity leaves the last row unchanged up to its pivot.
+// Subtracting 1 first leaves 16 units of 2^-56. Each small square
+// consumes one unit, but would round away if subtracted before 1.
+fn cholesky_rounding() {
+    let tiny = 1.0f64 / 268435456.0;
+    for first in [0usize, 7] {
+        for count in 10usize..19 {
+            let last = first + count + 1;
+            let n = last + 1;
+            let mut a = vec![0.0f64; n * n];
+            for i in 0..last {
+                a[i * n + i] = 1.0;
+                a[i * n + last] = f64::NAN;
+            }
+            a[last * n + first] = 1.0;
+            for j in first + 1..last { a[last * n + j] = tiny; }
+            a[n * n - 1] = 1.0 + 16.0 * tiny * tiny;
+            let result = Cholesky::new(&Matrix::new(n, n, a).unwrap());
+            if count < 16 {
+                let root = (((16 - count) as f64) * tiny * tiny).sqrt();
+                assert_eq!(result.unwrap().data()[n * n - 1].to_bits(), root.to_bits());
+            } else {
+                assert_eq!(result.unwrap_err(), Error::NotPositive);
+            }
+        }
+    }
+}
+
+fn cholesky_last_row() {
+    // Exercise each of the four panel multipliers and the first trailing one.
+    for j in 4usize..9 {
+        for bad in [f64::NAN, f64::INFINITY, 1e308] {
+            let mut cells = Matrix::identity(10).unwrap().data().to_vec();
+            cells[90 + j] = bad;
+            let a = Matrix::new(10, 10, cells).unwrap();
+            assert_eq!(Cholesky::new(&a).unwrap_err(), Error::NotPositive);
+        }
+    }
+}
+
 fn main() {
     cholesky_edges();
+    cholesky_rounding();
+    cholesky_last_row();
     scipy_bands();
     band_pivot();
     band_edges();
