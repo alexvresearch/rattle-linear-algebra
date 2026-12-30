@@ -19,7 +19,7 @@ compile() {
             mode=$2
             set -- build --unproved --crate-name app --output "$PWD/app" \
                 --library-crates core,os,access,heap,global,alloc,std
-            if test "$mode" = release; then set -- "$@" -O3; fi
+            if test "$mode" = release || test "$mode" = test-optimized; then set -- "$@" -O3; fi
             for dep in core os access heap global alloc std; do
                 set -- "$@" "$dep=$RATTLE_HOME/lib/std/$dep/$dep.rti"
             done
@@ -42,13 +42,13 @@ case "${1-example}" in
         compile "benches/${2-speed}.rt" release |
             with_rattle sh -c 'cat >"$PWD/app"; chmod +x "$PWD/app"; exec "$PWD/app"'
         ;;
-    test)
-        compile spectra/tests/pair_log.rt
-        for name in $names; do compile "$name/tests/main.rt"; done
-        compile spectra/tests/mixed_root.rt
-        compile spectra/tests/mixed_log.rt
-        compile pivots/tests/exponential.rt
-        compile spectra/tests/logarithm.rt
+    test|test-optimized)
+        compile spectra/tests/pair_log.rt "$1"
+        for name in $names; do compile "$name/tests/main.rt" "$1"; done
+        compile spectra/tests/mixed_root.rt "$1"
+        compile spectra/tests/mixed_log.rt "$1"
+        compile pivots/tests/exponential.rt "$1"
+        compile spectra/tests/logarithm.rt "$1"
         ;;
     prove)
         if [ -n "${RATTLE_SOURCE-}" ]; then
@@ -80,5 +80,5 @@ case "${1-example}" in
         ;;
     check) ./run test; for file in examples/*.rt; do ./run "$file"; done; exec ./run prove ;;
     *.rt) compile "$1" ;;
-    *) echo "usage: ./run [example|test|bench|build-workload|prove|check|examples/file.rt]" >&2; exit 2 ;;
+    *) echo "usage: ./run [example|test|test-optimized|bench|build-workload|prove|check|examples/file.rt]" >&2; exit 2 ;;
 esac

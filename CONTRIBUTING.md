@@ -11,6 +11,7 @@ into it. To use your own build of the compiler instead, set
 | --- | --- |
 | `./run pivots/tests/main.rt` | One test program |
 | `./run test` | All test programs |
+| `./run test-optimized` | Run the same tests with `-O3` and check their assertions. |
 | `./run prove` | The proofs of the whole library |
 | `./run check` | Tests, examples and proofs |
 | `./run bench speed` | [Times of each operation](benches/README.md) |
