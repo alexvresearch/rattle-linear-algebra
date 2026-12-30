@@ -8,7 +8,9 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
-from Rattle.matrices.specs.Cells use in-table
+from Rattle.matrices.specs.Cells use earlier-row, in-table
+from native.List use get_or-append
+from native.Nat use mul-le-mul_right
 from Rattle.matrices.types use Error, Matrix
 from Rattle.singular.types use SingularValues, Svd
 from Rattle.rotations.specs use cosine, largest, place, rows, tangent
@@ -16,7 +18,7 @@ use Rattle.spectra.specs as spectra
 from Rattle.rotations.specs.Lines use
     cond-no, cond-yes, grown, last-or, pushed-new, pushed-old, read, rows-agree, seen, Turned
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
-from RattleIeee.Arithmetic use add, div, mul, sqrt
+from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
 from RattleIeee.Compare use le, lt
 from RattleIeee.Float use Float, binary64
 from native.Bool use eqb-eq-true_iff, leb, ltb, ltb-eq-true_iff
@@ -1105,3 +1107,121 @@ impl-SingularValues-new-returns-clause-cutoff known it is =
     let ready = known.prepare-input.ensures.ready known.in_ok-input.field-0 known.in_ok-input.is in
     let success : known.measure.result ≡ Ok it = known.in_ok-measure.is ∙ is in
     known.measure.ensures.cutoff it success ∙ ap (λ w. specs.usual w it.values) (known.cols-width.ensures.value ∙ ready.2)
+
+-- ---- Filling a basis
+
+pub seen-loop-k-preserved : goal.seen-loop-k-preserved-goal
+seen-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let one = known.args.one.now in
+    let two = known.args.two.now in
+    let test = known.loop-k-test.is in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let x-is = known.float.ensures.value ∙ ap tables.number (sym (read one (known.args.from + k) known.element-one.value tables.nought known.element-one.is)) in
+    let y-is = known.float-2.ensures.value ∙ ap tables.number (sym (read two (known.args.other + k) known.element-two.value tables.nought known.element-two.is)) in
+    let a : ℕ → Float = λ k. tables.number (tables.item one (known.args.from + k)) in
+    let b : ℕ → Float = λ k. tables.number (tables.item two (known.args.other + k)) in
+    record {
+      inside = omega only (test, next);
+      done = known.sum.is ∙ ap₂ (add binary64) old.done (ap₂ (mul binary64) x-is y-is) ∙ ap (specs.paired a b) (sym next);
+    }
+
+pub without-loop-k-preserved : goal.without-loop-k-preserved-goal
+without-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let line = known.args.line.now in
+    let lines = known.args.lines.now in
+    let from = known.args.from in
+    let inside = at_bound line k known.element-line.is in
+    let next = known.k.is in
+    let a : ℕ → Float = λ k. tables.number (tables.item lines (from + k)) in
+    let b : ℕ → Float = λ k. tables.number (tables.item line k) in
+    let x-is = known.float.ensures.value ∙ ap tables.number (sym (read line k known.element-line.value tables.nought known.element-line.is)) in
+    let y-is = known.float-2.ensures.value ∙ ap tables.number (sym (read lines (from + k) known.element-lines.value tables.nought known.element-lines.is)) in
+    let part = known.seen-part.ensures.value ∙ paired-same a a (λ k. tables.number (tables.item line (0 + k))) b known.len.result (λ k _. refl) (λ k _. ap (λ it. tables.number (tables.item line it)) (let it : 0 + k ≡ k = omega in it)) ∙ ap (specs.paired a b) known.len.ensures.value in
+    let gives = known.plain.ensures.value ∙ ap₂ (sub binary64) x-is (ap₂ (mul binary64) part y-is) in
+    let more = listed tables.number (specs.without a b (length line)) k known.k.result known.loop-k.out known.borrow-push.new
+      known.plain.result next known.push.ensures.value old.long gives old.done in
+    record { inside = omega only (inside, next); long = more.0; done = more.1; }
+
+pub filled-loop-k-preserved : goal.filled-loop-k-preserved-goal
+filled-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let lines = known.args.lines.now in
+    let next = known.k.is in
+    let test = known.loop-k-test.is in
+    let cell = read lines k known.element-lines.value tables.nought known.element-lines.is in
+    let more = listed (λ value. value) (tables.item lines) k known.k.result known.loop-k.out known.borrow-push.new
+      known.element-lines.value next known.push.ensures.value old.long (sym cell) old.same in
+    record { inside = omega only (test, next); long = more.0; same = more.1; }
+
+pub filled-loop-count-preserved : goal.filled-loop-count-preserved-goal
+filled-loop-count-preserved known =
+    let old = known.loop-count.invariant in
+    let count = known.loop-count.count in
+    let width = known.args.width in
+    let line = known.in-Some.field-0.0 in
+    let next = known.count.is in
+    let test = known.loop-count-test.is in
+    let push = (let it : known.borrow-extend_from_slice.new ≡ known.loop-count.out ++ line = grind auto in it) in
+    let wide : length line ≡ width = grind auto in
+    let joined = length-append known.loop-count.out line in
+    let step : suc count * width ≡ count * width + width = one-more-row count width in
+    let counted : known.count.result * width ≡ suc count * width = ap (λ it. it * width) (let it : known.count.result ≡ suc count = omega only next in it) in
+    let room : known.args.kept * width ≤ count * width = mul-le-mul_right width old.more in
+    record {
+      inside = omega only (test, next);
+      long = ap length push ∙ joined ∙ omega only (old.long, wide, step, counted);
+      more = omega only (old.more, next);
+      same = λ k less. ap (λ it. tables.item it k) push ∙ get_or-append known.loop-count.out line tables.nought k (omega only (less, room, old.long)) ∙ old.same k less;
+    }
+  where
+    one-more-row : (count width : ℕ) → suc count * width ≡ count * width + width
+    one-more-row count width = grind
+
+-- What a finished table of lines says of its columns.
+basis-of : (side across whole out : Matrix) (kept : ℕ) (lines : List Float) → kept ≤ side.width
+    → tables.Holds side.width side.height (λ value. value) (λ i j. tables.cell side j i) across
+    → ((k : ℕ) → k < kept * side.height → tables.item lines k ≡ tables.item across.values k)
+    → specs.Orthonormal side.width side.height (λ j k. tables.number (tables.item lines (j * side.height + k)))
+    → whole.height ≡ side.width → whole.width ≡ side.height → whole.values ≡ lines
+    → tables.Holds whole.width whole.height (λ value. value) (λ i j. tables.cell whole j i) out
+    → specs.Basis side kept out
+basis-of side across whole out kept lines few flipped same good tall wide values back =
+    let width = side.height in
+    let read-out : (i j : ℕ) → i < width → j < side.width → tables.cell out i j ≡ tables.item lines (j * width + i) =
+      λ i j i-in j-in. back.2 i j (omega only (i-in, wide)) (omega only (j-in, tall))
+        ∙ ap₂ (λ w list. tables.item list (j * w + i)) wide values in
+    ( back.0 ∙ wide, back.1 ∙ tall
+    , λ i j i-in j-in.
+        read-out i j i-in (omega only (j-in, few)) ∙ same (j * width + i) (earlier-row width j i kept i-in j-in)
+          ∙ ap (λ w. tables.item across.values (j * w + i)) (sym flipped.1)
+          ∙ flipped.2 j i (omega only (j-in, few)) i-in
+    , λ p q p-in q-in.
+        let line : (j : ℕ) → j < side.width → (k : ℕ) → k < width → tables.number (tables.cell out k j) ≡ tables.number (tables.item lines (j * width + k)) =
+          λ j j-in k k-in. ap tables.number (read-out k j k-in j-in) in
+        ap (λ it. le (abs (sub binary64 it (tables.unit q p))) (specs.slack width))
+          (paired-same (λ k. tables.number (tables.cell out k q)) (λ k. tables.number (tables.item lines (q * width + k)))
+            (λ k. tables.number (tables.cell out k p)) (λ k. tables.number (tables.item lines (p * width + k))) width
+            (line q (omega only (p-in, q-in))) (line p p-in))
+          ∙ good p q p-in q-in )
+
+pub completed-returns-clause-basis : goal.completed-returns-clause-basis-goal
+completed-returns-clause-basis known it is =
+    let side = known.args.side.now in
+    let width = side.height in
+    let kept = known.args.kept in
+    let lines = known.in-Some.field-0 in
+    let across = known.transpose-across.result in
+    let whole = known.in-Ok.field-0 in
+    let flipped : tables.Holds side.width side.height (λ value. value) (λ i j. tables.cell side j i) across = grind auto in
+    let same : (k : ℕ) → k < kept * width → tables.item lines k ≡ tables.item across.values k = grind auto in
+    let good : specs.Orthonormal side.width width (λ j k. tables.number (tables.item lines (j * width + k))) = grind auto in
+    let tall : whole.height ≡ side.width = grind auto in
+    let wide : whole.width ≡ width = grind auto in
+    let values : whole.values ≡ lines = grind auto in
+    let back : tables.Holds whole.width whole.height (λ value. value) (λ i j. tables.cell whole j i) it = grind auto in
+    basis-of side across whole it kept lines known.requires.fewer flipped same good tall wide values back

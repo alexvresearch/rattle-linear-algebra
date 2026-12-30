@@ -564,12 +564,28 @@ saves time and when the extra work can slow a decomposition down.
 | --- | --- |
 | `Svd::new(&matrix)` | The parts of a matrix of any shape. |
 | `values()` | The singular values, largest first. As many as the smaller side of the matrix. |
-| `left()`, `right()` | Matrices whose column `j` belongs to value `j`. Each column has length one, but one of the two is all zeros if the value is zero. |
+| `left()`, `right()` | Matrices whose column `j` belongs to value `j`. Each column has length one, but one of the two is all zeros if the value is zero. `complete` replaces it. |
+| `complete()` | The same parts with a whole orthonormal basis on both sides, as LAPACK and NumPy give. On `main` after `0.2.1`. |
 | `cutoff()`, `with_cutoff(cutoff)` | Values up to this one count as zero in the calls below. It starts as the largest value times 2^-52 times the longer side. |
 | `rank()` | How many values are above the cutoff. |
 | `condition()` | The largest value divided by the smallest. Infinity if that is zero, `None` for a matrix without cells. |
 | `solve(&target)` | The vector whose product with the matrix is nearest to `target`, and the shortest one if there are several. `Shape` if the length is wrong. |
 | `pseudo_inverse()` | The Moore-Penrose inverse. |
+
+A zero value has no direction of its own on the longer side of the matrix.
+`Svd::new` leaves a column of zeros there, and a value that is only rounding
+gives a column that need not stand at right angles to the others.
+`complete` keeps the columns above the usual cutoff and replaces the rest,
+whatever `with_cutoff` was given. It takes the axes in turn and removes
+their parts along the columns so far, twice. The values, the cutoff and the
+other side stay the same. The product of the parts moves by no more than
+the replaced values. `solve` and `pseudo_inverse` need no `complete`.
+
+`complete` checks its own answer and returns `NoConvergence` if a product
+of two columns of that side misses one or zero by more than 2^-49 times
+their length. Usually the work is the longer side times the square of the
+shorter one, like the rest of the decomposition. At worst it is the shorter
+side times the square of the longer one.
 
 `Svd::new` returns `NonFinite` if a cell is infinite or NaN or a value
 overflows, and `NoConvergence` if the rounds of rotations do not settle. The

@@ -10,7 +10,7 @@ from Rattle.singular.types use Svd
 from Rattle.spectra.specs use epsilon
 use Rattle.spectra.specs as spectra
 from RattleGenerated.Prelude use Option, Some
-from RattleIeee.Arithmetic use add, div, mul, sqrt
+from RattleIeee.Arithmetic use add, div, mul, sqrt, sub
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use le, lt
 from RattleIeee.Convert use of_int
@@ -291,3 +291,33 @@ Unmeasured matrix error =
       ⊎ ((flat : Matrix) × (work : List Float) × Shrunk matrix flat
           × (((error ≡ NoConvergence) × Sweeps flat work false)
               ⊎ (Sweeps flat work true × Overflowed flat.width flat.height (regrow (top matrix)) (cells flat.width work) error)))
+
+-- A line without its part along another.
+abbrev pub without : (a line : ℕ → Float) → (width : ℕ) → ℕ → Float
+without a line width k = sub binary64 (line k) (mul binary64 (paired a line width) (a k))
+
+abbrev pub slack : ℕ → Float
+slack width = mul binary64 (mul binary64 epsilon (of_int binary64 (pos 8))) (of_int binary64 (pos width))
+
+-- Every product of two lines is near one for a line with itself, and near zero for two lines.
+abbrev pub Orthonormal : (size width : ℕ) → Grid → Type 0
+Orthonormal size width lines =
+    (p q : ℕ) → p < size → q < suc p → le (abs (sub binary64 (paired (lines q) (lines p) width) (unit q p))) (slack width) ≡ true
+
+abbrev pub Unfinished : Error → Type 0
+Unfinished error = error ≡ NoConvergence
+
+-- The first `kept` columns of the side, and others that make a basis with them.
+abbrev pub Basis : (side : Matrix) (kept : ℕ) (out : Matrix) → Type 0
+Basis side kept out =
+    (out.height ≡ side.height) × (out.width ≡ side.width)
+      × ((i j : ℕ) → i < side.height → j < kept → cell out i j ≡ cell side i j)
+      × Orthonormal side.width side.height (λ j i. number (cell out i j))
+
+-- The longer side has a whole basis, and the other one is as it was.
+abbrev pub Completed : (svd out : Svd) → Type 0
+Completed svd out =
+    let tall = leb svd.right.height svd.left.height in
+    (cut : Float) × (number cut ≡ usual (cond tall svd.left.height svd.right.height) svd.values)
+      × Basis (cond tall svd.left svd.right) (counted cut svd.values (length svd.values)) (cond tall out.left out.right)
+      × (cond tall out.right out.left ≡ cond tall svd.right svd.left)

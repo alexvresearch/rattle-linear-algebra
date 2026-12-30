@@ -17,7 +17,10 @@ ghost { use Rattle.matrices.specs as tables };
 ghost { from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌ };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
-ghost { from RattleIeee.Compare use lt };
+ghost { from Rattle.core.specs.Numbers.F64 use abs };
+ghost { from RattleIeee.Arithmetic use sub };
+ghost { from RattleIeee.Compare use le, lt };
+ghost { from RattleIeee.Float use binary64 };
 ghost { from native.List use length };
 ghost { from std.Bool use false, true };
 ghost { from std.Path use ◌≡◌ };
@@ -450,7 +453,8 @@ fn spread(side: &Matrix, values: &[f64], cutoff: f64) -> Vec<f64>
 }
 
 fn rank_above(values: &[f64], cutoff: f64) -> usize
-    ensures { result ≡ specs.counted cutoff values.now (length values.now) }
+    ensures few { result ≤ length values.now }
+    ensures counted { result ≡ specs.counted cutoff values.now (length values.now) }
 {
     let mut count = 0usize;
     let mut k = 0usize;
@@ -574,6 +578,160 @@ impl SingularValues {
     { rank_above(&self.values, self.cutoff) }
 }
 
+// ---- Filling a basis
+
+/// The products of `count` cells of two lines, added from left to right.
+fn seen(one: &[f64], from: usize, two: &[f64], other: usize, count: usize) -> Float
+    requires inside { (from + count ≤ length one.now) × (other + count ≤ length two.now) }
+    ensures { result ≡ specs.paired (λ k. tables.number (tables.item one.now (from + k))) (λ k. tables.number (tables.item two.now (other + k))) count }
+{
+    let mut sum = float(0.0);
+    let mut k = 0usize;
+    while k < count {
+        sum = sum + float(one[from + k]) * float(two[other + k]);
+        k += 1;
+    }
+    sum
+}
+
+/// The line without its part along a stored line of length one.
+fn without(lines: &[f64], from: usize, line: &[f64]) -> Vec<f64>
+    requires inside { from + length line.now ≤ length lines.now }
+    ensures long { length result ≡ length line.now }
+    ensures cells { (k : ℕ) → k < length line.now → tables.number (tables.item result k) ≡ specs.without (λ k. tables.number (tables.item lines.now (from + k))) (λ k. tables.number (tables.item line.now k)) (length line.now) k }
+{
+    let part = seen(lines, from, line, 0, line.len());
+    let mut out: Vec<f64> = Vec::with_capacity(line.len());
+    let mut k = 0usize;
+    while k < line.len() {
+        out.push(plain(float(line[k]) - part * float(lines[from + k])));
+        k += 1;
+    }
+    out
+}
+
+/// The line without its parts along the first `count` stored lines, one after the other.
+fn cleared(lines: &[f64], count: usize, line: Vec<f64>) -> Vec<f64>
+    requires inside { count * length line ≤ length lines.now }
+    ensures long { length result ≡ length line }
+{
+    let mut out = line;
+    let mut i = 0usize;
+    while i < count {
+        out = without(lines, i * out.len(), &out);
+        i += 1;
+    }
+    out
+}
+
+/// All zeros but for a one.
+fn axis(size: usize, place: usize) -> Vec<f64>
+    ensures long { length result ≡ size }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(size);
+    let mut k = 0usize;
+    while k < size {
+        out.push(if k == place { 1.0 } else { 0.0 });
+        k += 1;
+    }
+    out
+}
+
+/// A line of length one at right angles to the first `count`, made from the first axis from `place` on
+/// of which enough is left, and the place after that axis.
+fn another(lines: &[f64], count: usize, width: usize, place: usize) -> Option<(Vec<f64>, usize)>
+    requires inside { count * width ≤ length lines.now }
+    ensures long { (it : _) → result ≡ Some it → length it.0 ≡ width }
+{
+    let whole: Float = FloatCast::cast(width);
+    let mut k = place;
+    while k < width {
+        // Twice, since rounding in the first pass leaves a little of each line.
+        let left = cleared(lines, count, cleared(lines, count, axis(width, k)));
+        let square = seen(&left, 0, &left, 0, left.len());
+        k += 1;
+        // Some axis keeps at least one part in `width` of its square.
+        if square * whole * float(2.0) > float(1.0) {
+            let back = plain(float(1.0) / square.sqrt());
+            return Some((stretched(&left, back), k));
+        }
+    }
+    None
+}
+
+/// The first `kept` lines and as many new ones as make `size`.
+fn filled(lines: &[f64], kept: usize, size: usize, width: usize) -> Option<Vec<f64>>
+    requires long { length lines.now ≡ size * width }
+    requires fewer { kept ≤ size }
+    ensures long { (it : _) → result ≡ Some it → length it ≡ size * width }
+    ensures same { (it : _) → result ≡ Some it → (k : ℕ) → k < kept * width → tables.item it k ≡ tables.item lines.now k }
+{
+    let mut out: Vec<f64> = Vec::with_capacity(lines.len());
+    let mut k = 0usize;
+    while k < kept * width {
+        out.push(lines[k]);
+        k += 1;
+    }
+    let mut count = kept;
+    let mut place = 0usize;
+    while count < size {
+        let Some((line, after)) = another(&out, count, width, place) else { return None; };
+        out.extend_from_slice(&line);
+        place = after;
+        count += 1;
+    }
+    Some(out)
+}
+
+/// What a product may differ from one or zero in a finished basis: 2^-49 for each cell of a column.
+fn slack(width: usize) -> Float
+    ensures { result ≡ specs.slack width }
+{
+    let count: Float = FloatCast::cast(width);
+    float(f64::EPSILON) * float(8.0) * count
+}
+
+/// Is the product of lines `q` and `p` near one if they are the same line, and near zero if not?
+fn near(product: Float, q: usize, p: usize, small: Float) -> bool
+    ensures { result ≡ le (abs (sub binary64 product (tables.unit q p))) small }
+{
+    let goal = if q == p { float(1.0) } else { float(0.0) };
+    (product - goal).abs() <= small
+}
+
+/// Does every line have length one and stand at right angles to the others?
+fn upright(lines: &[f64], size: usize, width: usize) -> bool
+    requires long { length lines.now ≡ size * width }
+    ensures { result ≡ true → specs.Orthonormal size width (λ j k. tables.number (tables.item lines.now (j * width + k))) }
+{
+    let small = slack(width);
+    let mut p = 0usize;
+    while p < size {
+        let mut q = 0usize;
+        while q <= p {
+            if !near(seen(lines, q * width, lines, p * width, width), q, p, small) { return false; }
+            q += 1;
+        }
+        p += 1;
+    }
+    true
+}
+
+/// A side with other columns from `kept` on, so that all of them form a basis.
+fn completed(side: &Matrix, kept: usize) -> Result<Matrix, Error>
+    requires fewer { kept ≤ side.now.width }
+    ensures basis { (it : _) → result ≡ Ok it → specs.Basis side.now kept it }
+    ensures told { (error : _) → result ≡ Err error → specs.Unfinished error }
+{
+    let size = side.cols();
+    let width = side.rows();
+    let across = side.transpose();
+    let Some(lines) = filled(across.data(), kept, size, width) else { return Err(Error::NoConvergence); };
+    if !upright(&lines, size, width) { return Err(Error::NoConvergence); }
+    let Ok(whole) = Matrix::new(size, width, lines) else { return Err(Error::NoConvergence); };
+    Ok(whole.transpose())
+}
+
 impl Svd {
     /// The cells are first divided by the largest one, so that squares neither
     /// overflow nor vanish. `NoConvergence` means that the eigenvalues or 60 sweeps of
@@ -606,12 +764,32 @@ impl Svd {
         finish(&work, &turns, width, size, by.1, tall, if tall { matrix.rows() } else { matrix.cols() })
     }
 
+    /// The same parts with a whole orthonormal basis on both sides, as other libraries give. `new` leaves a
+    /// column of zeros for a zero value, and little but rounding for one that is almost zero. Here the longer
+    /// side has other columns for all values up to the usual cutoff, at right angles to the rest.
+    /// `NoConvergence` if a product of two columns is off by more than 2^-49 times their size.
+    pub fn complete(self) -> Result<Self, Error>
+        ensures same { (it : _) → result ≡ Ok it → (it.values ≡ self.values) × (it.cutoff ≡ self.cutoff) }
+        ensures completed { (it : _) → result ≡ Ok it → specs.Completed self it }
+        ensures told { (error : _) → result ≡ Err error → specs.Unfinished error }
+    {
+        let tall = self.right.rows() <= self.left.rows();
+        let longer = if tall { self.left.rows() } else { self.right.rows() };
+        let kept = rank_above(&self.values, usual(&self.values, longer));
+        if tall {
+            Ok(Self { values: self.values, left: completed(&self.left, kept)?, right: self.right, cutoff: self.cutoff })
+        } else {
+            Ok(Self { values: self.values, left: self.left, right: completed(&self.right, kept)?, cutoff: self.cutoff })
+        }
+    }
+
     /// The singular values, largest first. As many as the smaller side.
     pub fn values(&self) -> &[f64]
         ensures { result.now ≡ self.now.values }
     { &self.values }
 
-    /// Column `j` belongs to value `j`. It is all zeros if that value is zero.
+    /// Column `j` belongs to value `j`. It is all zeros if that value is zero,
+    /// unless `complete` replaced it.
     pub fn left(&self) -> &Matrix
         ensures { result.now ≡ self.now.left }
     { &self.left }

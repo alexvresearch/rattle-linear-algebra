@@ -44,6 +44,7 @@ case "${1-example}" in
         ;;
     test|test-optimized)
         compile spectra/tests/pair_log.rt "$1"
+        compile singular/tests/complete.rt "$1"
         for name in $names; do compile "$name/tests/main.rt" "$1"; done
         compile spectra/tests/mixed_root.rt "$1"
         compile spectra/tests/mixed_log.rt "$1"

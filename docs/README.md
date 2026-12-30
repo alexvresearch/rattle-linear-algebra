@@ -293,6 +293,14 @@ allows for rounding. If your data has noise, a larger one gives a steadier fit:
 let steady = parts.with_cutoff(0.01);
 ```
 
+Neither call needs a direction for a zero value, so `Svd::new` leaves its
+column in `left()` or `right()` at zero. To get a whole orthonormal basis, for
+example to compare with NumPy, call `complete`:
+
+```rust
+let whole = Svd::new(&matrix)?.complete()?;
+```
+
 ## Fit one equation at a time
 
 `Triangle` keeps a small table instead of all rows. Each row holds the factors

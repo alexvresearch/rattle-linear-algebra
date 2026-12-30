@@ -1,0 +1,63 @@
+//! `Svd::complete` gives orthonormal columns for every shape and rank.
+use linear_algebra::{Matrix, Svd};
+
+/// Numbers from -1 to 1 that look random.
+fn next(state: &mut u64) -> f64 {
+    let mut it = *state;
+    it = it ^ (it % 0x8_0000_0000_0000 * 8192);
+    it = it ^ (it / 128);
+    it = it ^ (it % 0x8000_0000_0000 * 131072);
+    *state = it;
+    (it % 2_000_001) as f64 / 1_000_000.0 - 1.0
+}
+
+fn worst(matrix: &Matrix) -> f64 {
+    let gram = matrix.transpose().multiply(matrix).unwrap();
+    let mut worst = 0.0f64;
+    for i in 0..gram.rows() { for j in 0..gram.cols() {
+        let gap = (gram.get(i, j).unwrap() - if i == j { 1.0 } else { 0.0 }).abs();
+        if gap > worst { worst = gap; }
+    } }
+    worst
+}
+
+fn check(matrix: &Matrix, rank: usize) {
+    let plain = Svd::new(matrix).unwrap();
+    assert_eq!(plain.rank(), rank);
+    let full = plain.clone().complete().unwrap();
+    assert_eq!(full.values(), plain.values());
+    assert!(full.cutoff() == plain.cutoff());
+    assert!(worst(full.left()) < 1e-13);
+    assert!(worst(full.right()) < 1e-13);
+    // The product is still the matrix, and the good columns are the same.
+    let (rows, cols, size) = (matrix.rows(), matrix.cols(), full.values().len());
+    let top = if size == 0 { 0.0 } else { full.values()[0] };
+    for i in 0..rows { for j in 0..cols {
+        let mut sum = 0.0;
+        for k in 0..size { sum += full.left().get(i, k).unwrap() * full.values()[k] * full.right().get(j, k).unwrap(); }
+        assert!((sum - matrix.get(i, j).unwrap()).abs() <= 1e-13 * top);
+    } }
+    for k in 0..rank {
+        for i in 0..rows { assert!(full.left().get(i, k) == plain.left().get(i, k)); }
+        for j in 0..cols { assert!(full.right().get(j, k) == plain.right().get(j, k)); }
+    }
+}
+
+fn main() {
+    let mut state = 88172645463325252u64;
+    for (rows, cols) in [(3usize, 2usize), (2, 3), (1, 1), (5, 5), (40, 7), (7, 40), (0, 0), (4, 0), (0, 4), (64, 20)] {
+        let least = rows.min(cols);
+        check(&Matrix::new(rows, cols, vec![0.0; rows * cols]).unwrap(), 0);
+        // Products of a tall and a wide matrix have the rank between them, and scale plays no part.
+        for rank in [1usize, 2, 3, 7] { for size in [1.0f64, 1e-200, 1e200] {
+            if rank > least { continue; }
+            let one = Matrix::new(rows, rank, (0..rows * rank).map(|_| next(&mut state)).collect()).unwrap();
+            let two = Matrix::new(rank, cols, (0..rank * cols).map(|_| next(&mut state)).collect()).unwrap();
+            check(&one.multiply(&two).unwrap().scale(size), rank);
+        } }
+    }
+    // Columns that use up the first axes.
+    check(&Matrix::new(4, 3, vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap(), 2);
+    check(&Matrix::new(3, 3, vec![1.0; 9]).unwrap(), 1);
+    println!("ok complete bases");
+}

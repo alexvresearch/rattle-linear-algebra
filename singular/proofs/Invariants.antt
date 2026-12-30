@@ -4,8 +4,12 @@ use Rattle.matrices.specs as tables
 use Rattle.singular.crate.given {𝓁} as goal
 use Rattle.singular.specs as specs
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.matrices.specs.Cells use Filled
+from RattleIeee.Arithmetic use sub
+from RattleIeee.Compare use le
+from RattleIeee.Float use binary64
 from native.List use length
 from std.Bool use false, true
 from std.Path use ◌≡◌
@@ -171,5 +175,68 @@ rank_above = record {
     inside : now.k ≤ length now.args.values.now;
     few : now.count ≤ now.k;
     done : now.count ≡ specs.counted now.args.cutoff now.args.values.now now.k;
+  };
+}
+
+abbrev pub seen : goal.seen-given {0}
+seen = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.count;
+    done : now.sum ≡ specs.paired (λ k. tables.number (tables.item now.one.now (now.from + k))) (λ k. tables.number (tables.item now.two.now (now.other + k))) now.k;
+  };
+}
+
+abbrev pub without : goal.without-given {0}
+without = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.line.now;
+    long : length now.out ≡ now.k;
+    done : (k : ℕ) → k < now.k → tables.number (tables.item now.out k)
+      ≡ specs.without (λ k. tables.number (tables.item now.lines.now (now.from + k))) (λ k. tables.number (tables.item now.line.now k)) (length now.line.now) k;
+  };
+}
+
+abbrev pub cleared : goal.cleared-given {0}
+cleared = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.count;
+    long : length now.out ≡ length now.args.line;
+  };
+}
+
+abbrev pub axis : goal.axis-given {0}
+axis = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.size;
+    long : length now.out ≡ now.k;
+  };
+}
+
+abbrev pub filled : goal.filled-given {0}
+filled = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.kept * now.width;
+    long : length now.out ≡ now.k;
+    same : (k : ℕ) → k < now.k → tables.item now.out k ≡ tables.item now.lines.now k;
+  };
+  loop-count = λ now. record {
+    inside : now.count ≤ now.size;
+    long : length now.out ≡ now.count * now.width;
+    more : now.kept ≤ now.count;
+    same : (k : ℕ) → k < now.kept * now.width → tables.item now.out k ≡ tables.item now.lines.now k;
+  };
+}
+
+abbrev pub upright : goal.upright-given {0}
+upright = record {
+  loop-p = λ now. record {
+    inside : now.p ≤ now.size;
+    done : specs.Orthonormal now.p now.width (λ j k. tables.number (tables.item now.lines.now (j * now.width + k)));
+  };
+  loop-q = λ now. record {
+    inside : now.q ≤ suc now.p;
+    done : (q : ℕ) → q < now.q
+      → le (abs (sub binary64 (specs.paired (λ k. tables.number (tables.item now.lines.now (q * now.width + k))) (λ k. tables.number (tables.item now.lines.now (now.p * now.width + k))) now.width)
+          (tables.unit q now.p))) (specs.slack now.width) ≡ true;
   };
 }

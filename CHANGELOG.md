@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add [`Svd::complete`](API.md#singular-values), which gives both sides a
+  whole orthonormal basis when some singular values are zero. `Svd::new`
+  still leaves a column of zeros for each of them.
+
 - Approximate the [principal logarithm near identity](API.md#logarithm-near-the-identity)
   with `Schur::triangular_log` for an upper triangular Schur form with
   positive diagonal. See the [half-hour exchange](examples/half_step.rt).
