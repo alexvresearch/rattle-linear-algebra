@@ -75,6 +75,35 @@ basis-impl-Schur-log_2x2-returns-clause-told known error is =
           , known.transpose.ensures.value
           , known.root_product.ensures.told error is ))
 
+pub basis-impl-Schur-log_3x3-returns-in_err-left-clause-told :
+    goal.basis-impl-Schur-log_3x3-returns-in_err-left-clause-told-goal
+basis-impl-Schur-log_3x3-returns-in_err-left-clause-told known error is =
+    let log = known.in_ok-log.field-0 in
+    inr (log, known.mixed_log-log.ensures.log log known.in_ok-log.is,
+      inl (known.root_product-left.ensures.told error (known.in_err-left.is ∙ is)))
+
+pub basis-impl-Schur-log_3x3-returns-clause-log :
+    goal.basis-impl-Schur-log_3x3-returns-clause-log-goal
+basis-impl-Schur-log_3x3-returns-clause-log known it is =
+    let log = known.in_ok-log.field-0 in
+    let left = known.in_ok-left.field-0 in
+    ( log, left, known.transpose.result
+    , known.mixed_log-log.ensures.log log known.in_ok-log.is
+    , known.root_product-left.ensures.product left known.in_ok-left.is
+    , known.transpose.ensures.value
+    , known.root_product.ensures.product it is )
+
+pub basis-impl-Schur-log_3x3-returns-clause-told :
+    goal.basis-impl-Schur-log_3x3-returns-clause-told-goal
+basis-impl-Schur-log_3x3-returns-clause-told known error is =
+    let log = known.in_ok-log.field-0 in
+    let left = known.in_ok-left.field-0 in
+    inr (log, known.mixed_log-log.ensures.log log known.in_ok-log.is,
+      inr ( left, known.transpose.result
+          , known.root_product-left.ensures.product left known.in_ok-left.is
+          , known.transpose.ensures.value
+          , known.root_product.ensures.told error is ))
+
 pub basis-settled_matrix-loop-j-preserved : goal.basis-settled_matrix-loop-j-preserved-goal
 basis-settled_matrix-loop-j-preserved known =
     let old = known.loop-j.invariant in

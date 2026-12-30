@@ -1214,3 +1214,104 @@ SchurMixedFault form error = MixedFault form.t error
         (ProductFault form.z root error
           ⊎ ((left right : Matrix) × RootProduct form.z root left × BasisTranspose form.z right
             × ProductFault left right error)))
+
+-- Common scaling for a conjugate pair, scalar and coupling. For a
+-- leading scalar mixed_input has already transposed the pair.
+abbrev pub log_scale : Four → Way → Float
+log_scale input rhs =
+    let diagonal = greatest input.0 (abs input.1) in
+    let off = greatest (abs input.2) (abs input.3) in
+    greatest (greatest diagonal off) (greatest (abs rhs.0) (abs rhs.1))
+
+abbrev pub log_component : Float → Float → Bool
+log_component x m =
+    eq x nought || le (number (of_bits binary64 4008604054463141788)) (div binary64 (abs x) m)
+
+abbrev pub log_window : Four → Way → Float → Float → Float → Bool
+log_window input rhs w theta m =
+    let floor = number (of_bits binary64 4562146422526312448) in
+    let scalar = le (number (of_bits binary64 4503599627370496)) input.0
+          && le floor (div binary64 input.0 m) in
+    let pair = (resolved_log w theta && le floor (div binary64 w m))
+          && le (div binary64 w m) (number (of_bits binary64 4611686018427387904)) in
+    let kept = (log_component input.1 m && log_component rhs.0 m) && log_component rhs.1 m in
+    (scalar && pair) && kept
+
+abbrev pub log_shift : Four → Float → Four
+log_shift input m =
+    (sub binary64 (div binary64 input.1 m) (div binary64 input.0 m),
+     div binary64 input.2 m, div binary64 input.3 m, one)
+
+abbrev pub log_blocks : Four → Float → Float → Float → Four
+log_blocks input w theta m =
+    let factor = div binary64 theta (div binary64 w m) in
+    (log_positive input.0, log_radius input.1 w,
+     mul binary64 (div binary64 input.2 m) factor, mul binary64 (div binary64 input.3 m) factor)
+
+abbrev pub log_force : Four → Float → Float → Four → Way → Way
+log_force input w m logs rhs =
+    let delta = sub binary64 (log_radius (div binary64 input.1 m) (div binary64 w m))
+                  (log_positive (div binary64 input.0 m)) in
+    let f = div binary64 rhs.0 m in
+    let g = div binary64 rhs.1 m in
+    (add binary64 (mul binary64 delta f) (mul binary64 logs.2 g),
+     add binary64 (mul binary64 logs.3 f) (mul binary64 delta g))
+
+abbrev pub log_coupling : Matrix → Way
+log_coupling t = mixed_rhs (cells 3 t.values) (layout_three t).2
+
+abbrev pub log_magnitude : Matrix → Float
+log_magnitude t = log_scale (mixed_data t) (log_coupling t)
+
+abbrev pub mixed_angle : Matrix → Float
+mixed_angle t = pair_angle (mixed_data t).1 (layout_three t).3
+
+abbrev pub log_in_range : Matrix → Bool
+log_in_range t = log_window (mixed_data t) (log_coupling t) (layout_three t).3 (mixed_angle t) (log_magnitude t)
+
+abbrev pub log_coeff : Matrix → Four
+log_coeff t = log_shift (mixed_data t) (log_magnitude t)
+
+abbrev pub log_separated : Matrix → Bool
+log_separated t = le (number (of_bits binary64 4517110426252607488)) (mixed_determinant (log_coeff t))
+
+abbrev pub MixedLogReady : Matrix → Type 0
+MixedLogReady t = MixedPositive t × (log_in_range t ≡ true) × (log_separated t ≡ true)
+
+abbrev pub MixedLogTable : Matrix → Matrix → Type 0
+MixedLogTable t =
+    let m = log_magnitude t in
+    let w = (layout_three t).3 in
+    let logs = log_blocks (mixed_data t) w (mixed_angle t) m in
+    let force = log_force (mixed_data t) w m logs (log_coupling t) in
+    let coeff = log_coeff t in
+    MixedMatrix (layout_three t).2 logs (mixed_solve coeff (mixed_determinant coeff) force)
+
+abbrev pub MixedLog : Matrix → Matrix → Type 0
+MixedLog t out =
+    (OrderThree t × Finite t.values × ((layout_three t).0 ≡ true) × ((layout_three t).1 ≡ false)
+        × TriangularLog t out)
+    ⊎ (MixedLogReady t × MixedLogTable t out × Finite out.values)
+
+abbrev pub MixedLogFault : Matrix → Error → Type 0
+MixedLogFault t error =
+    ((error ≡ Shape) × ((t.height ≢ 3) ⊎ (t.width ≢ 3)))
+    ⊎ (OrderThree t × Broken t.values × (error ≡ NonFinite))
+    ⊎ (OrderThree t × Finite t.values × ((layout_three t).0 ≡ false) × (error ≡ Shape))
+    ⊎ (OrderThree t × Finite t.values × ((layout_three t).0 ≡ true) × ((layout_three t).1 ≡ false)
+        × LogFault t error)
+    ⊎ (MixedPair t × (lt nought (mixed_data t).0 ≡ false) × (error ≡ NotPositive))
+    ⊎ (MixedPositive t × (log_in_range t ≡ false) × (error ≡ NoConvergence))
+    ⊎ (MixedPositive t × (log_in_range t ≡ true) × (log_separated t ≡ false) × (error ≡ NoConvergence))
+    ⊎ (MixedLogReady t × (error ≡ NonFinite) × ((out : Matrix) × MixedLogTable t out × Broken out.values))
+
+abbrev pub SchurMixedLog : basis-Schur → Matrix → Type 0
+SchurMixedLog form out = (log left right : Matrix) × MixedLog form.t log
+    × RootProduct form.z log left × BasisTranspose form.z right × RootProduct left right out
+
+abbrev pub SchurMixedLogFault : basis-Schur → Error → Type 0
+SchurMixedLogFault form error = MixedLogFault form.t error
+    ⊎ ((log : Matrix) × MixedLog form.t log ×
+        (ProductFault form.z log error
+          ⊎ ((left right : Matrix) × RootProduct form.z log left × BasisTranspose form.z right
+            × ProductFault left right error)))

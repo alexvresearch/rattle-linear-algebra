@@ -46,6 +46,7 @@ case "${1-example}" in
         compile spectra/tests/pair_log.rt
         for name in $names; do compile "$name/tests/main.rt"; done
         compile spectra/tests/mixed_root.rt
+        compile spectra/tests/mixed_log.rt
         compile pivots/tests/exponential.rt
         compile spectra/tests/logarithm.rt
         ;;

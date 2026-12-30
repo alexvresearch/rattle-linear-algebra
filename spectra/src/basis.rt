@@ -573,6 +573,92 @@ fn mixed_table(t: &Matrix) -> Result<Matrix, Error>
     Ok(root)
 }
 
+// Scale the whole mixed form, including the coupling F. A leading
+// scalar uses the transposed system prepared by mixed_input.
+fn log_scale(input: Four, rhs: Way) -> Float
+    ensures { result ≡ specs.log_scale input rhs }
+{
+    let diagonal = input.0.max(input.1.abs());
+    let off = input.2.abs().max(input.3.abs());
+    diagonal.max(off).max(rhs.0.abs().max(rhs.1.abs()))
+}
+
+// An exact zero is harmless. Refuse a nonzero component that would
+// lose too much exponent range when the whole form is scaled.
+fn log_component(x: Float, m: Float) -> bool
+    ensures { result ≡ specs.log_component x m }
+{
+    x == float(0.) || float(1e-40) <= x.abs() / m
+}
+
+// Keep the frequency and scalar away from zero in the scaled problem.
+// This also limits the growth of the off-diagonal logarithm entries.
+fn log_window(input: Four, rhs: Way, w: Float, theta: Float, m: Float) -> bool
+    ensures { result ≡ specs.log_window input rhs w theta m }
+{
+    let floor = float(0.0009765625);
+    let scalar = float(2.2250738585072014e-308) <= input.0 && floor <= input.0 / m;
+    let pair = resolved_log(w, theta) && floor <= w / m && w / m <= float(2.);
+    let kept = log_component(input.1, m) && log_component(rhs.0, m) && log_component(rhs.1, m);
+    scalar && pair && kept
+}
+
+fn log_shift(input: Four, m: Float) -> Four
+    ensures { result ≡ specs.log_shift input m }
+{
+    // mixed_solve divides the right side by the fourth entry. Here
+    // the right side is already scaled before the matrix-vector product.
+    (input.1 / m - input.0 / m, input.2 / m, input.3 / m, float(1.))
+}
+
+fn log_blocks(input: Four, w: Float, theta: Float, m: Float) -> Four
+    ensures { result ≡ specs.log_blocks input w theta m }
+{
+    let factor = theta / (w / m);
+    (log_positive(input.0), log_radius(input.1, w),
+     (input.2 / m) * factor, (input.3 / m) * factor)
+}
+
+// (log B - log s I)(F/m). Cancel the common log m analytically
+// before subtracting the two diagonal logarithms.
+fn log_force(input: Four, w: Float, m: Float, logs: Four, rhs: Way) -> Way
+    ensures { result ≡ specs.log_force input w m logs rhs }
+{
+    let delta = log_radius(input.1 / m, w / m) - log_positive(input.0 / m);
+    let f = rhs.0 / m;
+    let g = rhs.1 / m;
+    (delta * f + logs.2 * g, logs.3 * f + delta * g)
+}
+
+// The off-diagonal block follows from commutation of T with log T.
+// Solve ((B - sI)/m)X = (log B - log s I)(F/m).
+fn mixed_log(t: &Matrix) -> Result<Matrix, Error>
+    ensures log { (it : _) → result ≡ Ok it → specs.MixedLog t.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.MixedLogFault t.now error }
+{
+    if t.rows() != 3 || t.cols() != 3 { return Err(Error::Shape); }
+    let values = t.data();
+    if !finite_input(values) { return Err(Error::NonFinite); }
+    let shape = mixed_shape(values);
+    if !shape.0 { return Err(Error::Shape); }
+    if !shape.1 { return log_triangle(t); }
+    let input = mixed_input(values, shape.2);
+    if !(float(0.) < input.0) { return Err(Error::NotPositive); }
+    let rhs = mixed_rhs(values, shape.2);
+    let m = log_scale(input, rhs);
+    let theta = pair_angle(input.1, shape.3);
+    if !log_window(input, rhs, shape.3, theta, m) { return Err(Error::NoConvergence); }
+    let coeff = log_shift(input, m);
+    let det = mixed_determinant(coeff);
+    if !(float(9.5367431640625e-7) <= det) { return Err(Error::NoConvergence); }
+    let logs = log_blocks(input, shape.3, theta, m);
+    let force = log_force(input, shape.3, m, logs, rhs);
+    let solution = mixed_solve(coeff, det, force);
+    let out = mixed_matrix(shape.2, logs, solution);
+    if !finite_input(out.data()) { return Err(Error::NonFinite); }
+    Ok(out)
+}
+
 impl Schur {
     /// Reduce to Hessenberg form, then sweep at most `budget` times.
     pub fn new(matrix: &Matrix, budget: usize) -> Result<Self, Error>
@@ -648,6 +734,19 @@ impl Schur {
         ensures told { (error : _) → result ≡ Err error → specs.SchurPairLogFault self.now error }
     {
         let log = block_log(&self.t)?;
+        let left = root_product(&self.z, &log)?;
+        root_product(&left, &self.z.transpose())
+    }
+
+    /// Approximate the principal logarithm in the original basis for order
+    /// three. Accept a separated conjugate pair and positive scalar in either
+    /// order or the domain of triangular_log. An unsafe scale, angle or
+    /// shifted determinant gives NoConvergence.
+    pub fn log_3x3(&self) -> Result<Matrix, Error>
+        ensures log { (it : _) → result ≡ Ok it → specs.SchurMixedLog self.now it }
+        ensures told { (error : _) → result ≡ Err error → specs.SchurMixedLogFault self.now error }
+    {
+        let log = mixed_log(&self.t)?;
         let left = root_product(&self.z, &log)?;
         root_product(&left, &self.z.transpose())
     }

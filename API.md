@@ -31,6 +31,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form), [order two](#square-root-at-order-two) and [order three](#square-root-at-order-three) | `Schur` |
 | Unreleased | [Logarithm near the identity](#logarithm-near-the-identity) | `Schur` |
 | Unreleased | [Two-state logarithm](#two-state-logarithm) | `Schur::log_2x2` |
+| Unreleased | [Three-state logarithm](#three-state-logarithm) | `Schur::log_3x3` |
 | main | [Real matrix exponential](#real-matrix-exponential) | `matrix_exp` |
 
 A shared type can gain methods on main. For example, both versions have
@@ -831,6 +832,47 @@ series. Two half-angle steps reduce atan. Both use 18 odd terms.
 
 ```sh
 ./run examples/schur_log.rt | python3 benches/schur_log.py
+```
+
+### Three-state logarithm
+
+`Schur::log_3x3(&self) -> Result<Matrix, Error>` (unreleased) approximates
+the real principal logarithm in the original basis. For a unit-time
+transition, recover the continuous generator and check the round trip.
+
+```rust
+let a = Matrix::new(3, 3, vec![0.25, 1., 0.5, 0., 0.5, 0.25, 0., -0.125, 0.5]).unwrap();
+let generator = Schur::new(&a, 120).unwrap().log_3x3().unwrap();
+let rebuilt = matrix_exp(&generator).unwrap();
+assert!(rebuilt.subtract(&a).unwrap().norm() < 2e-11);
+```
+
+When a conjugate block B precedes a positive scalar s, the missing column
+X solves `(B − sI) X = (log B − log(s) I) F`, where F is the coupling.
+For a leading scalar, transpose the row equation. Both sides are scaled
+by the largest absolute entry m of the Schur form. The solver computes
+the difference of the diagonal logarithms using B/m and s/m to cancel
+the common log m before rounding.
+
+Other orders give `Shape`. Three real eigenvalues use the
+[near-identity domain](#logarithm-near-the-identity). A nonpositive real
+eigenvalue gives `NotPositive`. The mixed solve uses the
+[two-state angle checks](#two-state-logarithm) and gives `NoConvergence`
+outside the following conservative range, even if a logarithm exists.
+
+- The scalar s is normal. Both s/m and the imaginary magnitude w/m are
+  at least 2⁻¹⁰. The latter is checked against an upper bound of 2.
+- Each nonzero coupling entry and nonzero diagonal of B has magnitude
+  at least 1e−40 after scaling.
+- The computed determinant of the scaled shifted block is at least 2⁻²⁰.
+
+Nonfinite output gives `NonFinite`. The [contract](spectra/specs/Lib.antt)
+specifies rounded operations and error paths without an accuracy guarantee.
+Compare the [example](examples/schur_mixed_log.rt) with SciPy and check
+both coupling orientations independently.
+
+```sh
+./run examples/schur_mixed_log.rt | python3 benches/schur_mixed_log.py
 ```
 
 ### Isolated Hessenberg blocks
