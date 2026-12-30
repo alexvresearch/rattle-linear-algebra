@@ -29,6 +29,17 @@ add_four = record {
   };
 }
 
+abbrev pub add_seven : goal.add_seven-given {0}
+add_seven = record {
+  loop-j = λ now. record {
+    long : length now.line.old ≡ length now.args.line.old;
+    inside : now.j ≤ length now.args.line.old;
+    done : (k : ℕ) → k < now.j → specs.number (specs.item now.line.old k)
+      ≡ specs.added_seven (specs.item now.args.line.old k) now.args.by (λ m. specs.item now.rows.now (m * length now.args.line.old + k));
+    rest : (k : ℕ) → now.j ≤ k → specs.item now.line.old k ≡ specs.item now.args.line.old k;
+  };
+}
+
 abbrev pub impl-Matrix-identity : goal.impl-Matrix-identity-given {0}
 impl-Matrix-identity = record {
   loop-i = λ now. record {
@@ -61,6 +72,12 @@ impl-Matrix-multiply = record {
       (specs.product (specs.cell now.self.now) (specs.cell now.other.now) now.self.now.width) now.i 0 now.out;
   };
   loop-self = λ now. record {
+    inside : now.k ≤ now.self.now.width;
+    long : length now.line ≡ now.other.now.width;
+    done : (j : ℕ) → j < now.other.now.width → specs.number (specs.item now.line j)
+      ≡ specs.product (specs.cell now.self.now) (specs.cell now.other.now) now.k now.i j;
+  };
+  loop-self-2 = λ now. record {
     inside : now.k ≤ now.self.now.width;
     long : length now.line ≡ now.other.now.width;
     done : (j : ℕ) → j < now.other.now.width → specs.number (specs.item now.line j)

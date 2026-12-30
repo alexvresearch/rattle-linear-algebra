@@ -66,6 +66,16 @@ added_four total by row =
         (mul binary64 (number by.2) (number (row 2))))
       (mul binary64 (number by.3) (number (row 3)))
 
+-- Continue from the rounded fourth sum without regrouping the last three terms.
+abbrev pub added_seven : Float → (Float × Float × Float × Float × Float × Float × Float) → (ℕ → Float) → Float
+added_seven total by row =
+    let first = added_four total (by.0, by.1, by.2, by.3) row in
+    add binary64
+      (add binary64
+        (add binary64 first (mul binary64 (number by.4) (number (row 4))))
+        (mul binary64 (number by.5) (number (row 5))))
+      (mul binary64 (number by.6) (number (row 6)))
+
 -- Row `i` of the left times column `j` of the right, over the first `count` terms.
 abbrev pub product : Grid → Grid → ℕ → Grid
 product left right zero i j = nought

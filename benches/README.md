@@ -1,5 +1,7 @@
 # Benchmarks
 
+[Seven-term and four-term matrix updates on one CPU](dense-seven.md)
+
 [Dense products and Cholesky on one CPU](dense.md)
 
 [Row-tiled products and single-column updates](../examples/tiles/row_benchmark/README.md)
