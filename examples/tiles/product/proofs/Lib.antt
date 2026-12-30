@@ -17,6 +17,15 @@ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from native.List use get_elem?-eq-get_or
 from std.Path use sym
 
+use Rattle.product.specs as specs
+from Rattle.matrices.specs use item
+from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from native.List use length, length-append, get_or-append, get_or-append_right
+from std.List use ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, ◌∙◌
+
 -- Preserve the exact index while passing from each closure's return
 -- witness to the product of that row interval.
 project : {U : Type 0} (P Q : ℕ → U → Type 0) (i end : ℕ) (outputs : List U)
@@ -77,3 +86,85 @@ update-returns-clause-ordered it = λ tiles success.
         (subst (λ stop. Counted post 0 stop it.map_range.result) end
           (project _ post 0 (max 0 n) it.map_range.result
             it.map_range.ensures.value (λ i out witness. witness.lower))))
+
+pub concatenate-returns : goal.concatenate-returns-goal
+concatenate-returns it =
+    let top = it.args.top.now in
+    let bottom = it.args.bottom.now in
+    let first = all_equal same-number _ _ it.to_vec-data.ensures.value in
+    let last = all_equal same-number _ _ it.extend_from_slice.ensures.value.1 in
+    let same : it.borrow-extend_from_slice.new ≡ top ++ bottom =
+      it.extend_from_slice.ensures.value.2
+        ∙ ap₂ (λ x y. x ++ y) first last in
+    (same, ap length same ∙ length-append top bottom)
+
+pub leading-loop-i-preserved : goal.leading-loop-i-preserved-goal
+leading-loop-i-preserved it =
+    let old = it.loop-i.invariant in
+    let line = it.loop-i.line in
+    let i = it.loop-i.i in
+    let q = it.quotient.result in
+    let pushed = it.push.ensures.value in
+    let next = it.i.is in
+    let size : length (line ++ q ∷ []) ≡ length line + 1 = length-append line (q ∷ []) in
+    record {
+      inside = grind default_tactic;
+      long = ap length pushed ∙ size ∙ omega only (old.long, next);
+      done = λ j less.
+        let which : (j < i) ⊎ (j ≡ i) = omega only (next, less) in
+        ap (λ xs. number (item xs j)) pushed ∙ elim which [
+          | inl earlier ↦ ap number (get_or-append line (q ∷ []) nought j (omega only (old.long, earlier))) ∙ old.done j earlier
+          | inr same ↦
+            let offset : j - length line ≡ 0 = omega only (old.long, same) in
+            ap number (get_or-append_right line (q ∷ []) nought j (omega only (old.long, same))
+              ∙ ap (item (q ∷ [])) offset) ∙ it.quotient.ensures.value
+              ∙ ap (specs.below it.args.a.now it.plain-root.result) (sym same)
+        ];
+    }
+
+pub assemble-returns : goal.assemble-returns-goal
+assemble-returns it =
+    (grind default_tactic, grind default_tactic,
+      (it.args.split, it.args.top, it.args.bottom,
+       grind default_tactic, grind default_tactic, grind default_tactic, grind default_tactic))
+
+-- Only this transition can extend the packed factor. Its witnesses include
+-- both the old square and the entire result of the joined update.
+pub cholesky-loop-k-preserved : goal.cholesky-loop-k-preserved-goal
+cholesky-loop-k-preserved it =
+    let old = it.loop-k.invariant in
+    let column = it.in_ok-column.field-0 in
+    let k = it.loop-k.k in
+    let next : it.k.result ≡ suc k = omega only it.k.is in
+    let size : length (it.loop-k.columns ++ column ∷ []) ≡ length it.loop-k.columns + 1 =
+      length-append it.loop-k.columns (column ∷ []) in
+    record {
+      inside = grind default_tactic;
+      height = grind default_tactic;
+      square = grind default_tactic;
+      long = ap length it.push.ensures.value ∙ size ∙ omega only (old.long, next);
+      done = subst (λ step. specs.Prefix it.args.input step it.borrow-push.new it.assemble-next.result) (sym next)
+        (it.loop-k.columns, it.loop-k.a, it.trailing-tail.result, column.0, column.1,
+         old.done, old.height, old.square, grind default_tactic,
+         it.leading-column.ensures.accepted column it.in_ok-column.is,
+         it.trailing-tail.ensures.value, grind default_tactic, it.push.ensures.value);
+    }
+
+pub cholesky-returns-clause-completed : goal.cholesky-returns-clause-completed-goal
+cholesky-returns-clause-completed it out success =
+    let old = it.loop-k.invariant in
+    let all : it.loop-k.k ≡ it.args.input.height = grind default_tactic in
+    let same : it.loop-k.columns ≡ out = grind default_tactic in
+    (grind default_tactic, grind default_tactic,
+      (it.loop-k.a, grind default_tactic, grind default_tactic,
+       subst (λ xs. specs.Prefix it.args.input it.args.input.height xs it.loop-k.a) same
+         (subst (λ k. specs.Prefix it.args.input k it.loop-k.columns it.loop-k.a) all old.done)))
+
+pub cholesky-returns-in_err-column-clause-refused : goal.cholesky-returns-in_err-column-clause-refused-goal
+cholesky-returns-in_err-column-clause-refused it error same =
+    let old = it.loop-k.invariant in
+    let bad = it.leading-column.ensures.rejected it.in_err-column.field-0 it.in_err-column.is in
+    let equal : it.in_err-column.field-0 ≡ error = grind only same in
+    inr (sym equal ∙ bad.0, grind default_tactic,
+      (it.loop-k.k, it.loop-k.columns, it.loop-k.a,
+       grind default_tactic, old.done, old.height, old.square, bad.1))

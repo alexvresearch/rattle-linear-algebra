@@ -6,6 +6,12 @@ from Rattle.matrices.specs use number
 from Rattle.matrices.specs.Cells use Filled
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 
+use Rattle.product.specs as specs
+from Rattle.matrices.specs use item
+from native.List use length
+from Prim.Native.Nat use ℕ, ◌<◌
+from std.Path use ◌≡◌
+
 abbrev pub block : goal.block-given {0}
 block = record {
   loop-i = λ now. record {
@@ -15,5 +21,25 @@ block = record {
   loop-j = λ now. record {
     inside : now.j ≤ now.a.now.width;
     done : Filled now.a.now.width number (updated now.a.now now.column.now now.start) now.i now.j now.out;
+  };
+}
+
+abbrev pub leading : goal.leading-given {0}
+leading = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.a.now.height - 1;
+    long : length now.line ≡ now.i;
+    done : (j : ℕ) → j < now.i → number (item now.line j) ≡ specs.below now.a.now now.root j;
+  };
+}
+
+abbrev pub cholesky : goal.cholesky-given {0}
+cholesky = record {
+  loop-k = λ now. record {
+    inside : now.k ≤ now.args.input.height;
+    height : now.a.height ≡ now.args.input.height - now.k;
+    square : now.a.width ≡ now.a.height;
+    long : length now.columns ≡ now.k;
+    done : specs.Prefix now.args.input now.k now.columns now.a;
   };
 }

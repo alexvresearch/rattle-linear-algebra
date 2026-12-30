@@ -89,6 +89,20 @@ fn factor(pool: &Pool, input: Matrix, grain: usize) {
     assert_eq!(a.rows(), 0);
 }
 
+fn complete(pool: &Pool, a: Matrix) {
+    let serial = Cholesky::new(&a).unwrap();
+    let n = a.rows();
+    let columns = product::cholesky(pool, a).unwrap();
+    assert_eq!(columns.len(), n);
+    for j in 0..n {
+        assert_eq!(columns[j].0.to_bits(), serial.data()[j * n + j].to_bits());
+        assert_eq!(columns[j].1.len(), n - j - 1);
+        for i in j + 1..n {
+            assert_eq!(columns[j].1[i - j - 1].to_bits(), serial.data()[i * n + j].to_bits());
+        }
+    }
+}
+
 fn panels(pool: &Pool) {
     // Dense, strictly diagonally dominant. The first 11 remaining rows
     // split into 4, 4 and 3 with grain 3 and more than one worker.
@@ -98,6 +112,19 @@ fn panels(pool: &Pool) {
             data.push(if i == j { 17. } else if (i + j) % 3 == 0 { -0.75 } else { 1. });
         }
     }
+    complete(pool, Matrix::new(12, 12, data.clone()).unwrap());
+    complete(pool, Matrix::identity(0).unwrap());
+    complete(pool, Matrix::identity(1).unwrap());
+    complete(pool, Matrix::new(2, 2, vec![4., f64::NAN, -2., 5.]).unwrap());
+    let wide = Matrix::new(0, usize::MAX, vec![]).unwrap();
+    assert_eq!(product::cholesky(pool, wide).unwrap_err(), Error::Shape);
+    for bad in [0., -0., -1., f64::NAN, f64::INFINITY] {
+        let first = Matrix::new(1, 1, vec![bad]).unwrap();
+        assert_eq!(product::cholesky(pool, first).unwrap_err(), Error::NotPositive);
+    }
+    // The third diagonal is positive before both previous updates.
+    let late = Matrix::new(3, 3, vec![1., 0., 0., 0., 1., 0., 1., 1., 2.]).unwrap();
+    assert_eq!(product::cholesky(pool, late).unwrap_err(), Error::NotPositive);
     for grain in [0usize, 3, usize::MAX] {
         factor(pool, Matrix::new(12, 12, data.clone()).unwrap(), grain);
     }
@@ -156,6 +183,7 @@ fn main() {
         let tiles = product::multiply(&pool, &two, &MatrixView::new(&wide), usize::MAX).unwrap();
         assert_eq!(tiles, vec![(0, Err(Error::Shape))]);
     }
+    println!("complete tiled Cholesky matches serial at budgets 1, 2 and 4");
     println!("Cholesky panels match serial factors at budgets 1, 2 and 4");
     println!("row tiles match serial dot products at budgets 1, 2 and 4");
 }

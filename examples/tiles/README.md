@@ -56,6 +56,34 @@ tiles and the input square. The example favors an explicit barrier over
 in-place storage. The update contract covers one step. Pivot selection,
 assembly and the outer factorization loop are tested in the executable.
 
+## Factor a complete square
+
+For an owned matrix, `product::cholesky(&pool, matrix)` returns packed
+columns of the lower triangle. In column `j`, the first value is the
+diagonal and the vector holds rows `j + 1` through `n - 1`. Cells above
+the diagonal are implicitly zero. The upper input triangle does not
+affect these entries. A nonsquare input returns `Error::Shape`. A zero,
+negative or nonfinite pivot returns `Error::NotPositive`, including a
+pivot that fails after several successful columns. The empty square
+produces no columns.
+
+The [contract](product/specs/Lib.antt) records the sequence of squares.
+Each step checks its pivot, computes the binary64 square root and divides
+the remaining column by it. Parallel splits the trailing square into two
+row intervals. The pool joins their independent updates before the next
+square is assembled in row order. This fixed split permits at most two
+jobs at once even when the pool budget is four. The single-step
+`update` above remains available for grain-controlled partitioning.
+
+For an active square of side `s` and `m = s - 1`, the old square uses
+`s²` floats. The extracted tail, two tiles together and assembled result
+use at most `3m²` more live elements. Completed columns including the
+new column hold at most `n(n+1)/2` floats in total. These logical counts
+exclude vector capacity, allocator overhead, worker stacks and scheduler
+storage. Across all pivots the workers update the sum of `m²` cells for
+`m` from zero through `n - 1`. Copying and arithmetic are both cubic.
+Whole-factor speedup, crossover size and peak memory remain unmeasured.
+
 ## Build and compare
 
 Start in a fresh directory with a [bootstrapped compiler](../../docs/install.md#use-a-compiler-that-you-built)
@@ -80,14 +108,14 @@ timeout 120s ./bazel-bin/check/check
 Expected output
 
 ```text
+complete tiled Cholesky matches serial at budgets 1, 2 and 4
 Cholesky panels match serial factors at budgets 1, 2 and 4
 row tiles match serial dot products at budgets 1, 2 and 4
 ```
 
 Build `//product:product` explicitly to check the [AnTT contract](product/specs/Lib.antt).
 It specifies each tile's offset, shape, arithmetic and errors in the
-ordered result. Both direct calls to the
-Threads pool use partial correctness. Their guarantees
+ordered result. Direct calls to the Threads pool use partial correctness. Their guarantees
 apply when the pool returns. They say nothing about termination, worker
 availability, speedup or error relative to exact real arithmetic.
 

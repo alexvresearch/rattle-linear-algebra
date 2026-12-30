@@ -15,6 +15,15 @@ from native.List use length
 from std.List use List
 from std.Logic use ◌⊎◌
 
+from Prim.Native.Nat use suc, zero, ◌<◌
+from Rattle.matrices.types.Error use NotPositive
+from Rattle.matrices.specs use nought
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from RattleIeee.Arithmetic use div, sqrt
+from RattleIeee.Compare use lt
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use [], ◌∷◌, ◌++◌
+
 abbrev pub Mismatch : MatrixView → MatrixView → Error → Type 0
 Mismatch left right error = (error ≡ Shape) × (left.width ≢ right.height)
 
@@ -56,3 +65,70 @@ Panel a column parts i output =
     let stop = boundary a.height parts (i + 1) in
     (output.0 ≡ start) × (start ≤ stop) × (stop ≤ a.height)
       × Holds (stop - start) a.width number (updated a column start) output.1
+
+abbrev pub pivot : Matrix → Bool
+pivot a = lt nought (cell a 0 0) && is_finite (cell a 0 0)
+
+abbrev pub below : Matrix → Float → ℕ → Float
+below a root i = div binary64 (number (cell a (i + 1) 0)) (number root)
+
+abbrev pub Column : Matrix → Float → List Float → Type 0
+Column a root line =
+    (pivot a ≡ true) × (number root ≡ sqrt binary64 (number (cell a 0 0)))
+    × (length line ≡ a.height - 1)
+    × ((i : ℕ) → i < length line → number (item line i) ≡ below a root i)
+
+abbrev pub Tail : Matrix → Matrix → Type 0
+Tail a tail = Holds (a.height - 1) (a.height - 1) (λ x. x)
+    (λ i j. cell a (1 + i) (1 + j)) tail
+
+abbrev pub Half : Matrix → List Float → ℕ → ℕ → Result Matrix Error → Type 0
+Half a line lo hi result =
+    ((tile : Matrix) → result ≡ Ok tile →
+        Holds (hi - lo) a.width number (updated a line lo) tile)
+    × ((error : Error) → result ≡ Err error →
+        ((a.height ≢ length line) ⊎ ((a.width ≢ length line) ⊎ ((hi < lo) ⊎ (a.height < hi)))))
+
+-- Each interval is updated from the same immutable tail. Concatenation
+-- preserves row order and both tiles have to exist before the next pivot.
+abbrev pub Assembled : Matrix → List Float → Matrix → Type 0
+Assembled tail line next =
+    (next.height ≡ tail.height) × (next.width ≡ tail.width)
+    × ((split : ℕ) × (top bottom : Matrix) × (split ≤ tail.height)
+       × Holds split tail.width number (updated tail line 0) top
+       × Holds (tail.height - split) tail.width number (updated tail line split) bottom
+       × (next.values ≡ top.values ++ bottom.values))
+
+abbrev pub Columns : Type 0
+Columns = List (Float × List Float)
+
+-- Trace the actual prior square, rather than an ideal real-valued factor.
+abbrev pub Prefix : Matrix → ℕ → Columns → Matrix → Type 0
+Prefix input zero out next = (out ≡ []) × (next ≡ input)
+Prefix input (suc k) out next =
+    (prior : Columns) × (a tail : Matrix) × (root : Float) × (line : List Float)
+    × Prefix input k prior a
+    × (a.height ≡ input.height - k) × (a.width ≡ a.height) × (0 < a.height)
+    × Column a root line × Tail a tail × Assembled tail line next
+    × (out ≡ prior ++ (root, line) ∷ [])
+
+abbrev pub Complete : Matrix → Columns → Type 0
+Complete input out =
+    (input.height ≡ input.width) × (length out ≡ input.height)
+    × ((last : Matrix) × (last.height ≡ 0) × (last.width ≡ 0)
+       × Prefix input input.height out last)
+
+abbrev pub Refused : Matrix → Error → Type 0
+Refused input error =
+    ((error ≡ Shape) × (input.height ≢ input.width))
+    ⊎ ((error ≡ NotPositive) × (input.height ≡ input.width)
+       × ((k : ℕ) × (prior : Columns) × (a : Matrix)
+          × (k < input.height) × Prefix input k prior a
+          × (a.height ≡ input.height - k) × (a.width ≡ a.height)
+          × (pivot a ≡ false)))
+
+abbrev pub Failed : Matrix → Error → Type 0
+Failed a error = (error ≡ NotPositive) × (pivot a ≡ false)
+
+abbrev pub Joined : List Float → List Float → List Float → Type 0
+Joined top bottom cells = (cells ≡ top ++ bottom) × (length cells ≡ length top + length bottom)

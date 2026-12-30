@@ -121,3 +121,116 @@ pub fn update(pool: &Pool, a: &Matrix, column: &[f64], grain: usize)
         (start, block(a, column, start, stop))
     }))
 }
+
+fn quotient(a: &Matrix, root: f64, i: usize) -> f64
+    requires inside { (i + 1 < a.now.height) × (a.now.width ≡ a.now.height) }
+    ensures { tables.number result ≡ specs.below a.now root i }
+    panics_only_if { ⊥ }
+{
+    let x = read(a.data(), (i + 1) * a.cols());
+    matrices::plain(MaybeNan::new(x) / MaybeNan::new(root))
+}
+
+fn leading(a: &Matrix) -> Result<(f64, Vec<f64>), Error>
+    requires square { (0 < a.now.height) × (a.now.width ≡ a.now.height) }
+    ensures accepted { (value : _) → result ≡ Ok value → specs.Column a.now value.0 value.1 }
+    ensures rejected { (error : _) → result ≡ Err error → specs.Failed a.now error }
+    panics_only_if { ⊥ }
+{
+    let pivot = read(a.data(), 0);
+    if !(pivot > 0.0 && pivot.is_finite()) {
+        return Err(Error::NotPositive);
+    }
+    let root = matrices::plain(MaybeNan::new(pivot).sqrt());
+    let mut line = Vec::new();
+    let mut i = 0usize;
+    while i < a.rows() - 1 {
+        line.push(quotient(a, root, i));
+        i += 1;
+    }
+    Ok((root, line))
+}
+
+fn trailing(a: &Matrix) -> Matrix
+    requires square { (0 < a.now.height) × (a.now.width ≡ a.now.height) }
+    ensures { specs.Tail a.now result }
+    panics_only_if { ⊥ }
+{
+    let m = a.rows() - 1;
+    let Ok(view) = MatrixView::new(a).slice(1, 1, m, m) else { unreachable!() };
+    view.to_matrix()
+}
+
+// Pool::join requires each closure to accept any capture. Check the
+// borrowed interval locally, and rule out rejection at the join site.
+fn half(a: &Matrix, line: &[f64], lo: usize, hi: usize) -> Result<Matrix, Error>
+    ensures { specs.Half a.now line.now lo hi result }
+    panics_only_if { ⊥ }
+{
+    if a.rows() != line.len() || a.cols() != line.len() || lo > hi || hi > a.rows() {
+        return Err(Error::Shape);
+    }
+    Ok(block(a, line, lo, hi))
+}
+
+fn concatenate(top: &[f64], bottom: &[f64]) -> Vec<f64>
+    ensures { specs.Joined top.now bottom.now result }
+    panics_only_if { ⊥ }
+{
+    let mut data = top.to_vec();
+    data.extend_from_slice(bottom);
+    data
+}
+
+fn assemble(a: &Matrix, line: &[f64], split: usize, top: Matrix, bottom: Matrix) -> Matrix
+    requires inside { split ≤ a.now.height }
+    requires first { tables.Holds split a.now.width tables.number (specs.updated a.now line.now 0) top }
+    requires second { tables.Holds (a.now.height - split) a.now.width tables.number (specs.updated a.now line.now split) bottom }
+    ensures { specs.Assembled a.now line.now result }
+    panics_only_if { ⊥ }
+{
+    let data = concatenate(top.data(), bottom.data());
+    let Ok(out) = Matrix::new(a.rows(), a.cols(), data) else { unreachable!() };
+    out
+}
+
+/// Consume a square matrix and return the lower triangle by column.
+/// Each pair contains a diagonal entry and the cells strictly below it.
+#[partial]
+pub fn cholesky(pool: &Pool, input: Matrix) -> Result<Vec<(f64, Vec<f64>)>, Error>
+    ensures completed { (columns : _) → result ≡ Ok columns → specs.Complete input columns }
+    ensures refused { (error : _) → result ≡ Err error → specs.Refused input error }
+{
+    let n = input.rows();
+    if n != input.cols() {
+        return Err(Error::Shape);
+    }
+    let mut a = input;
+    let mut columns = Vec::new();
+    let mut k = 0usize;
+    while k < n {
+        let column = leading(&a)?;
+        let tail = trailing(&a);
+        let m = tail.rows();
+        let split = layout::bounds(m, 2, 0).1;
+        let square = &tail;
+        let line: &[f64] = &column.1;
+        let (first, second) = pool.join(
+            move ||
+                ensures { specs.Half square.now line.now 0 split result }
+                panics_only_if { ⊥ }
+            { half(square, line, 0, split) },
+            move ||
+                ensures { specs.Half square.now line.now split m result }
+                panics_only_if { ⊥ }
+            { half(square, line, split, m) },
+        );
+        let Ok(top) = first else { unreachable!() };
+        let Ok(bottom) = second else { unreachable!() };
+        let next = assemble(square, line, split, top, bottom);
+        a = next;
+        columns.push(column);
+        k += 1;
+    }
+    Ok(columns)
+}
