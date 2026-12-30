@@ -1,0 +1,103 @@
+// Appended to the original check executable. Each shape is symmetric,
+// strictly diagonally dominant and has nontrivial rounded multipliers.
+fn fixture(n: usize) -> Matrix {
+    let mut values = Vec::with_capacity(n * n);
+    for i in 0..n {
+        for j in 0..n {
+            let key = (37 * (i + j) + 53 * i * j + 11) % 127;
+            let value = (key as f64 - 63.) / 67.;
+            values.push(if i == j { n as f64 + 2. + value } else { value });
+        }
+    }
+    Matrix::new(n, n, values).unwrap()
+}
+
+// Make both sides own the input. Release the serial copy before returning.
+fn owned_serial(input: Matrix) -> Cholesky {
+    Cholesky::new(&input).unwrap()
+}
+
+fn measure_serial(input: Matrix) -> (Cholesky, usize) {
+    let clock = Instant::now();
+    let out = black_box(owned_serial(input));
+    (out, clock.elapsed().as_nanos() as usize)
+}
+
+fn measure_tiled(input: Matrix, workers: usize) -> (Vec<(f64, Vec<f64>)>, usize) {
+    let clock = Instant::now();
+    let pool = Pool::new(workers);
+    let out = black_box(product::cholesky(&pool, input).unwrap());
+    (out, clock.elapsed().as_nanos() as usize)
+}
+
+// A third, untimed reference. Each column uses earlier columns in increasing
+// order, without the serial library's four-row grouping or any row tiling.
+fn reference(input: &Matrix) -> Vec<f64> {
+    let n = input.rows();
+    let mut lower = vec![0.0; n * n];
+    for j in 0..n {
+        for i in j..n {
+            let mut value = MaybeNan::new(input.data()[i * n + j]);
+            for k in 0..j {
+                let x = MaybeNan::new(lower[i * n + k]);
+                let y = MaybeNan::new(lower[j * n + k]);
+                value = value - x * y;
+            }
+            if i == j {
+                lower[i * n + j] = matrices::plain(value.sqrt());
+            } else {
+                let pivot = MaybeNan::new(lower[j * n + j]);
+                lower[i * n + j] = matrices::plain(value / pivot);
+            }
+        }
+    }
+    lower
+}
+
+fn whole_pair(input: &Matrix, expected: &[f64], workers: usize, round: usize) {
+    let n = input.rows();
+    let a = input.clone();
+    let b = input.clone();
+    let (dense, packed) = if round % 2 == 1 {
+        let first = measure_serial(a);
+        let second = measure_tiled(b, workers);
+        (first, second)
+    } else {
+        let first = measure_tiled(a, workers);
+        let second = measure_serial(b);
+        (second, first)
+    };
+
+    assert_eq!(dense.0.size(), n);
+    assert_eq!(packed.0.len(), n);
+    for j in 0..n {
+        assert_eq!(packed.0[j].1.len(), n - j - 1);
+        for i in 0..n {
+            let bits = expected[i * n + j].to_bits();
+            assert_eq!(dense.0.data()[i * n + j].to_bits(), bits);
+            if i == j {
+                assert_eq!(packed.0[j].0.to_bits(), bits);
+            } else if i > j {
+                assert_eq!(packed.0[j].1[i - j - 1].to_bits(), bits);
+            }
+        }
+    }
+    if round != 0 {
+        println!("factorpair {} {} {} {} {}", n, workers, round, dense.1, packed.1);
+    }
+}
+
+fn main() {
+    comparison();
+    let budgets = [1usize, 2, 4];
+    for n in [33usize, 64, 129, 193, 256] {
+        let input = fixture(n);
+        let expected = reference(&input);
+        for round in 0usize..7 {
+            for pos in 0usize..3 {
+                whole_pair(&input, &expected, budgets[(round + pos) % 3], round);
+            }
+        }
+    }
+    println!("90 paired whole Cholesky timings checked");
+}

@@ -2,6 +2,8 @@
 
 [Dense products and Cholesky on one CPU](dense.md)
 
+[Serial and tiled Cholesky with a Threads pool](../examples/tiles/benchmark/README.md)
+
 [Peak memory for dense and blocked QR](qr-storage.md)
 
 [Full rectangular SVD · tall, wide and rank-deficient matrices](rectangular.md)

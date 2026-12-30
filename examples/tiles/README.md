@@ -82,7 +82,10 @@ new column hold at most `n(n+1)/2` floats in total. These logical counts
 exclude vector capacity, allocator overhead, worker stacks and scheduler
 storage. Across all pivots the workers update the sum of `m²` cells for
 `m` from zero through `n - 1`. Copying and arithmetic are both cubic.
-Whole-factor speedup, crossover size and peak memory remain unmeasured.
+In a [whole-factor benchmark](benchmark/README.md), serial
+`Cholesky::new` finished first in all 90 pairs across five sizes from
+33 to 256. The sample includes logical storage bounds. Peak resident
+memory was unavailable.
 
 ## Build and compare
 
