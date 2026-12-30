@@ -1,0 +1,52 @@
+use linear_algebra::{Error, Matrix, Schur, matrix_exp};
+
+// Reference values from scipy.linalg.logm. Check the return trip too.
+fn check(a: Matrix, expected: &[f64]) {
+    let log = Schur::new(&a, 120).unwrap().triangular_log().unwrap();
+    let rebuilt = matrix_exp(&log).unwrap();
+    assert_eq!(log.rows(), a.rows());
+    assert_eq!(log.cols(), a.cols());
+    assert_eq!(log.data().len(), expected.len());
+    for i in 0..expected.len() {
+        assert!((log.data()[i] - expected[i]).abs() < 2e-13);
+        assert!((rebuilt.data()[i] - a.data()[i]).abs() < 2e-12);
+    }
+}
+
+fn rejected(a: Matrix, why: Error) {
+    let form = Schur::new(&a, 120).unwrap();
+    assert_eq!(form.triangular_log().unwrap_err(), why);
+}
+
+fn main() {
+    check(Matrix::identity(0).unwrap(), &[]);
+    check(Matrix::identity(2).unwrap(), &[0., 0., 0., 0.]);
+    check(Matrix::new(1, 1, vec![1.25]).unwrap(), &[0.22314355131420976]);
+    check(Matrix::new(1, 1, vec![0.75]).unwrap(), &[-0.2876820724517809]);
+
+    // Equal roots, then roots a single representable step apart.
+    check(Matrix::new(3, 3, vec![1., 0.125, 0., 0., 1., 0.125, 0., 0., 1.]).unwrap(),
+        &[0., 0.125, -0.0078125, 0., 0., 0.125, 0., 0., 0.]);
+    let close = Matrix::new(2, 2, vec![1., 0.125, 0., 1.0000000000000002]).unwrap();
+    check(close, &[0., 0.125, 0., 2.2204460492503128e-16]);
+    check(Matrix::new(3, 3, vec![1.125, 0.0625, 0.03125, 0., 0.875, -0.0625, 0., 0., 1.0625]).unwrap(),
+        &[0.11778303565638346, 0.06282860707022651, 0.03046927133006694,
+          0., -0.13353139262452263, -0.06471867148031915, 0., 0., 0.06062462181643484]);
+
+    // Branch and structure checks precede the radius check.
+    for bad in [-1., -0., 0.] {
+        rejected(Matrix::new(1, 1, vec![bad]).unwrap(), Error::NotPositive);
+    }
+    rejected(Matrix::new(2, 2, vec![1., -0.1, 0.1, 1.]).unwrap(), Error::Shape);
+    rejected(Matrix::new(1, 1, vec![1.2500000000000002]).unwrap(), Error::NoConvergence);
+    rejected(Matrix::new(2, 2, vec![1., 0.26, 0., 1.]).unwrap(), Error::NoConvergence);
+    rejected(Matrix::new(1, 1, vec![1e200]).unwrap(), Error::NonFinite);
+    for bad in [f64::NAN, f64::INFINITY] {
+        let a = Matrix::new(1, 1, vec![bad]).unwrap();
+        assert_eq!(Schur::new(&a, 0).unwrap_err(), Error::NonFinite);
+    }
+
+    // Dense, nonsymmetric transition with a nontrivial Schur basis.
+    check(Matrix::new(2, 2, vec![0.9, 0.05, 0.1, 0.95]).unwrap(),
+        &[-0.10834595299851661, 0.054172976499258334, 0.10834595299851665, -0.054172976499258355]);
+}

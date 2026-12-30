@@ -358,3 +358,13 @@ root_bands = record {
     done : now.work.old ≡ specs.root_bands now.size now.args.work.old now.gap;
   };
 }
+
+abbrev pub log_series : goal.log_series-given {0}
+log_series = record {
+  loop-step = λ now. record {
+    inside : now.step ≤ 28;
+    tall : now.tail.height ≡ now.x.now.height;
+    wide : now.tail.width ≡ now.x.now.width;
+    done : specs.LogSum now.x.now now.step now.tail;
+  };
+}

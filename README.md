@@ -103,6 +103,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | Average selected sensor readings without copying the table (main) | [Matrix views](examples/window.rt) |
 | Fit two sensor trends to the same times (main) | [Two probes](examples/qr.rt) |
 | Fit data when two columns say the same thing | [Overlap](examples/overlap.rt) |
+| Recover a rate matrix from hourly exchange (unreleased) | [Half-hour exchange](examples/half_step.rt) |
 | See whether a circulating flow settles (main) | [Real Schur form](examples/basis.rt) |
 | Track water between three tanks in a new basis (main) | [Hessenberg reduction](examples/hessenberg.rt) |
 | Find how weights on springs swing | [Axes](examples/axes.rt) |

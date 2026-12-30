@@ -1,6 +1,6 @@
 //! The real Schur form of a matrix together with its orthogonal basis.
 
-use crate::{Float, Hessenberg, active_block, aim, connected, entry, finite_input, finite_pair, float, francis_sweep, qr_matrix, qr_read, restored, root_product, schur_values, shown, tilt, transposed, triangular_root};
+use crate::{Float, Hessenberg, active_block, aim, connected, entry, finite_input, finite_pair, float, francis_sweep, log_triangle, qr_matrix, qr_read, restored, root_product, schur_values, shown, tilt, transposed, triangular_root};
 use matrices::{Error, Matrix, plain};
 
 ghost { use Rattle.matrices.specs as tables };
@@ -304,6 +304,19 @@ impl Schur {
     {
         let root = triangular_root(&self.t)?;
         let left = root_product(&self.z, &root)?;
+        root_product(&left, &self.z.transpose())
+    }
+
+    /// Approximate the principal logarithm in the original basis. Require
+    /// upper triangular T with strictly positive diagonal and computed
+    /// Frobenius norm of T - I at most 1/4. Larger finite norms give
+    /// NoConvergence. Repeated diagonal entries need no special case.
+    pub fn triangular_log(&self) -> Result<Matrix, Error>
+        ensures log { (it : _) → result ≡ Ok it → specs.SchurLog self.now it }
+        ensures told { (error : _) → result ≡ Err error → specs.SchurLogFault self.now error }
+    {
+        let log = log_triangle(&self.t)?;
+        let left = root_product(&self.z, &log)?;
         root_product(&left, &self.z.transpose())
     }
 

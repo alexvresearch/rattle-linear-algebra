@@ -25,6 +25,7 @@
 | A real square matrix to reduce to upper Hessenberg form (`main` after `0.2.1`) | [`Hessenberg`](../API.md#hessenberg-reduction) |
 | A symmetric matrix, and you want its main directions | `Eigen` |
 | A symmetric positive semidefinite matrix whose square root you need (`main` after `0.2.1`) | [`symmetric_sqrt`](../API.md#symmetric-square-root) |
+| A small change from identity with positive real eigenvalues, and you want its logarithm (unreleased) | [`Schur::triangular_log`](../API.md#logarithm-near-the-identity) |
 | A nonsymmetric matrix with positive real eigenvalues (unreleased) | [`Schur::triangular_sqrt`](#split-a-linear-update-into-two-steps) |
 
 `Cholesky::new`, `Eigen::new` and `symmetric_sqrt` use the diagonal and the

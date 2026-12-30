@@ -14,6 +14,7 @@ pub use basis::Schur;
 use matrices::{Error, Matrix, plain};
 use rotations::{arranged, cosine, largest, tangent, turn};
 use std::num::MaybeNan;
+use std::num::casts::FloatCast;
 
 ghost { use Rattle.matrices.specs as tables };
 ghost { from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌ };
@@ -1283,4 +1284,65 @@ fn root_product(left: &Matrix, right: &Matrix) -> Result<Matrix, Error>
     let out = left.multiply(right)?;
     if !finite_input(out.data()) { return Err(Error::NonFinite); }
     Ok(out)
+}
+
+// Check the Schur blocks before testing the series radius. A coupled pair
+// can be arbitrarily close to the identity.
+fn log_argument(t: &Matrix) -> Result<Matrix, Error>
+    ensures argument { (it : _) → result ≡ Ok it → specs.LogArgument t.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.ArgumentFault t.now error }
+{
+    let size = t.rows();
+    if size != t.cols() { return Err(Error::Shape); }
+    let values = t.data();
+    if !finite_input(values) { return Err(Error::NonFinite); }
+    if !root_domain(values, size, false) { return Err(Error::Shape); }
+    if !root_domain(values, size, true) { return Err(Error::NotPositive); }
+    let _ = values.len();
+    let Ok(unit) = Matrix::identity(size) else { unreachable!() };
+    let Ok(x) = t.subtract(&unit) else { unreachable!() };
+    let radius = x.norm();
+    if !radius.is_finite() { return Err(Error::NonFinite); }
+    if radius > 0.25 { return Err(Error::NoConvergence); }
+    Ok(x)
+}
+
+// Evaluate X/k - X H, rounding the reciprocal before scaling the matrix.
+fn log_term(x: &Matrix, tail: &Matrix, k: usize) -> Matrix
+    requires square { x.now.height ≡ x.now.width }
+    requires paired { (tail.now.height ≡ x.now.height) × (tail.now.width ≡ x.now.width) }
+    requires positive { 0 < k }
+    ensures term { specs.LogTerm x.now tail.now k result }
+    ensures shape { (result.height ≡ x.now.height) × (result.width ≡ x.now.width) }
+{
+    let count: Float = FloatCast::cast(k);
+    let scaled = x.scale(plain(float(1.) / count));
+    let _ = x.data().len();
+    let Ok(product) = x.multiply(tail) else { unreachable!() };
+    let Ok(next) = scaled.subtract(&product) else { unreachable!() };
+    next
+}
+
+fn log_series(x: &Matrix) -> Result<Matrix, Error>
+    requires square { x.now.height ≡ x.now.width }
+    ensures sum { (it : _) → result ≡ Ok it → specs.LogSum x.now 28 it }
+    ensures told { (error : _) → result ≡ Err error → specs.SeriesFault x.now error }
+{
+    let mut tail = x.scale(0.);
+    let mut step = 0usize;
+    while step < 28 {
+        let next = log_term(x, &tail, 28 - step);
+        if !finite_input(next.data()) { return Err(Error::NonFinite); }
+        tail = next;
+        step += 1;
+    }
+    Ok(tail)
+}
+
+fn log_triangle(t: &Matrix) -> Result<Matrix, Error>
+    ensures log { (it : _) → result ≡ Ok it → specs.TriangularLog t.now it }
+    ensures told { (error : _) → result ≡ Err error → specs.LogFault t.now error }
+{
+    let x = log_argument(t)?;
+    log_series(&x)
 }

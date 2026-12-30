@@ -1,3 +1,6 @@
+use Rattle.matrices.specs as tables
+from RattleIeee.Convert use of_int
+from RattleIntegers.Integer use pos
 from RattleGenerated.Prelude use Some
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.F64 use abs
@@ -852,4 +855,71 @@ SchurRootFault form error = TriangleFault form.t error
     ⊎ ((root : Matrix) × TriangularRoot form.t root ×
         (ProductFault form.z root error
           ⊎ ((left right : Matrix) × RootProduct form.z root left × BasisTranspose form.z right
+            × ProductFault left right error)))
+
+-- Logarithm near the identity. Retain the actual matrix produced by the
+-- subtraction, since the radius and all 28 terms read its rounded cells.
+abbrev pub Difference : Matrix → Matrix → Matrix → Type 0
+Difference a b = Holds a.height a.width number (λ i j. tables.minus (cell a i j) (cell b i j))
+
+abbrev pub Offset : Matrix → Matrix → Float → Type 0
+Offset t x radius =
+    (identity : Matrix) × Holds t.height t.height (λ value. value) unit identity
+      × Difference t identity x × (number radius ≡ tables.norm (item x.values) (length x.values))
+
+abbrev pub outside : Float → Bool
+outside radius = lt (of_bits binary64 4598175219545276416) radius
+
+abbrev pub LogArgument : Matrix → Matrix → Type 0
+LogArgument t x = (x.height ≡ x.width) × Eligible t
+    × ((radius : Float) × Offset t x radius × (is_finite radius ≡ true) × (outside radius ≡ false))
+
+abbrev pub ArgumentFault : Matrix → Error → Type 0
+ArgumentFault t error =
+    ((error ≡ Shape) × (t.height ≢ t.width))
+    ⊎ ((t.height ≡ t.width) × (error ≡ NonFinite) × Broken t.values)
+    ⊎ ((t.height ≡ t.width) × Finite t.values
+        × (root_domain (cell t) t.height false t.height ≡ false) × (error ≡ Shape))
+    ⊎ ((t.height ≡ t.width) × Finite t.values
+        × (root_domain (cell t) t.height false t.height ≡ true)
+        × (root_domain (cell t) t.height true t.height ≡ false) × (error ≡ NotPositive))
+    ⊎ (Eligible t × (x : Matrix) × (radius : Float) × Offset t x radius
+        × (((is_finite radius ≡ false) × (error ≡ NonFinite))
+          ⊎ ((is_finite radius ≡ true) × (outside radius ≡ true) × (error ≡ NoConvergence))))
+
+abbrev pub LogScaled : Matrix → Float → Matrix → Type 0
+LogScaled x by = Holds x.height x.width number (λ i j. tables.times (cell x i j) by)
+
+abbrev pub LogTerm : Matrix → Matrix → ℕ → Matrix → Type 0
+LogTerm x tail k out =
+    (by : Float) × (scaled prod : Matrix)
+      × (number by ≡ div binary64 one (of_int binary64 (pos k)))
+      × LogScaled x by scaled × Multiplied x tail prod × Difference scaled prod out
+
+-- Start with 0 X and visit divisors 28, 27, ..., 1 in that order.
+abbrev pub LogSum : Matrix → ℕ → Matrix → Type 0
+LogSum x zero out = LogScaled x nought out
+LogSum x (suc step) out =
+    (tail : Matrix) × LogSum x step tail × LogTerm x tail (28 - step) out × Finite out.values
+
+abbrev pub SeriesFault : Matrix → Error → Type 0
+SeriesFault x error = (error ≡ NonFinite) × ((step : ℕ) × (tail next : Matrix)
+    × (step < 28) × LogSum x step tail × LogTerm x tail (28 - step) next × Broken next.values)
+
+abbrev pub TriangularLog : Matrix → Matrix → Type 0
+TriangularLog t out = (x : Matrix) × LogArgument t x × LogSum x 28 out
+
+abbrev pub LogFault : Matrix → Error → Type 0
+LogFault t error = ArgumentFault t error
+    ⊎ ((x : Matrix) × LogArgument t x × SeriesFault x error)
+
+abbrev pub SchurLog : basis-Schur → Matrix → Type 0
+SchurLog form out = (log left right : Matrix) × TriangularLog form.t log
+    × RootProduct form.z log left × BasisTranspose form.z right × RootProduct left right out
+
+abbrev pub SchurLogFault : basis-Schur → Error → Type 0
+SchurLogFault form error = LogFault form.t error
+    ⊎ ((log : Matrix) × TriangularLog form.t log ×
+        (ProductFault form.z log error
+          ⊎ ((left right : Matrix) × RootProduct form.z log left × BasisTranspose form.z right
             × ProductFault left right error)))

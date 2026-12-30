@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Approximate the [principal logarithm near identity](API.md#logarithm-near-the-identity)
+  with `Schur::triangular_log` for an upper triangular Schur form with
+  positive diagonal. See the [half-hour exchange](examples/half_step.rt).
+
 - Compute a [principal square root](API.md#square-root-from-a-schur-form)
   with `Schur::triangular_sqrt` when the Schur form is upper triangular
   with a strictly positive diagonal. The [guide](docs/README.md#split-a-linear-update-into-two-steps)

@@ -45,6 +45,7 @@ case "${1-example}" in
     test)
         for name in $names; do compile "$name/tests/main.rt"; done
         compile pivots/tests/exponential.rt
+        compile spectra/tests/logarithm.rt
         ;;
     prove)
         if [ -n "${RATTLE_SOURCE-}" ]; then

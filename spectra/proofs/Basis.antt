@@ -298,3 +298,32 @@ basis-impl-Hessenberg-schur-returns-clause-formed known it is =
     let same : made ≡ it = grind only is in
     subst (specs.Formed h q known.args.budget) same
       (basis, ready, (quasi, between, turns, first, rest, known.schur_values-values.ensures.values values known.in_ok-values.is, holds))
+
+pub basis-impl-Schur-triangular_log-returns-in_err-left-clause-told :
+    goal.basis-impl-Schur-triangular_log-returns-in_err-left-clause-told-goal
+basis-impl-Schur-triangular_log-returns-in_err-left-clause-told known error is =
+    let log = known.in_ok-log.field-0 in
+    inr (log, known.log_triangle-log.ensures.log log known.in_ok-log.is,
+      inl (known.root_product-left.ensures.told error (known.in_err-left.is ∙ is)))
+
+pub basis-impl-Schur-triangular_log-returns-clause-log :
+    goal.basis-impl-Schur-triangular_log-returns-clause-log-goal
+basis-impl-Schur-triangular_log-returns-clause-log known it is =
+    let log = known.in_ok-log.field-0 in
+    let left = known.in_ok-left.field-0 in
+    ( log, left, known.transpose.result
+    , known.log_triangle-log.ensures.log log known.in_ok-log.is
+    , known.root_product-left.ensures.product left known.in_ok-left.is
+    , known.transpose.ensures.value
+    , known.root_product.ensures.product it is )
+
+pub basis-impl-Schur-triangular_log-returns-clause-told :
+    goal.basis-impl-Schur-triangular_log-returns-clause-told-goal
+basis-impl-Schur-triangular_log-returns-clause-told known error is =
+    let log = known.in_ok-log.field-0 in
+    let left = known.in_ok-left.field-0 in
+    inr (log, known.log_triangle-log.ensures.log log known.in_ok-log.is,
+      inr ( left, known.transpose.result
+          , known.root_product-left.ensures.product left known.in_ok-left.is
+          , known.transpose.ensures.value
+          , known.root_product.ensures.told error is ))

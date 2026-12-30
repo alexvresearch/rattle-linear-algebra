@@ -28,6 +28,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
 | main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
 | Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form) | `Schur` |
+| Unreleased | [Logarithm near the identity](#logarithm-near-the-identity) | `Schur` |
 | main | [Real matrix exponential](#real-matrix-exponential) | `matrix_exp` |
 
 A shared type can gain methods on main. For example, both versions have
@@ -673,6 +674,34 @@ The [contract](spectra/src/basis.rt) specifies the rounded operations
 and their order. It gives no bound on the residual. See the
 [guide](docs/README.md#split-a-linear-update-into-two-steps) for a check.
 
+### Logarithm near the identity
+
+`Schur::triangular_log(&self) -> Result<Matrix, Error>` (unreleased)
+approximates the real principal logarithm of `A` in the original basis.
+It uses the [Schur form](#real-schur-form) already computed for `A`.
+The [half-hour exchange](examples/half_step.rt) recovers a rate matrix
+from a small hourly change and checks two half steps against that change.
+
+The computed `T` must be upper triangular with strictly positive diagonal.
+The empty form gives an empty matrix. A remaining conjugate block gives
+`Shape`, a zero or negative diagonal gives `NotPositive`. Either can be
+detected before evaluating the series.
+
+Set `X = T − I`. The computed Frobenius norm of `X` must be at most ¼.
+A larger finite norm gives `NoConvergence` even when a logarithm exists.
+Increasing the Schur sweep budget cannot widen this range. A nonfinite
+norm, series iterate or basis product gives `NonFinite`.
+
+Starting with `H = 0 X`, take `k` from 28 down to 1. Round `1/k`, then
+form `H = (1/k) X − X H`. Return `(Z H) Zᵀ`. This evaluates the first
+28 terms of the [logarithm series](https://nhigham.com/2020/11/17/what-is-the-matrix-logarithm/)
+without dividing by differences of diagonal entries, so equal or close
+entries need no separate formula. The [contract](spectra/src/basis.rt)
+specifies the rounded operations. The [tests](spectra/tests/logarithm.rt)
+compare selected results with SciPy and check that
+[`matrix_exp`](#real-matrix-exponential) recovers the input. These checks
+give no general error bound.
+
 ### Isolated Hessenberg blocks
 
 Use `hessenberg_values(&h)` for an upper Hessenberg matrix whose diagonal
@@ -807,12 +836,12 @@ them. The operation determines which checks run and in what order.
 
 | Variant | What to check |
 | --- | --- |
-| `Shape` | Check dimensions, storage length and whether the cell count fits in `usize`. For [`triangular_sqrt`](#square-root-from-a-schur-form), check for 2 × 2 Schur blocks. |
-| `NotPositive` | Cholesky needs positive finite pivots. On main, `symmetric_sqrt` allows zero but rejects even a tiny negative computed eigenvalue. `triangular_sqrt` also rejects zero. |
+| `Shape` | Check dimensions, storage length and whether the cell count fits in `usize`. For `triangular_sqrt` and `triangular_log`, check for 2 × 2 Schur blocks. |
+| `NotPositive` | Cholesky needs positive finite pivots. On main, `symmetric_sqrt` allows zero but rejects even a tiny negative computed eigenvalue. Both `triangular_sqrt` and `triangular_log` reject zero. |
 | `Singular` | Inspect the pivots or dependent columns. For a rank-deficient fit, consider [`Svd::solve`](#singular-values). |
 | `NonFinite` | A checked value was infinite or NaN. Inspect the input and the scale of intermediate results. |
 | `InvalidPenalty` | Supply a finite, nonnegative penalty for least squares. |
-| `NoConvergence` | The iteration ran out of steps. Do not treat it as a completed decomposition. |
+| `NoConvergence` | An iteration ran out of steps or a matrix function exceeded its range. For [`triangular_log`](#logarithm-near-the-identity), check the distance from identity. |
 
 A successful `Lu::new` only checks the factorization. On both versions,
 `Lu::solve` can still return `Ok` with infinite or NaN currents. Inspect

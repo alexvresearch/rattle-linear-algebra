@@ -1635,3 +1635,11 @@ triangular_root-returns-clause-root known it same =
       (known.new-root.ensures.kept it (known.in-Ok.is ∙ same)) in
     (eligible, work, trace, fine,
       subst (λ n. tables.Holds n n tables.number (specs.restored false (tables.cells n work)) it) tall restored.0)
+
+pub log_term-returns-clause-term : goal.log_term-returns-clause-term-goal
+log_term-returns-clause-term known =
+    ( known.plain.result, known.scale-scaled.result, known.in-Ok.field-0
+    , grind auto
+    , known.scale-scaled.ensures.value
+    , known.multiply-product.ensures.cells known.in-Ok.field-0 known.in-Ok.is
+    , known.subtract-next.ensures.cells known.in-Ok-subtract.field-0 known.in-Ok-subtract.is )
