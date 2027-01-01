@@ -1,0 +1,74 @@
+//! Compare subspaces through their action, independently of signs and column order.
+use linear_algebra::{Error, Matrix, Svd};
+
+fn orthonormal(q: &Matrix) {
+    let gram = q.transpose().multiply(q).unwrap();
+    assert!(gram.subtract(&Matrix::identity(q.cols()).unwrap()).unwrap().norm() < 1e-12);
+}
+
+fn check(label: &str, a: &Matrix, rank: usize) {
+    let svd = Svd::new(a).unwrap();
+    assert_eq!(svd.rank(), rank);
+    let q = svd.orth().unwrap();
+    let z = svd.null_space().unwrap();
+    assert_eq!((q.rows(), q.cols()), (a.rows(), rank));
+    assert_eq!((z.rows(), z.cols()), (a.cols(), a.cols() - rank));
+    orthonormal(&q);
+    orthonormal(&z);
+    let mut largest = 0.0f64;
+    for k in 0..a.data().len() {
+        let x = a.data()[k].abs();
+        if x > largest { largest = x; }
+    }
+    let scaled = a.scale(if largest == 0.0 { 1.0 } else { 1.0 / largest });
+    let projection = q.multiply(&q.transpose().multiply(&scaled).unwrap()).unwrap();
+    assert!(projection.subtract(&scaled).unwrap().norm() < 1e-12);
+    assert!(scaled.multiply(&z).unwrap().norm() < 1e-12);
+    print!("basis {} {} {} {}", label, a.rows(), a.cols(), rank);
+    for part in [a, &q, &z] {
+        for k in 0..part.data().len() { print!(" {:e}", part.data()[k]); }
+    }
+    println!("");
+}
+
+fn main() {
+    let wide = Matrix::new(2, 5, vec![1., 2., 3., 4., 5., -1., 0., 1., 0., 1.]).unwrap();
+    check("wide", &wide, 2);
+    check("tall", &wide.transpose(), 2);
+    let dependent = Matrix::new(2, 5, vec![1., -2., 3., 4., 0., 2., -4., 6., 8., 0.]).unwrap();
+    check("dependent", &dependent, 1);
+    check("small", &dependent.scale(1e-200), 1);
+    check("large", &dependent.scale(1e200), 1);
+    check("dependent_tall", &dependent.transpose(), 1);
+    check("axes", &Matrix::new(2, 4, vec![1., 0., 0., 0., 0., 1., 0., 0.]).unwrap(), 2);
+    let zero = Matrix::new(3, 2, vec![0.; 6]).unwrap();
+    check("zero", &zero, 0);
+    check("zero_wide", &zero.transpose(), 0);
+    let plain = Svd::new(&zero).unwrap();
+    assert_eq!(plain.left().data(), &[0.; 6][..]);
+    let full = plain.complete().unwrap();
+    orthonormal(full.left());
+    orthonormal(full.right());
+    assert_eq!(full.orth().unwrap().cols(), 0);
+    assert_eq!(full.null_space().unwrap().cols(), 2);
+    check("empty", &Matrix::new(0, 0, vec![]).unwrap(), 0);
+    check("no_rows", &Matrix::new(0, 4, vec![]).unwrap(), 0);
+    check("no_cols", &Matrix::new(3, 0, vec![]).unwrap(), 0);
+
+    // The default cutoff is 2 epsilon here. A tie is discarded.
+    let diagonal = |x: f64| Matrix::new(2, 2, vec![1., 0., 0., x]).unwrap();
+    check("below", &diagonal(f64::EPSILON), 1);
+    check("tie", &diagonal(2.0 * f64::EPSILON), 1);
+    check("above", &diagonal(4.0 * f64::EPSILON), 2);
+    let reduced = Svd::new(&diagonal(0.125)).unwrap().with_cutoff(0.125);
+    let range = reduced.orth().unwrap();
+    let kernel = reduced.null_space().unwrap();
+    assert_eq!(range.cols(), 1);
+    assert_eq!(kernel.cols(), 1);
+    assert!(range.get(0, 0).unwrap().abs() > 0.999999);
+    assert!(kernel.get(1, 0).unwrap().abs() > 0.999999);
+    for bad in [f64::NAN, f64::INFINITY, -f64::INFINITY] {
+        assert_eq!(Svd::new(&diagonal(bad)).unwrap_err(), Error::NonFinite);
+    }
+    println!("ok range and null space");
+}

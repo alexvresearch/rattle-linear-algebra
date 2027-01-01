@@ -772,13 +772,32 @@ saves time and when the extra work can slow a decomposition down.
 | --- | --- |
 | `Svd::new(&matrix)` | The parts of a matrix of any shape. |
 | `values()` | The singular values, largest first. As many as the smaller side of the matrix. |
-| `left()`, `right()` | Matrices whose column `j` belongs to value `j`. Each column has length one, but one of the two is all zeros if the value is zero. `complete` replaces it. |
+| `left()`, `right()` | Matrices whose column `j` belongs to value `j`. A zero singular value can leave a zero column on the longer side. `complete` replaces it. |
 | `complete()` | The same parts with a whole orthonormal basis on both sides, as LAPACK and NumPy give. On `main` after `0.2.1`. |
 | `cutoff()`, `with_cutoff(cutoff)` | Values up to this one count as zero in the calls below. It starts as the largest value times 2^-52 times the longer side. |
 | `rank()` | How many values are above the cutoff. |
+| `orth()` | An orthonormal basis for the numerical range, with one column per retained value. On `main`. |
+| `null_space()` | An orthonormal basis for the numerical right null space, including directions beyond the thin SVD. On `main`. |
 | `condition()` | The largest value divided by the smallest. Infinity if that is zero, `None` for a matrix without cells. |
 | `solve(&target)` | The vector whose product with the matrix is nearest to `target`, and the shortest one if there are several. `Shape` if the length is wrong. |
 | `pseudo_inverse()` | The Moore-Penrose inverse. |
+
+For an `m` by `n` matrix of numerical rank `r`, `svd.orth()?` returns the
+first `r` left columns, with shape `m` by `r`. `svd.null_space()?` extends
+the first `r` right columns to a square basis and returns the remaining
+`n - r` columns, each of length `n`. For example, a full row rank 2 by 5
+matrix has three null directions. A zero matrix or one with no rows
+has all `n`. Both calls use the current cutoff and need no `complete`.
+Use a finite nonnegative cutoff when setting one yourself. If you want
+to retain smaller singular values than the default allows, set the cutoff
+on the original decomposition and skip `complete`. Completion replaces
+directions below or at the default cutoff. Lowering the cutoff afterward
+can select a replacement direction unrelated to the original matrix.
+
+Both calls check the column products with the tolerance used by
+`complete` and return `NoConvergence` on failure. The null space can
+require quadratic storage and cubic work in `n`. An unrepresentable
+workspace size gives `Shape`.
 
 A zero value has no direction of its own on the longer side of the matrix.
 `Svd::new` leaves a column of zeros there, and a value that is only rounding
@@ -796,8 +815,9 @@ shorter one, like the rest of the decomposition. At worst it is the shorter
 side times the square of the longer one.
 
 `Svd::new` returns `NonFinite` if a cell is infinite or NaN or a value
-overflows, and `NoConvergence` if the rounds of rotations do not settle. The
-other calls return `NonFinite` if the answer has an infinite or NaN entry.
+overflows, and `NoConvergence` if the rounds of rotations do not settle. Both
+`solve` and `pseudo_inverse` return `NonFinite` if the answer has an
+infinite or NaN entry.
 
 ## Hessenberg reduction
 

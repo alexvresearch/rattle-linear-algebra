@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Compute [orthonormal bases](API.md#singular-values) for the numerical
+  range and right null space from an existing SVD. The current rank cutoff
+  determines how many directions each method returns.
+
 - Solve a [real Sylvester equation](API.md#real-sylvester-equation)
   in Schur blocks with up to four unknowns per local solve.
 

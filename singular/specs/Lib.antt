@@ -3,7 +3,7 @@ from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
 from Rattle.matrices.specs use Agrees, Grid, Holds, cell, cells, dotted, item, nought, number, one, pair_fault, product, product_fault, times, unit
 from Rattle.matrices.types use Error, Matrix
-from Rattle.matrices.types.Error use NoConvergence, NonFinite
+from Rattle.matrices.types.Error use NoConvergence, NonFinite, Shape
 pub from Rattle.rotations.specs use place
 from Rattle.rotations.specs use Arranged, cosine, rows, sine, tangent
 from Rattle.singular.types use Svd
@@ -17,7 +17,7 @@ from RattleIeee.Convert use of_int
 from RattleIeee.Float use Float, binary64
 from RattleIntegers.Integer use pos
 from native.Bool use leb
-from native.List use length
+from native.List use drop, length
 from std.Bool use Bool, cond, false, true
 from std.List use List
 from std.Logic use ◌⊎◌
@@ -321,3 +321,22 @@ Completed svd out =
     (cut : Float) × (number cut ≡ usual (cond tall svd.left.height svd.right.height) svd.values)
       × Basis (cond tall svd.left svd.right) (counted cut svd.values (length svd.values)) (cond tall out.left out.right)
       × (cond tall out.right out.left ≡ cond tall svd.right svd.left)
+
+abbrev pub rank : Svd → ℕ
+rank svd = counted svd.cutoff svd.values (length svd.values)
+
+-- The returned columns are a suffix of a checked system of lines. Its
+-- first kept lines are the leading columns of the supplied singular side.
+abbrev pub Directions : Matrix → ℕ → ℕ → ℕ → Matrix → Type 0
+Directions side kept size skip out =
+    (across : Matrix) × (lines : List Float) × (part : Matrix)
+      × Holds side.width side.height (λ value. value) (λ i j. cell side j i) across
+      × (length lines ≡ size * side.height)
+      × ((k : ℕ) → k < kept * side.height → item lines k ≡ item across.values k)
+      × Orthonormal size side.height (λ j k. number (item lines (j * side.height + k)))
+      × (part.height ≡ size - skip) × (part.width ≡ side.height)
+      × (part.values ≡ drop (skip * side.height) lines)
+      × Holds part.width part.height (λ value. value) (λ i j. cell part j i) out
+
+abbrev pub NoDirections : Error → Type 0
+NoDirections error = (error ≡ Shape) ⊎ (error ≡ NoConvergence)

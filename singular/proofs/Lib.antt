@@ -5,6 +5,7 @@ use Rattle.singular.crate.needs {𝓁} as goal
 use Rattle.singular.specs as specs
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
@@ -1225,3 +1226,19 @@ completed-returns-clause-basis known it is =
     let values : whole.values ≡ lines = grind auto in
     let back : tables.Holds whole.width whole.height (λ value. value) (λ i j. tables.cell whole j i) it = grind auto in
     basis-of side across whole it kept lines known.requires.fewer flipped same good tall wide values back
+
+pub directions-returns-clause-basis : goal.directions-returns-clause-basis-goal
+directions-returns-clause-basis known it is =
+    let side = known.args.side.now in
+    let width = side.height in
+    let size = known.args.size in
+    let kept = known.args.kept in
+    let lines = known.in-Some-filled.field-0 in
+    let across = known.transpose-across.result in
+    let part = known.in-Ok.field-0 in
+    let copy = all_equal same-number _ _ known.to_vec-values.ensures.value in
+    let flipped : tables.Holds side.width width (λ value. value) (λ i j. tables.cell side j i) across = grind auto in
+    let same : (k : ℕ) → k < kept * width → tables.item lines k ≡ tables.item across.values k = grind auto in
+    let good : specs.Orthonormal size width (λ j k. tables.number (tables.item lines (j * width + k))) = grind auto in
+    let back : tables.Holds part.width part.height (λ value. value) (λ i j. tables.cell part j i) it = grind auto in
+    ( across, lines, part, flipped, grind auto, same, good, grind auto, grind auto, grind auto, back )

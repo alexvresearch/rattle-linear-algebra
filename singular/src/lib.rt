@@ -662,12 +662,13 @@ fn another(lines: &[f64], count: usize, width: usize, place: usize) -> Option<(V
 
 /// The first `kept` lines and as many new ones as make `size`.
 fn filled(lines: &[f64], kept: usize, size: usize, width: usize) -> Option<Vec<f64>>
-    requires long { length lines.now ≡ size * width }
+    requires long { kept * width ≤ length lines.now }
+    requires room { size * width < 2 ^ 64 }
     requires fewer { kept ≤ size }
     ensures long { (it : _) → result ≡ Some it → length it ≡ size * width }
     ensures same { (it : _) → result ≡ Some it → (k : ℕ) → k < kept * width → tables.item it k ≡ tables.item lines.now k }
 {
-    let mut out: Vec<f64> = Vec::with_capacity(lines.len());
+    let mut out: Vec<f64> = Vec::with_capacity(size * width);
     let mut k = 0usize;
     while k < kept * width {
         out.push(lines[k]);
@@ -731,6 +732,31 @@ fn completed(side: &Matrix, kept: usize) -> Result<Matrix, Error>
     if !upright(&lines, size, width) { return Err(Error::NoConvergence); }
     let Ok(whole) = Matrix::new(size, width, lines) else { return Err(Error::NoConvergence); };
     Ok(whole.transpose())
+}
+
+/// Keep the leading singular directions, complete to `size`, and return
+/// the columns starting at `skip`. Store each direction contiguously.
+fn directions(side: &Matrix, kept: usize, size: usize, skip: usize) -> Result<Matrix, Error>
+    requires source { kept ≤ side.now.width }
+    requires start { skip ≤ kept }
+    ensures shape { (it : _) → result ≡ Ok it → (it.height ≡ side.now.height) × (it.width ≡ size - skip) }
+    ensures basis { (it : _) → result ≡ Ok it → specs.Directions side.now kept size skip it }
+    ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it.values → is_finite (tables.item it.values k) ≡ true }
+    ensures told { (error : _) → result ≡ Err error → specs.NoDirections error }
+{
+    let width = side.rows();
+    if kept > size { return Err(Error::Shape); }
+    let Some(cells) = size.checked_mul(width) else { return Err(Error::Shape); };
+    if cells > usize::MAX / 16 { return Err(Error::Shape); }
+    let across = side.transpose();
+    let Some(lines) = filled(across.data(), kept, size, width) else { return Err(Error::NoConvergence); };
+    if !upright(&lines, size, width) { return Err(Error::NoConvergence); }
+    let (_, rest) = lines.split_at(skip * width);
+    let values = rest.to_vec();
+    let Ok(part) = Matrix::new(size - skip, width, values) else { return Err(Error::Shape); };
+    let out = part.transpose();
+    if !all_finite(out.data()) { return Err(Error::NoConvergence); }
+    Ok(out)
 }
 
 impl Svd {
@@ -818,6 +844,29 @@ impl Svd {
         ensures { result ≡ specs.counted self.now.cutoff self.now.values (length self.now.values) }
     {
         rank_above(&self.values, self.cutoff)
+    }
+
+    /// Orthonormal columns spanning the numerical range at the current cutoff.
+    pub fn orth(&self) -> Result<Matrix, Error>
+        ensures shape { (it : _) → result ≡ Ok it → (it.height ≡ self.now.left.height) × (it.width ≡ specs.rank self.now) }
+        ensures basis { (it : _) → result ≡ Ok it → specs.Directions self.now.left (specs.rank self.now) (specs.rank self.now) 0 it }
+        ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it.values → is_finite (tables.item it.values k) ≡ true }
+        ensures told { (error : _) → result ≡ Err error → specs.NoDirections error }
+    {
+        let kept = rank_above(&self.values, self.cutoff);
+        directions(&self.left, kept, kept, 0)
+    }
+
+    /// Orthonormal columns spanning the numerical right null space at the
+    /// current cutoff, including directions beyond the thin decomposition.
+    pub fn null_space(&self) -> Result<Matrix, Error>
+        ensures shape { (it : _) → result ≡ Ok it → (it.height ≡ self.now.right.height) × (it.width ≡ self.now.right.height - specs.rank self.now) }
+        ensures basis { (it : _) → result ≡ Ok it → specs.Directions self.now.right (specs.rank self.now) self.now.right.height (specs.rank self.now) it }
+        ensures finite { (it : _) → result ≡ Ok it → (k : ℕ) → k < length it.values → is_finite (tables.item it.values k) ≡ true }
+        ensures told { (error : _) → result ≡ Err error → specs.NoDirections error }
+    {
+        let kept = rank_above(&self.values, self.cutoff);
+        directions(&self.right, kept, self.right.rows(), kept)
     }
 
     /// The largest value divided by the smallest, or infinity if that is zero.
