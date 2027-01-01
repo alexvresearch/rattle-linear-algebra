@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reuse an existing LU factorization to solve Aᵀx = b or AᵀX = B
+  with [`Lu::solve_transpose` and `Lu::solve_transpose_matrix`](tests/transpose_solve.rt).
+  Both have checked variants that reject nonfinite results.
+
 - Add [`Svd::complete`](API.md#singular-values), which gives both sides a
   whole orthonormal basis when some singular values are zero. `Svd::new`
   still leaves a column of zeros for each of them.

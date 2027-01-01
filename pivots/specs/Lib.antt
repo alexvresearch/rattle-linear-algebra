@@ -307,3 +307,6 @@ ExpFault input error =
               × ((x : Matrix) × Scaled input 32 x × (small x ≡ false))
           ⊎ ((n : ℕ) × (x : Matrix) × Ready input n x
             × (RationalFault x error ⊎ ((start : Matrix) × Rational x start × Overflow start n error)))))
+
+abbrev pub BatchShape : ℕ → ℕ → Matrix → Type 0
+BatchShape height width out = (out.height ≡ height) × (out.width ≡ width)

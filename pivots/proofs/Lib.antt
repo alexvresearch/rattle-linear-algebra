@@ -2502,3 +2502,13 @@ matrix_exp-returns-clause-told known error is =
        before.inside, before.done, sym known.small.ensures.value ∙ known.loop-x-test.is) in
     inr (inr (inr (known.loop-x.halves, known.loop-x.x, ready,
       inr (start, smaller, known.restore.ensures.told error is))))
+
+pub origin-returns-clause-index : goal.origin-returns-clause-index-goal
+origin-returns-clause-index known =
+    sym (read known.args.order.now known.args.i known.element-order.value 0 known.element-order.is)
+
+pub origin-returns-clause-inside : goal.origin-returns-clause-inside-goal
+origin-returns-clause-inside known =
+    subst (λ it. it < length known.args.order.now)
+      (read known.args.order.now known.args.i known.element-order.value 0 known.element-order.is)
+      (known.requires.placed known.args.i known.requires.inside)

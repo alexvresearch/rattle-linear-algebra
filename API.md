@@ -206,6 +206,9 @@ factor to solve several systems with the same coefficients.
 | `solve_matrix(&target)` | The same for every column of a matrix at once. |
 | `solve_finite(&target)` | Like `solve`, with a finite result check on `main` after 0.2.1. |
 | `solve_matrix_finite(&target)` | Like `solve_matrix`, with a finite result check on every column on `main` after 0.2.1. |
+| `solve_transpose(&target)` | Solve Aᵀx = target with the factors of A. Returns `Shape` for a wrong length. |
+| `solve_transpose_matrix(&target)` | Solve AᵀX = target for every column. Returns `Shape` for a wrong row count. |
+| `solve_transpose_finite(&target)`, `solve_transpose_matrix_finite(&target)` | Check every entry of the transpose solution for finiteness. |
 | `inverse()` | The inverse. To solve a system, `solve` is faster and more exact. |
 | `determinant()` | The product of the pivots, with the sign of the row swaps. |
 | `size()`, `order()` | The number of rows, and the row of the matrix that each row came from. |
@@ -215,7 +218,12 @@ factor to solve several systems with the same coefficients.
 entries without an error. The `NonFinite` check in `Lu::new` covers only
 the factorization.
 
-The two checked solves return `Shape` first if the target length or row
+On `main`, the transpose methods reuse PA = LU. They solve Uᵀy = b,
+then Lᵀz = y and put row i of z into row `order()[i]` of the answer.
+They never form Aᵀ. Like ordinary solves, unchecked transpose solves
+can return infinite or NaN entries. See [the example cases](tests/transpose_solve.rt).
+
+The checked solves return `Shape` first if the target length or row
 count differs from `size()`. They scan the result once and return
 `NonFinite` if any entry is infinite or NaN, even if all inputs were
 finite. A failure in one column rejects the entire batch. On success,

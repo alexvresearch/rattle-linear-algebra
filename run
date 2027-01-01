@@ -48,6 +48,7 @@ case "${1-example}" in
         for name in $names; do compile "$name/tests/main.rt" "$1"; done
         compile spectra/tests/mixed_root.rt "$1"
         compile spectra/tests/mixed_log.rt "$1"
+        compile tests/transpose_solve.rt "$1"
         compile pivots/tests/exponential.rt "$1"
         compile spectra/tests/logarithm.rt "$1"
         ;;

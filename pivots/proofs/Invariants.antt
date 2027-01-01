@@ -473,3 +473,40 @@ matrix_exp = record {
     done : specs.Scaled now.input.now now.halves now.x;
   };
 }
+
+abbrev pub upper_transpose : goal.upper_transpose-given {0}
+upper_transpose = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.table.old ≡ length now.args.table.old;
+  };
+  loop-k = λ now. record {
+    inside : now.k ≤ now.i;
+    long : length now.table.old ≡ length now.args.table.old;
+  };
+}
+
+abbrev pub lower_transpose : goal.lower_transpose-given {0}
+lower_transpose = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ now.size;
+    long : length now.table.old ≡ length now.args.table.old;
+  };
+  loop-k = λ now. record {
+    past : now.i < now.k;
+    inside : now.k ≤ now.size;
+    long : length now.table.old ≡ length now.args.table.old;
+  };
+}
+
+abbrev pub scatter : goal.scatter-given {0}
+scatter = record {
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.order.now;
+    long : length now.out.old ≡ length now.args.out.old;
+  };
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+    long : length now.out.old ≡ length now.args.out.old;
+  };
+}

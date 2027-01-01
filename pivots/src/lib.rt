@@ -686,6 +686,83 @@ impl Lu {
         Ok(out)
     }
 
+    // PA = LU, so Aᵀ = UᵀLᵀP. Work across all RHS columns for each
+    // coefficient. Only the result needs the inverse row permutation.
+    /// Solve Aᵀx = target using the stored factors of A.
+    pub fn solve_transpose(&self, target: &[f64]) -> Result<Vec<f64>, Error>
+        ensures shape { (it : _) → result ≡ Ok it → length it ≡ self.now.size }
+        ensures told {
+            elim result [
+              | Err error ↦ tables.pair_fault (length target.now) self.now.size ≡ Some error
+              | Ok _ ↦ tables.pair_fault (length target.now) self.now.size ≡ None
+              ]
+        }
+    {
+        if target.len() != self.size {
+            return Err(Error::Shape);
+        }
+        Ok(transposed(self, target, 1))
+    }
+
+    /// Solve AᵀX = target for all columns together.
+    pub fn solve_transpose_matrix(&self, target: &Matrix) -> Result<Matrix, Error>
+        ensures shape {
+            (it : _) → result ≡ Ok it → specs.BatchShape self.now.size target.now.width it
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ tables.pair_fault target.now.height self.now.size ≡ Some error
+              | Ok _ ↦ tables.pair_fault target.now.height self.now.size ≡ None
+              ]
+        }
+    {
+        if target.rows() != self.size {
+            return Err(Error::Shape);
+        }
+        Matrix::new(self.size, target.cols(), transposed(self, target.data(), target.cols()))
+    }
+
+    /// Reject an infinite or NaN transpose solution.
+    pub fn solve_transpose_finite(&self, target: &[f64]) -> Result<Vec<f64>, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it → (length it ≡ self.now.size) × specs.Finite it
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.SolveFault (length target.now) self.now.size
+                  ((out : _) × (length out ≡ self.now.size) × specs.Broken out) error
+              | Ok _ ↦ tables.pair_fault (length target.now) self.now.size ≡ None
+              ]
+        }
+    {
+        let out = self.solve_transpose(target)?;
+        if !all_finite(&out) {
+            return Err(Error::NonFinite);
+        }
+        Ok(out)
+    }
+
+    /// Reject the batch if any transpose solution is infinite or NaN.
+    pub fn solve_transpose_matrix_finite(&self, target: &Matrix) -> Result<Matrix, Error>
+        ensures solved {
+            (it : _) → result ≡ Ok it
+              → specs.BatchShape self.now.size target.now.width it × specs.Finite it.values
+        }
+        ensures told {
+            elim result [
+              | Err error ↦ specs.SolveFault target.now.height self.now.size
+                  ((out : _) × specs.BatchShape self.now.size target.now.width out × specs.Broken out.values) error
+              | Ok _ ↦ tables.pair_fault target.now.height self.now.size ≡ None
+              ]
+        }
+    {
+        let out = self.solve_transpose_matrix(target)?;
+        if !all_finite(out.data()) {
+            return Err(Error::NonFinite);
+        }
+        Ok(out)
+    }
+
     /// The matrix whose product with this one is the identity.
     pub fn inverse(&self) -> Matrix
         ensures size { (result.height ≡ self.now.size) × (result.width ≡ self.now.size) }
@@ -935,4 +1012,77 @@ pub fn matrix_exp(input: &Matrix) -> Result<Matrix, Error>
     }
     let start = rational(&x)?;
     restore(start, halves)
+}
+
+fn transposed(factor: &Lu, target: &[f64], width: usize) -> Vec<f64>
+    requires paired { length target.now ≡ factor.now.size * width }
+    ensures long { length result ≡ factor.now.size * width }
+{
+    let mut table = copied(target);
+    upper_transpose(&factor.cells, factor.size, &mut table, width);
+    lower_transpose(&factor.cells, factor.size, &mut table, width);
+    let mut out = copied(target);
+    scatter(&table, &factor.order, width, &mut out);
+    settled(&out)
+}
+
+fn upper_transpose(cells: &[f64], size: usize, table: &mut [Float], width: usize)
+    requires square { length cells.now ≡ size * size }
+    requires paired { length table.old ≡ size * width }
+    ensures long { length table.new ≡ length table.old }
+{
+    let mut i = 0usize;
+    while i < size {
+        let mut k = 0usize;
+        while k < i {
+            reduce(table, width, i, k, float(cells[k * size + i]), 0, width);
+            k += 1;
+        }
+        divide(table, width, i, float(cells[i * size + i]));
+        i += 1;
+    }
+}
+
+// L has an implicit unit diagonal.
+fn lower_transpose(cells: &[f64], size: usize, table: &mut [Float], width: usize)
+    requires square { length cells.now ≡ size * size }
+    requires paired { length table.old ≡ size * width }
+    ensures long { length table.new ≡ length table.old }
+{
+    let mut i = size;
+    while i > 0 {
+        i -= 1;
+        let mut k = i + 1;
+        while k < size {
+            reduce(table, width, i, k, float(cells[k * size + i]), 0, width);
+            k += 1;
+        }
+    }
+}
+
+fn origin(order: &[usize], i: usize) -> usize
+    requires inside { i < length order.now }
+    requires placed { (k : ℕ) → k < length order.now → specs.place order.now k < length order.now }
+    ensures index { result ≡ specs.place order.now i }
+    ensures inside { result < length order.now }
+{
+    order[i]
+}
+
+fn scatter(table: &[Float], order: &[usize], width: usize, out: &mut [Float])
+    requires paired { length table.now ≡ length order.now * width }
+    requires room { length out.old ≡ length table.now }
+    requires placed { (k : ℕ) → k < length order.now → specs.place order.now k < length order.now }
+    ensures long { length out.new ≡ length out.old }
+{
+    let mut i = 0usize;
+    while i < order.len() {
+        let row = origin(order, i);
+        let mut j = 0usize;
+        while j < width {
+            out[row * width + j] = table[i * width + j];
+            j += 1;
+        }
+        i += 1;
+    }
 }

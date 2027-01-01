@@ -38,7 +38,7 @@ indices, integer overflow and panics in the library's own code.
 | Crate | What its contracts say |
 | --- | --- |
 | [matrices](matrices/src/lib.rt) | Every cell of a sum, product or transpose, as the exact 64-bit operations in their order |
-| [pivots](pivots/src/lib.rt) | Which row each round picks and what it leaves in each cell, every entry of a solution or an inverse, the determinant and the scaling, rational solve and squaring steps of the matrix exponential |
+| [pivots](pivots/src/lib.rt) | Which row each round picks and what it leaves in each cell, every entry of an ordinary LU solve or inverse, the determinant and the scaling, rational solve and squaring steps of the matrix exponential |
 | [factors](factors/src/lib.rt) | Cholesky, Thomas and pivoted band LU factors, including adjacent pivot bounds and three upper slots per row for pivoted tridiagonal systems and every entry of a `Cholesky::solve`, `TridiagonalLu::solve`, `BandLu::solve`, `solve_lower`, `solve_upper`, `solve_lower_matrix`, `solve_upper_matrix`, `solve_lower_band` or `solve_upper_band` result |
 | [squares](squares/src/lib.rt) | Every rotation that takes in an equation, recorded rotations and replay for `Qr` and `BlockedQr`, and every entry of the fit |
 | [spectra](spectra/src/lib.rt) | Each Givens rotation, both finite Hessenberg factors and the zeros below the first subdiagonal. For [`Schur`](spectra/src/basis.rt), every sweep and block rotation in both the matrix and the basis. For standard real Schur form, the block checks and the rounded real and imaginary parts in row order. For symmetric matrices, every QR step, the order of the values, the stopping condition and each finite entry of the principal square root |
@@ -50,6 +50,12 @@ swaps update both the matrix and the buffer. The [proofs](pivots/proofs/Lib.antt
 relate each packed column to the one-at-a-time elimination in the contract.
 The [tests](pivots/tests/main.rt) compare the factors bit for bit and check
 the row order through swaps and partially filled final panels.
+
+For transpose solves, the contracts cover dimensions and shape errors.
+The checked variants also guarantee finite entries on success.
+The [transpose tests](tests/transpose_solve.rt) check numerical answers
+and the direction of the permutation. The proof does not yet specify
+each entry of a transpose solution.
 
 For each error, the contract also says what was wrong with the input.
 
