@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Factor a Hermitian positive definite matrix into L and its adjoint with
+  [`ComplexMatrix::cholesky`](API.md#hermitian-cholesky).
+
 - Check every coefficient and padding cell before factorization with
   [`BandLu::from_scipy_banded_checked`](API.md#import-a-scipy-band-table).
   The original constructor still ignores padding.

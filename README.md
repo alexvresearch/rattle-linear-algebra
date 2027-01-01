@@ -18,6 +18,7 @@
 **rattle-linear-algebra** works on dense and banded matrices of 64-bit
 floats in [Rattle](https://github.com/anthropics/rattle).
 
+- **Hermitian Cholesky** with [`ComplexMatrix::cholesky`](API.md#hermitian-cholesky) (unreleased)
 - **Complex products and adjoints** with [`ComplexMatrix`](docs/README.md#compare-complex-signals) (unreleased)
 - **Square systems** with `Lu`, plus inverses and determinants
 - **Banded systems** with row swaps and multiple targets using [`BandLu`](API.md#general-bands) on `main`

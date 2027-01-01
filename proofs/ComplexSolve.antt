@@ -38,7 +38,7 @@ last l x i long =
     get_or-append_right l (x ∷ []) t.nought i (omega only long)
       ∙ ap (t.item (x ∷ [])) offset
 
-pushed : (l : List Float) (x : Float) → checked.Finite l → is_finite x ≡ true → checked.Finite (l ++ x ∷ [])
+pub pushed : (l : List Float) (x : Float) → checked.Finite l → is_finite x ≡ true → checked.Finite (l ++ x ∷ [])
 pushed l x prior fine k less =
     let long = length-append l (x ∷ []) in
     elim (last-or k (length l) (omega only (less, long))) [
@@ -123,7 +123,7 @@ impl-ComplexLu-solve-loop-i-preserved known =
       done = λ k less. ap₂ (λ a d. c.at a d k) more-r more-s ∙ done k (omega only (less, next));
     }
 
-finite-number : (x : Float) → is_finite (t.number x) ≡ is_finite x
+pub finite-number : (x : Float) → is_finite (t.number x) ≡ is_finite x
 finite-number (fin _ _ _) = refl
 finite-number (inf _) = refl
 finite-number (nan _ _ _) = refl

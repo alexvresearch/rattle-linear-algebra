@@ -7,6 +7,7 @@ from Rattle.matrices.specs.Cells use Filled
 use Rattle.squares.specs as fits
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 use Rattle.linear_algebra.specs.ComplexLu as clu
+use Rattle.linear_algebra.specs.Hermitian as herm
 use Rattle.pivots.specs as perm
 use Rattle.factors.specs as checked
 from std.Bool use cond, ◌&&◌
@@ -233,5 +234,33 @@ impl-ComplexLu-solve_matrix = record {
   loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.width;
+  };
+}
+
+abbrev pub cx_rest : goal.cx_rest-given {0}
+cx_rest = record {
+  loop-k-measure = λ now. now.j - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.j;
+    done : clu.point now.v.0 now.v.1 ≡ herm.rest (clu.point now.x.0 now.x.1)
+      (clu.cells now.n now.r.now now.s.now) now.i now.j now.k;
+  };
+}
+
+abbrev pub impl-ComplexMatrix-cholesky : goal.impl-ComplexMatrix-cholesky-given {0}
+impl-ComplexMatrix-cholesky = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    long : (length now.r ≡ now.i * now.n) × (length now.s ≡ now.i * now.n);
+    finite : checked.Finite now.r × checked.Finite now.s;
+    done : herm.Prefix (clu.pair now.self.now.real now.self.now.imag) now.n (now.i * now.n) now.r now.s;
+  };
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    long : (length now.r ≡ now.i * now.n + now.j) × (length now.s ≡ now.i * now.n + now.j);
+    finite : checked.Finite now.r × checked.Finite now.s;
+    done : herm.Prefix (clu.pair now.self.now.real now.self.now.imag) now.n (now.i * now.n + now.j) now.r now.s;
   };
 }

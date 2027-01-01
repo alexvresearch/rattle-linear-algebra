@@ -1,0 +1,322 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Hermitian {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.ComplexLu as c
+use Rattle.linear_algebra.specs.Hermitian as h
+use Rattle.matrices.specs as t
+use Rattle.factors.specs as checked
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read
+from Rattle.linear_algebra.crate.proofs.ComplexSolve {𝓁} use pushed, finite-number
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.types.Error use NonFinite, NotPositive
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Arithmetic use div, sqrt
+from RattleIeee.Compare use lt
+from RattleGenerated.Prelude use Err, Ok, Some
+from native.List use get_elem?, length, length-append
+from std.Bool use true, false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append)
+
+pub cx_finite-returns-clause-number : goal.cx_finite-returns-clause-number-goal
+cx_finite-returns-clause-number known =
+    known.is_finite.ensures.value ∙ sym (finite-number known.args.x)
+
+entry : (r s : List Float) (at : ℕ) (x y : Float)
+    → get_elem? r at ≡ Some x → get_elem? s at ≡ Some y → c.point x y ≡ c.at r s at
+entry r s at x y first second =
+    sym (ap₂ c.point (read r at x t.nought first) (read s at y t.nought second))
+
+-- The two loads read the entry at (i, j), though each plane has its own width.
+loaded : (re im d e : List Float) (wr wi n i j at : ℕ) (x y : Float)
+    → wr ≡ n → wr ≡ wi → at ≡ i * n + j → d ≡ re → e ≡ im
+    → get_elem? d at ≡ Some x → get_elem? e at ≡ Some y
+    → c.point x y ≡ c.point (t.cells wr re i j) (t.cells wi im i j)
+loaded re im d e wr wi n i j at x y square paired index first second x-at y-at =
+    entry d e at x y x-at y-at
+      ∙ ap₂ (λ l m. c.at l m at) first second
+      ∙ ap₂ (λ p q. c.point (t.item re p) (t.item im q))
+          (index ∙ ap (λ w. i * w + j) (sym square))
+          (index ∙ ap (λ w. i * w + j) (sym square ∙ paired))
+
+pub impl-ComplexMatrix-lower_cell-returns-then-not-cx_finite-clause-told :
+    goal.impl-ComplexMatrix-lower_cell-returns-then-not-cx_finite-clause-told-goal
+impl-ComplexMatrix-lower_cell-returns-then-not-cx_finite-clause-told known error is =
+    let a = known.args in
+    let self = a.self.now in
+    let g = c.pair self.real self.imag in
+    let l = c.cells a.n a.r.now a.s.now in
+    let v = known.cx_rest-v.result in
+    let w = h.rest (g a.i a.j) l a.i a.j a.j in
+    let origin = loaded self.real.values self.imag.values known.data.result.now known.data-2.result.now
+        self.real.width self.imag.width a.n a.i a.j known.at.result
+        known.element-value.value known.element-value-2.value
+        known.requires.square.1 known.ranges.self-invariant.paired.1 known.at.is
+        known.data.ensures.value known.data-2.ensures.value
+        known.element-value.is known.element-value-2.is in
+    let remainder : c.point v.0 v.1 ≡ w =
+        known.cx_rest-v.ensures.value ∙ ap (λ z. h.rest z l a.i a.j a.j) origin in
+    let real-is : t.number v.0 ≡ w.0 = ap (λ z. z.0) remainder in
+    let code : error ≡ NonFinite = grind only is in
+    let bad : is_finite w.0 ≡ false =
+        ap is_finite (sym real-is) ∙ sym known.cx_finite.ensures.number ∙ known.if-not-cx_finite.is in
+    inl (known.if-i-j-2.is, inl (code, bad))
+
+pub impl-ComplexMatrix-lower_cell-returns-then-not-as_number-as_number-clause-told :
+    goal.impl-ComplexMatrix-lower_cell-returns-then-not-as_number-as_number-clause-told-goal
+impl-ComplexMatrix-lower_cell-returns-then-not-as_number-as_number-clause-told known error is =
+    let a = known.args in
+    let self = a.self.now in
+    let g = c.pair self.real self.imag in
+    let l = c.cells a.n a.r.now a.s.now in
+    let v = known.cx_rest-v.result in
+    let w = h.rest (g a.i a.j) l a.i a.j a.j in
+    let origin = loaded self.real.values self.imag.values known.data.result.now known.data-2.result.now
+        self.real.width self.imag.width a.n a.i a.j known.at.result
+        known.element-value.value known.element-value-2.value
+        known.requires.square.1 known.ranges.self-invariant.paired.1 known.at.is
+        known.data.ensures.value known.data-2.ensures.value
+        known.element-value.is known.element-value-2.is in
+    let remainder : c.point v.0 v.1 ≡ w =
+        known.cx_rest-v.ensures.value ∙ ap (λ z. h.rest z l a.i a.j a.j) origin in
+    let real-is : t.number v.0 ≡ w.0 = ap (λ z. z.0) remainder in
+    let code : error ≡ NotPositive = grind only is in
+    let fine : is_finite w.0 ≡ true =
+        ap is_finite (sym real-is) ∙ sym known.cx_finite.ensures.number ∙ known.if-not-cx_finite.is in
+    let low : lt t.nought w.0 ≡ false =
+        sym (ap₂ lt known.as_number.ensures.value (known.as_number-then-i-j.ensures.value ∙ real-is))
+          ∙ known.if-not-as_number-as_number.is in
+    inl (known.if-i-j-2.is, inr (fine, inl (code, low)))
+
+pub impl-ComplexMatrix-lower_cell-returns-then-not-as_number-as_number-2-clause-told :
+    goal.impl-ComplexMatrix-lower_cell-returns-then-not-as_number-as_number-2-clause-told-goal
+impl-ComplexMatrix-lower_cell-returns-then-not-as_number-as_number-2-clause-told known error is =
+    let a = known.args in
+    let self = a.self.now in
+    let g = c.pair self.real self.imag in
+    let l = c.cells a.n a.r.now a.s.now in
+    let v = known.cx_rest-v.result in
+    let w = h.rest (g a.i a.j) l a.i a.j a.j in
+    let origin = loaded self.real.values self.imag.values known.data.result.now known.data-2.result.now
+        self.real.width self.imag.width a.n a.i a.j known.at.result
+        known.element-value.value known.element-value-2.value
+        known.requires.square.1 known.ranges.self-invariant.paired.1 known.at.is
+        known.data.ensures.value known.data-2.ensures.value
+        known.element-value.is known.element-value-2.is in
+    let remainder : c.point v.0 v.1 ≡ w =
+        known.cx_rest-v.ensures.value ∙ ap (λ z. h.rest z l a.i a.j a.j) origin in
+    let real-is : t.number v.0 ≡ w.0 = ap (λ z. z.0) remainder in
+    let code : error ≡ NonFinite = grind only is in
+    let fine : is_finite w.0 ≡ true =
+        ap is_finite (sym real-is) ∙ sym known.cx_finite.ensures.number ∙ known.if-not-cx_finite.is in
+    let positive : lt t.nought w.0 ≡ true =
+        sym (ap₂ lt known.as_number.ensures.value (known.as_number-then-i-j.ensures.value ∙ real-is))
+          ∙ known.if-not-as_number-as_number.is in
+    let root-is : t.number known.plain-root.result ≡ sqrt binary64 w.0 =
+        known.plain-root.ensures.value ∙ known.sqrt.ensures.value
+          ∙ ap (sqrt binary64) (known.as_number-then-i-j-2.ensures.value ∙ real-is) in
+    -- Either the root is not finite, or it is finite and not above zero.
+    elim known.after-if-not-cx_finite-then-i-j.branch [
+      | inl way ↦
+        inl (known.if-i-j-2.is, inr (fine, inr (positive, code,
+          inl (ap is_finite (sym root-is) ∙ sym known.cx_finite-then-i-j.ensures.number
+            ∙ way.if-not-cx_finite-then-i-j.is))))
+      | inr way ↦
+        inl (known.if-i-j-2.is, inr (fine, inr (positive, code,
+          inr (sym (ap₂ lt way.as_number-else-not-cx_finite.ensures.value
+              (way.as_number-else-not-cx_finite-2.ensures.value ∙ root-is))
+            ∙ way.if-not-as_number-as_number-else-not-cx_finite.is))))
+      ]
+
+pub impl-ComplexMatrix-lower_cell-returns-then-i-j-2-clause-step :
+    goal.impl-ComplexMatrix-lower_cell-returns-then-i-j-2-clause-step-goal
+impl-ComplexMatrix-lower_cell-returns-then-i-j-2-clause-step known it is =
+    let a = known.args in
+    let self = a.self.now in
+    let g = c.pair self.real self.imag in
+    let l = c.cells a.n a.r.now a.s.now in
+    let v = known.cx_rest-v.result in
+    let w = h.rest (g a.i a.j) l a.i a.j a.j in
+    let origin = loaded self.real.values self.imag.values known.data.result.now known.data-2.result.now
+        self.real.width self.imag.width a.n a.i a.j known.at.result
+        known.element-value.value known.element-value-2.value
+        known.requires.square.1 known.ranges.self-invariant.paired.1 known.at.is
+        known.data.ensures.value known.data-2.ensures.value
+        known.element-value.is known.element-value-2.is in
+    let remainder : c.point v.0 v.1 ≡ w =
+        known.cx_rest-v.ensures.value ∙ ap (λ z. h.rest z l a.i a.j a.j) origin in
+    let real-is : t.number v.0 ≡ w.0 = ap (λ z. z.0) remainder in
+    let root = known.plain-root.result in
+    let fine : is_finite w.0 ≡ true =
+        ap is_finite (sym real-is) ∙ sym known.cx_finite.ensures.number ∙ known.if-not-cx_finite.is in
+    let positive : lt t.nought w.0 ≡ true =
+        sym (ap₂ lt known.as_number.ensures.value (known.as_number-then-i-j.ensures.value ∙ real-is))
+          ∙ known.if-not-as_number-as_number.is in
+    let root-is : t.number root ≡ sqrt binary64 w.0 =
+        known.plain-root.ensures.value ∙ known.sqrt.ensures.value
+          ∙ ap (sqrt binary64) (known.as_number-then-i-j-2.ensures.value ∙ real-is) in
+    let finite : is_finite root ≡ true =
+        sym known.cx_finite-then-i-j.ensures.raw ∙ known.if-not-cx_finite-then-i-j.is in
+    let above : lt t.nought (t.number root) ≡ true =
+        sym (ap₂ lt known.as_number-else-not-cx_finite.ensures.value
+            known.as_number-else-not-cx_finite-2.ensures.value)
+          ∙ known.if-not-as_number-as_number-else-not-cx_finite.is in
+    let value : c.point root t.nought ≡ (sqrt binary64 w.0, t.nought) =
+        ap (λ z. (z, t.nought)) root-is in
+    let built : (is_finite root ≡ true) × (is_finite t.nought ≡ true)
+          × h.Accepted g l a.i a.j (c.point root t.nought) =
+        (finite, refl, inr (inl (known.if-i-j-2.is, positive, fine, above, value))) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ a.i ≡ a.i
+        | Ok z ↦ (is_finite z.0 ≡ true) × (is_finite z.1 ≡ true) × h.Accepted g l a.i a.j (c.point z.0 z.1)
+        ]) is built
+
+pub impl-ComplexMatrix-lower_cell-returns-then-not-cx_finite-2-clause-told :
+    goal.impl-ComplexMatrix-lower_cell-returns-then-not-cx_finite-2-clause-told-goal
+impl-ComplexMatrix-lower_cell-returns-then-not-cx_finite-2-clause-told known error is =
+    let a = known.args in
+    let self = a.self.now in
+    let g = c.pair self.real self.imag in
+    let l = c.cells a.n a.r.now a.s.now in
+    let v = known.cx_rest-v.result in
+    let w = h.rest (g a.i a.j) l a.i a.j a.j in
+    let origin = loaded self.real.values self.imag.values known.data.result.now known.data-2.result.now
+        self.real.width self.imag.width a.n a.i a.j known.at.result
+        known.element-value.value known.element-value-2.value
+        known.requires.square.1 known.ranges.self-invariant.paired.1 known.at.is
+        known.data.ensures.value known.data-2.ensures.value
+        known.element-value.is known.element-value-2.is in
+    let remainder : c.point v.0 v.1 ≡ w =
+        known.cx_rest-v.ensures.value ∙ ap (λ z. h.rest z l a.i a.j a.j) origin in
+    let d-is : known.as_number-d.result ≡ (l a.j a.j).0 =
+        known.as_number-d.ensures.value
+          ∙ sym (ap t.number (read a.r.now (a.j * a.n + a.j) known.element-r.value t.nought known.element-r.is)) in
+    let real-is : t.number known.plain-real.result ≡ div binary64 w.0 (l a.j a.j).0 =
+        known.plain-real.ensures.value
+          ∙ ap₂ (div binary64) (known.as_number-2.ensures.value ∙ ap (λ z. z.0) remainder) d-is in
+    let imag-is : t.number known.plain-imag.result ≡ div binary64 w.1 (l a.j a.j).0 =
+        known.plain-imag.ensures.value
+          ∙ ap₂ (div binary64) (known.as_number-3.ensures.value ∙ ap (λ z. z.1) remainder) d-is in
+    let below : a.j < a.i = omega only (known.if-i-j.is, known.if-i-j-2.is) in
+    let code : error ≡ NonFinite = grind only is in
+    elim known.after-if-not-cx_finite-3.branch [
+      | inl way ↦
+        inr (below, code,
+          inl (ap is_finite (sym real-is) ∙ sym known.cx_finite-2.ensures.number ∙ way.if-not-cx_finite-2.is))
+      | inr way ↦
+        inr (below, code,
+          inr (ap is_finite (sym imag-is) ∙ sym way.cx_finite-else-not-cx_finite.ensures.number
+            ∙ way.if-not-cx_finite-else-not-cx_finite.is))
+      ]
+
+pub impl-ComplexMatrix-lower_cell-returns-clause-step :
+    goal.impl-ComplexMatrix-lower_cell-returns-clause-step-goal
+impl-ComplexMatrix-lower_cell-returns-clause-step known it is =
+    let a = known.args in
+    let self = a.self.now in
+    let g = c.pair self.real self.imag in
+    let l = c.cells a.n a.r.now a.s.now in
+    let v = known.cx_rest-v.result in
+    let w = h.rest (g a.i a.j) l a.i a.j a.j in
+    let origin = loaded self.real.values self.imag.values known.data.result.now known.data-2.result.now
+        self.real.width self.imag.width a.n a.i a.j known.at.result
+        known.element-value.value known.element-value-2.value
+        known.requires.square.1 known.ranges.self-invariant.paired.1 known.at.is
+        known.data.ensures.value known.data-2.ensures.value
+        known.element-value.is known.element-value-2.is in
+    let remainder : c.point v.0 v.1 ≡ w =
+        known.cx_rest-v.ensures.value ∙ ap (λ z. h.rest z l a.i a.j a.j) origin in
+    let d-is : known.as_number-d.result ≡ (l a.j a.j).0 =
+        known.as_number-d.ensures.value
+          ∙ sym (ap t.number (read a.r.now (a.j * a.n + a.j) known.element-r.value t.nought known.element-r.is)) in
+    let x = known.plain-real.result in
+    let y = known.plain-imag.result in
+    let real-is : t.number x ≡ div binary64 w.0 (l a.j a.j).0 =
+        known.plain-real.ensures.value
+          ∙ ap₂ (div binary64) (known.as_number-2.ensures.value ∙ ap (λ z. z.0) remainder) d-is in
+    let imag-is : t.number y ≡ div binary64 w.1 (l a.j a.j).0 =
+        known.plain-imag.ensures.value
+          ∙ ap₂ (div binary64) (known.as_number-3.ensures.value ∙ ap (λ z. z.1) remainder) d-is in
+    let below : a.j < a.i = omega only (known.if-i-j.is, known.if-i-j-2.is) in
+    let value : c.point x y ≡ h.divided w (l a.j a.j).0 = ap₂ (λ p q. (p, q)) real-is imag-is in
+    let built : (is_finite x ≡ true) × (is_finite y ≡ true) × h.Accepted g l a.i a.j (c.point x y) =
+        ( sym known.cx_finite-2.ensures.raw ∙ known.if-not-cx_finite-2.is
+        , sym known.cx_finite-else-not-cx_finite.ensures.raw ∙ known.if-not-cx_finite-else-not-cx_finite.is
+        , inr (inr (below, value)) ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ a.i ≡ a.i
+        | Ok z ↦ (is_finite z.0 ≡ true) × (is_finite z.1 ≡ true) × h.Accepted g l a.i a.j (c.point z.0 z.1)
+        ]) is built
+
+pub cx_rest-loop-k-preserved : goal.cx_rest-loop-k-preserved-goal
+cx_rest-loop-k-preserved known =
+    let a = known.args in
+    let l = c.cells a.n a.r.now a.s.now in
+    let next : known.k.result ≡ suc known.loop-k.k = omega only known.k.is in
+    let left = entry a.r.now a.s.now known.a.result known.element-r.value known.element-s.value
+        known.element-r.is known.element-s.is ∙ ap (c.at a.r.now a.s.now) known.a.is in
+    let right = entry a.r.now a.s.now known.b.result known.element-r-2.value known.element-s-2.value
+        known.element-r-2.is known.element-s-2.is ∙ ap (c.at a.r.now a.s.now) known.b.is in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      done = known.cx_remove-v.ensures.value
+        ∙ ap₂ (λ p q. h.remove (c.point known.loop-k.v.0 known.loop-k.v.1) p q) left right
+        ∙ ap (λ x. h.remove x (l a.i known.loop-k.k) (l a.j known.loop-k.k)) known.loop-k.invariant.done
+        ∙ sym (ap (h.rest (c.point a.x.0 a.x.1) l a.i a.j) next);
+    }
+
+pub impl-ComplexMatrix-cholesky-loop-j-preserved : goal.impl-ComplexMatrix-cholesky-loop-j-preserved-goal
+impl-ComplexMatrix-cholesky-loop-j-preserved known =
+    let self = known.args.self.now in
+    let n = known.rows-n.result in
+    let g = c.pair self.real self.imag in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let r = known.loop-j.r in
+    let s = known.loop-j.s in
+    let old = known.loop-j.invariant in
+    let x = known.in_ok-value.field-0 in
+    let step = known.lower_cell-value.ensures.step x known.in_ok-value.is in
+    let added = known.push.ensures.value in
+    let more = known.push-2.ensures.value in
+    let next : i * n + known.j.result ≡ suc (i * n + j) = omega only known.j.is in
+    let lr = length-append r (x.0 ∷ []) in
+    let ls = length-append s (x.1 ∷ []) in
+    let done : h.Prefix g n (suc (i * n + j)) known.borrow-push.new known.borrow-push-2.new =
+      (i, j, r, s, x.0, x.1, known.loop-i-test.is, known.loop-j-test.is, refl, old.done,
+        added, more, step.0, step.1,
+        subst (λ l. h.Accepted g l i j (c.point x.0 x.1))
+          (ap₂ (c.cells n) known.deref.ensures.value known.deref-2.ensures.value) step.2) in
+    record {
+      inside = omega only (known.loop-j-test.is, known.j.is);
+      long = (ap length added ∙ lr ∙ omega only (old.long.0, next),
+              ap length more ∙ ls ∙ omega only (old.long.1, next));
+      finite = (subst checked.Finite (sym added) (pushed r x.0 old.finite.0 step.0),
+                subst checked.Finite (sym more) (pushed s x.1 old.finite.1 step.1));
+      done = subst (λ count. h.Prefix g n count known.borrow-push.new known.borrow-push-2.new) (sym next) done;
+    }
+
+pub impl-ComplexMatrix-cholesky-returns-in_err-value-clause-told :
+    goal.impl-ComplexMatrix-cholesky-returns-in_err-value-clause-told-goal
+impl-ComplexMatrix-cholesky-returns-in_err-value-clause-told known error is =
+    let self = known.args.self.now in
+    let n = known.rows-n.result in
+    let g = c.pair self.real self.imag in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let r = known.loop-j.r in
+    let s = known.loop-j.s in
+    let square = sym known.rows-n.ensures.value ∙ known.if-n-cols.is ∙ known.cols.ensures.value in
+    let same : known.in_err-value.field-0 ≡ error = grind only is in
+    let fault = known.lower_cell-value.ensures.told error (known.in_err-value.is ∙ ap Err same) in
+    inr (square, subst (λ m. (u v : ℕ) × (a b : List Float) × (u < m) × (v < m)
+        × h.Prefix g m (u * m + v) a b × h.Refused g (c.cells m a b) u v error)
+        known.rows-n.ensures.value
+        (i, j, r, s, known.loop-i-test.is, known.loop-j-test.is, known.loop-j.invariant.done,
+          subst (λ l. h.Refused g l i j error)
+            (ap₂ (c.cells n) known.deref.ensures.value known.deref-2.ensures.value) fault))

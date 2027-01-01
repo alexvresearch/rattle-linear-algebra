@@ -1,0 +1,72 @@
+use linear_algebra::{ComplexMatrix, Error, Matrix};
+
+fn matrix(n: usize, m: usize, r: Vec<f64>, s: Vec<f64>) -> ComplexMatrix {
+    ComplexMatrix::new(Matrix::new(n, m, r).unwrap(), Matrix::new(n, m, s).unwrap()).unwrap()
+}
+
+fn check(a: &ComplexMatrix, b: &ComplexMatrix) {
+    assert_eq!(a.real().rows(), b.real().rows());
+    assert_eq!(a.real().cols(), b.real().cols());
+    for k in 0..a.real().data().len() {
+        let x = a.real().data()[k] - b.real().data()[k];
+        let y = a.imag().data()[k] - b.imag().data()[k];
+        assert!(x * x + y * y < 1e-24);
+    }
+}
+
+fn factor(a: &ComplexMatrix) -> ComplexMatrix {
+    let l = a.cholesky().unwrap();
+    let n = a.real().rows();
+    assert_eq!(l.real().rows(), n);
+    assert_eq!(l.real().cols(), n);
+    for i in 0..n {
+        assert!(l.real().data()[i * n + i] > 0.);
+        assert_eq!(l.imag().data()[i * n + i], 0.);
+        for j in i + 1..n {
+            assert_eq!(l.real().data()[i * n + j], 0.);
+            assert_eq!(l.imag().data()[i * n + j], 0.);
+        }
+    }
+    check(&l.multiply(&l.adjoint().unwrap()).unwrap(), a);
+    l
+}
+
+fn main() {
+    let a = matrix(2, 2, vec![2., 0., 0., 2.], vec![0., 1., -1., 0.]);
+    let l = factor(&a);
+    check(&l, &matrix(2, 2, vec![1.4142135623730951, 0., 0., 1.224744871391589],
+                            vec![0., 0., -0.7071067811865475, 0.]));
+
+    // Both parts of the second-row product matter in the last row.
+    let b = matrix(3, 3, vec![4., 2., 4., 2., 6., -1., 4., -1., 19.],
+                         vec![0., -2., 2., 2., 0., -1., -2., 1., 0.]);
+    check(&factor(&b), &matrix(3, 3, vec![2., 0., 0., 1., 2., 0., 2., -1., 3.],
+                                     vec![0., 0., 0., 1., 0., 0., -1., 2., 0.]));
+
+    // Only the strict lower triangle and the real diagonal define the input.
+    let stored = matrix(2, 2, vec![2., 9., 0., 2.], vec![7., 8., -1., -3.]);
+    check(&stored.cholesky().unwrap(), &l);
+    let empty = matrix(0, 0, vec![], vec![]);
+    check(&empty.cholesky().unwrap(), &empty);
+    let row = matrix(1, 2, vec![0.; 2], vec![0.; 2]);
+    assert_eq!(row.cholesky().unwrap_err(), Error::Shape);
+
+    let zero = matrix(1, 1, vec![0.], vec![0.]);
+    assert_eq!(zero.cholesky().unwrap_err(), Error::NotPositive);
+    let singular = matrix(2, 2, vec![1., 0., 0., 1.], vec![0., 1., -1., 0.]);
+    assert_eq!(singular.cholesky().unwrap_err(), Error::NotPositive);
+    let indefinite = matrix(2, 2, vec![1., 2., 2., 1.], vec![0.; 4]);
+    assert_eq!(indefinite.cholesky().unwrap_err(), Error::NotPositive);
+
+    let bad = Matrix::new(2, 2, vec![1., f64::NAN, 0., 1.]).unwrap();
+    let zeros = Matrix::new(2, 2, vec![0.; 4]).unwrap();
+    assert_eq!(ComplexMatrix::new(bad, zeros).unwrap_err(), Error::NonFinite);
+    let infinite = Matrix::new(1, 1, vec![f64::INFINITY]).unwrap();
+    let one = Matrix::new(1, 1, vec![1.]).unwrap();
+    assert_eq!(ComplexMatrix::new(one, infinite).unwrap_err(), Error::NonFinite);
+    // One quotient overflows directly. The next matrix overflows at a pivot.
+    let quotient = matrix(2, 2, vec![1e-300, 1e300, 1e300, 1.], vec![0.; 4]);
+    assert_eq!(quotient.cholesky().unwrap_err(), Error::NonFinite);
+    let pivot = matrix(2, 2, vec![1., 1e300, 1e300, 1.], vec![0.; 4]);
+    assert_eq!(pivot.cholesky().unwrap_err(), Error::NonFinite);
+}

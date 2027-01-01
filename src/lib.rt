@@ -22,6 +22,8 @@ ghost { use Rattle.matrices.specs as tables };
 ghost { from native.List use length };
 ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌ };
 ghost { use Rattle.linear_algebra.specs.ComplexLu as clu };
+ghost { use Rattle.linear_algebra.specs.Hermitian as herm };
+ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { use Rattle.pivots.specs as perm };
 ghost { from Rattle.matrices.specs use cell_at, needs };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
@@ -389,6 +391,69 @@ impl ComplexMatrix {
         Self::new(real, imag)
     }
 
+    /// Lower Cholesky factor L for A = L Lᴴ. Use only the real diagonal
+    /// and the entries below it. The returned diagonal is real and positive.
+    pub fn cholesky(&self) -> Result<Self, Error>
+        ensures factor {
+            (it : _) → result ≡ Ok it → herm.Factored self.now.real self.now.imag it.real it.imag
+        }
+        ensures told {
+            (error : _) → result ≡ Err error → herm.Failed self.now.real self.now.imag error
+        }
+    {
+        let n = self.real.rows();
+        if n != self.real.cols() { return Err(Error::Shape); }
+        let mut r = Vec::with_capacity(self.real.data().len());
+        let mut s = Vec::with_capacity(self.imag.data().len());
+        let mut i = 0usize;
+        while i < n {
+            let mut j = 0usize;
+            while j < n {
+                let value = self.lower_cell(n, i, j, &r, &s)?;
+                r.push(value.0);
+                s.push(value.1);
+                j += 1;
+            }
+            i += 1;
+        }
+        let Ok(real) = Matrix::new(n, n, r) else { unreachable!() };
+        let Ok(imag) = Matrix::new(n, n, s) else { unreachable!() };
+        Ok(Self { real, imag })
+    }
+
+    fn lower_cell(&self, n: usize, i: usize, j: usize, r: &[f64], s: &[f64]) -> Result<Entry, Error>
+        requires square { (self.now.real.height ≡ n) × (self.now.real.width ≡ n) }
+        requires inside { (i < n) × (j < n) }
+        requires prefix { (length r.now ≡ i * n + j) × (length s.now ≡ i * n + j) }
+        ensures step {
+            (it : _) → result ≡ Ok it → (is_finite it.0 ≡ true) × (is_finite it.1 ≡ true)
+              × herm.Accepted (clu.pair self.now.real self.now.imag) (clu.cells n r.now s.now) i j (clu.point it.0 it.1)
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → herm.Refused (clu.pair self.now.real self.now.imag) (clu.cells n r.now s.now) i j error
+        }
+    {
+        if i < j { return Ok((0.0, 0.0)); }
+        let at = i * n + j;
+        let x = (self.real.data()[at], self.imag.data()[at]);
+        let v = cx_rest(x, r, s, n, i, j);
+        if i == j {
+            if !cx_finite(v.0) { return Err(Error::NonFinite); }
+            if !(as_number(0.0) < as_number(v.0)) { return Err(Error::NotPositive); }
+            let root = plain(as_number(v.0).sqrt());
+            if !cx_finite(root) || !(as_number(0.0) < as_number(root)) {
+                return Err(Error::NonFinite);
+            }
+            return Ok((root, 0.0));
+        }
+        let d = as_number(r[j * n + j]);
+        let real = plain(as_number(v.0) / d);
+        let imag = plain(as_number(v.1) / d);
+        if !cx_finite(real) || !cx_finite(imag) { return Err(Error::NonFinite); }
+        Ok((real, imag))
+    }
+
     /// (A + iB)(C + iD) = (AC - BD) + i(AD + BC).
     /// Each real product finishes before combining the two planes.
     pub fn multiply(&self, right: &Self) -> Result<Self, Error>
@@ -412,6 +477,43 @@ impl ComplexMatrix {
 }
 
 type Entry = (f64, f64);
+
+fn cx_finite(x: f64) -> bool
+    ensures raw { result ≡ is_finite x }
+    ensures number { result ≡ is_finite (tables.number x) }
+{
+    x.is_finite()
+}
+
+fn cx_remove(x: Entry, a: Entry, b: Entry) -> Entry
+    ensures {
+        clu.point result.0 result.1 ≡ herm.remove (clu.point x.0 x.1) (clu.point a.0 a.1) (clu.point b.0 b.1)
+    }
+{
+    let u = as_number(a.0);
+    let v = as_number(a.1);
+    let f = as_number(b.0);
+    let g = as_number(b.1);
+    (plain(as_number(x.0) - (u * f + v * g)), plain(as_number(x.1) - (v * f - u * g)))
+}
+
+fn cx_rest(x: Entry, r: &[f64], s: &[f64], n: usize, i: usize, j: usize) -> Entry
+    requires inside { (j ≤ i) × (i < n) }
+    requires prefix { (length r.now ≡ i * n + j) × (length s.now ≡ i * n + j) }
+    ensures {
+        clu.point result.0 result.1 ≡ herm.rest (clu.point x.0 x.1) (clu.cells n r.now s.now) i j j
+    }
+{
+    let mut v = x;
+    let mut k = 0usize;
+    while k < j {
+        let a = i * n + k;
+        let b = j * n + k;
+        v = cx_remove(v, (r[a], s[a]), (r[b], s[b]));
+        k += 1;
+    }
+    v
+}
 
 fn cx_score(a: Entry) -> MaybeNan<f64>
     ensures { result ≡ clu.score (clu.point a.0 a.1) }

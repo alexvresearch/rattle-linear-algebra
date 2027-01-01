@@ -20,6 +20,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
 | Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
+| Unreleased | [Hermitian Cholesky](#hermitian-cholesky) | `ComplexMatrix::cholesky` |
 | Unreleased | [Complex square systems](#complex-lu) | `ComplexLu` |
 | main | [Views](#matrix-views) and [repeated fits](#repeated-responses-with-the-same-design) | `MatrixView`, `Qr` |
 | main | [Add design rows in blocks](#blocked-qr) | `BlockedQr` |
@@ -91,8 +92,31 @@ and overflow. For example, multiplying the row [10²⁰ + 10²⁰i, 1] by the
 column [1 + i, 1] gives real part 0 because 10²⁰ + 1 rounds to 10²⁰ before
 the subtraction. Combining each complex term first would give 1.
 A nonfinite result in either part returns `Error::NonFinite`.
-Use [complex LU](#complex-lu) for square systems. Hermitian factorizations
-are outside this API.
+Use [complex LU](#complex-lu) for square systems.
+
+## Hermitian Cholesky
+
+Unreleased. For a Hermitian positive definite matrix A, `a.cholesky()`
+returns `Result<ComplexMatrix, Error>`. The factor L has a positive real
+diagonal and zeros above it. Reconstruct A up to rounding with
+`l.multiply(&l.adjoint().unwrap())`. For example, the
+[reconstruction tests](tests/hermitian.rt) factor [[2, i], [−i, 2]].
+The lower left entry of L is −i/√2.
+
+The strict lower triangle and the real part of the diagonal define A.
+The upper triangle is understood to be the conjugate transpose of the
+lower triangle. The method ignores stored values above the diagonal
+and any imaginary diagonal components. `ComplexMatrix::new` still
+requires finite values in both planes, including those positions.
+
+The factorization visits rows in order. At (i, j) with j ≤ i, subtract
+Lᵢₖ times the conjugate of Lⱼₖ for each k from 0 through j − 1. Divide
+by Lⱼⱼ below the diagonal. On the diagonal take the positive square
+root of the real remainder. Each real operation rounds in binary64.
+
+The 0 × 0 matrix gives an empty factor. A nonsquare input gives
+`Error::Shape`. A finite zero or negative pivot gives `Error::NotPositive`.
+A nonfinite pivot or factor entry gives `Error::NonFinite`.
 
 ## Complex LU
 

@@ -1,0 +1,68 @@
+mod Hermitian where
+use Rattle.matrices.specs as t
+use Rattle.linear_algebra.specs.ComplexLu as c
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use Shape, NonFinite, NotPositive
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌<◌
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Arithmetic use add, sub, mul, div, sqrt
+from RattleIeee.Compare use lt
+from std.Bool use true, false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+-- x - a conjugate(b), rounding each real operation in binary64.
+abbrev pub remove : c.Z → c.Z → c.Z → c.Z
+remove x a b =
+    (sub binary64 x.0 (add binary64 (mul binary64 a.0 b.0) (mul binary64 a.1 b.1)),
+     sub binary64 x.1 (sub binary64 (mul binary64 a.1 b.0) (mul binary64 a.0 b.1)))
+
+abbrev pub rest : c.Z → c.Grid → ℕ → ℕ → ℕ → c.Z
+rest x l i j zero = x
+rest x l i j (suc k) = remove (rest x l i j k) (l i k) (l j k)
+
+abbrev pub divided : c.Z → Float → c.Z
+divided x d = (div binary64 x.0 d, div binary64 x.1 d)
+
+abbrev pub Accepted : c.Grid → c.Grid → ℕ → ℕ → c.Z → Type 0
+Accepted g l i j out =
+    let v = rest (g i j) l i j j in
+    ((i < j) × (out ≡ (t.nought, t.nought)))
+    ⊎ (((i ≡ j) × (lt t.nought v.0 ≡ true) × (is_finite v.0 ≡ true)
+          × (lt t.nought out.0 ≡ true) × (out ≡ (sqrt binary64 v.0, t.nought)))
+      ⊎ ((j < i) × (out ≡ divided v (l j j).0)))
+
+abbrev pub Refused : c.Grid → c.Grid → ℕ → ℕ → Error → Type 0
+Refused g l i j error =
+    let v = rest (g i j) l i j j in
+    ((i ≡ j) × (((error ≡ NonFinite) × (is_finite v.0 ≡ false))
+      ⊎ ((is_finite v.0 ≡ true) × (((error ≡ NotPositive) × (lt t.nought v.0 ≡ false))
+        ⊎ ((lt t.nought v.0 ≡ true) × (error ≡ NonFinite)
+            × ((is_finite (sqrt binary64 v.0) ≡ false) ⊎ (lt t.nought (sqrt binary64 v.0) ≡ false)))))))
+    ⊎ ((j < i) × (error ≡ NonFinite) × c.Bad (divided v (l j j).0))
+
+-- Each new entry uses only the preceding row-major prefix of the two planes.
+abbrev pub Prefix : c.Grid → ℕ → ℕ → List Float → List Float → Type 0
+Prefix g n zero r s = (r ≡ []) × (s ≡ [])
+Prefix g n (suc count) r s =
+    (i j : ℕ) × (a b : List Float) × (x y : Float) × (i < n) × (j < n)
+      × (count ≡ i * n + j) × Prefix g n count a b
+      × (r ≡ a ++ x ∷ []) × (s ≡ b ++ y ∷ [])
+      × (is_finite x ≡ true) × (is_finite y ≡ true)
+      × Accepted g (c.cells n a b) i j (c.point x y)
+
+abbrev pub Factored : Matrix → Matrix → Matrix → Matrix → Type 0
+Factored a b r s =
+    let n = a.height in
+    (n ≡ a.width) × (r.height ≡ n) × (r.width ≡ n)
+       × Prefix (c.pair a b) n (n * n) r.values s.values
+
+abbrev pub Failed : Matrix → Matrix → Error → Type 0
+Failed a b error =
+    let n = a.height in
+    ((error ≡ Shape) × (n ≢ a.width))
+    ⊎ ((n ≡ a.width) × ((i j : ℕ) × (r s : List Float) × (i < n) × (j < n)
+      × Prefix (c.pair a b) n (i * n + j) r s
+      × Refused (c.pair a b) (c.cells n r s) i j error))
