@@ -1,6 +1,7 @@
 //! Single-precision matrix products and triangular solves.
 #![targets("x86_64-linux")]
 #![never_panics]
+#![total]
 
 pub use matrices::Error;
 use std::num::MaybeNan;

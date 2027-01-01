@@ -35,10 +35,13 @@ The code is plain Rattle. No file uses the Rust dialect.
 Every public function has a proved contract. The proofs also rule out bad
 indices, integer overflow and panics in the library's own code.
 
-The [matrices crate](matrices/src/lib.rt) also proves termination for
-every function. Its [loop measures](matrices/proofs/Invariants.antt)
-track the rows, columns or cells left to process. Other crates have
-their own contracts.
+The [matrices](matrices/proofs/Invariants.antt),
+[rotations](rotations/proofs/Invariants.antt),
+[squares](squares/proofs/Invariants.antt) and
+[single](single/proofs/Invariants.antt) crates require termination proofs
+for every function. Forward loops count the rows, columns or cells left
+to process. Back substitution uses the descending row counter itself.
+A solve can still return an error, for example on a singular system.
 
 | Crate | What its contracts say |
 | --- | --- |

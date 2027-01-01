@@ -14,6 +14,7 @@ from std.Path use ◌≡◌
 
 abbrev pub turn : goal.turn-given {0}
 turn = record {
+  loop-k-measure = λ now. now.count - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.count;
     long : length now.table.old ≡ length now.args.table.old;
@@ -28,6 +29,7 @@ turn = record {
 
 abbrev pub largest : goal.largest-given {0}
 largest = record {
+  loop-k-measure = λ now. length now.work - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.work.now;
     fine : (k : ℕ) → k < now.k → is_finite (tables.item now.work.now k) ≡ true;
@@ -37,11 +39,13 @@ largest = record {
 
 abbrev pub arranged : goal.arranged-given {0}
 arranged = record {
+  loop-i-measure = λ now. length now.values - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ length now.values.now;
     long : length now.order ≡ now.i;
     same : (k : ℕ) → k < now.i → specs.place now.order k ≡ k;
   };
+  loop-i-2-measure = λ now. length now.values - now.i;
   loop-i-2 = λ now. record {
     inside : now.i ≤ length now.values.now;
     long : length now.order ≡ length now.values.now;
@@ -50,6 +54,7 @@ arranged = record {
     sorted : (j k : ℕ) → j < now.i → j < k → k < length now.values.now
       → lt (tables.item now.values.now (specs.place now.order k)) (tables.item now.values.now (specs.place now.order j)) ≡ false;
   };
+  loop-j-measure = λ now. length now.values - now.j;
   loop-j = λ now. record {
     after : now.i < now.j;
     inside : now.j ≤ length now.values.now;

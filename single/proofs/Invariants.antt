@@ -14,6 +14,7 @@ from std.Path use ◌≡◌
 
 abbrev pub impl-Matrix-product_cell : goal.impl-Matrix-product_cell-given {0}
 impl-Matrix-product_cell = record {
+  loop-k-measure = λ now. now.self.width - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.self.now.width;
     done : now.sum ≡ specs.product
@@ -25,6 +26,7 @@ impl-Matrix-product_cell = record {
 
 abbrev pub impl-Matrix-multiply : goal.impl-Matrix-multiply-given {0}
 impl-Matrix-multiply = record {
+  loop-i-measure = λ now. now.self.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.self.now.height;
     done : Filled now.other.now.width tables.number
@@ -33,6 +35,7 @@ impl-Matrix-multiply = record {
         (specs.cell now.other.now)
         now.self.now.width) now.i 0 now.out;
   };
+  loop-j-measure = λ now. now.other.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.other.now.width;
     done : Filled now.other.now.width tables.number
@@ -45,10 +48,12 @@ impl-Matrix-multiply = record {
 
 abbrev pub down : goal.down-given {0}
 down = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : specs.Down now.i (tables.cells now.size now.cells.now) now.target.now now.out;
   };
+  loop-k-measure = λ now. now.i - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.i;
     total : now.total ≡ specs.before (tables.cells now.size now.cells.now) now.out now.i now.k (tables.item now.target.now now.i);
@@ -57,6 +62,7 @@ down = record {
 
 abbrev pub up : goal.up-given {0}
 up = record {
+  loop-i-measure = λ now. now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     long : length now.line.old ≡ now.size;
@@ -65,6 +71,7 @@ up = record {
       ≡ div binary32 (specs.after (tables.cells now.size now.cells.now) now.line.old k (now.size - suc k) (tables.item now.args.line.old k))
           (tables.number ((tables.cells now.size now.cells.now) k k));
   };
+  loop-k-measure = λ now. now.size - now.k;
   loop-k = λ now. record {
     past : now.i < now.k;
     inside : now.k ≤ now.size;
@@ -74,6 +81,7 @@ up = record {
 
 abbrev pub checked_size : goal.checked_size-given {0}
 checked_size = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : specs.Pivots now.matrix.now now.i;
@@ -82,6 +90,7 @@ checked_size = record {
 
 abbrev pub all_finite : goal.all_finite-given {0}
 all_finite = record {
+  loop-k-measure = λ now. length now.cells - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.cells.now;
     done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
