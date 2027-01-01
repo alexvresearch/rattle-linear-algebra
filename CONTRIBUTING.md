@@ -35,7 +35,8 @@ The code is plain Rattle. No file uses the Rust dialect.
 Every public function has a proved contract. The proofs also rule out bad
 indices, integer overflow and panics in the library's own code.
 
-The [matrices](matrices/proofs/Invariants.antt),
+The [factors](factors/proofs/Invariants.antt),
+[matrices](matrices/proofs/Invariants.antt),
 [pivots](pivots/proofs/Invariants.antt),
 [rotations](rotations/proofs/Invariants.antt),
 [squares](squares/proofs/Invariants.antt),

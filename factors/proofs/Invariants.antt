@@ -17,6 +17,7 @@ from std.Path use ◌≡◌
 
 abbrev pub lessen : goal.lessen-given {0}
 lessen = record {
+  loop-j-measure = λ now. now.to - now.j;
   loop-j = λ now. record {
     from : now.args.from ≤ now.j;
     inside : now.j ≤ now.to;
@@ -29,6 +30,7 @@ lessen = record {
 
 abbrev pub lessen_four : goal.lessen_four-given {0}
 lessen_four = record {
+  loop-j-measure = λ now. now.to - now.j;
   loop-j = λ now. record {
     from : now.args.from ≤ now.j;
     inside : now.j ≤ now.to;
@@ -41,6 +43,7 @@ lessen_four = record {
 
 abbrev pub settle : goal.settle-given {0}
 settle = record {
+  loop-n-measure = λ now. now.to - now.n;
   loop-n = λ now. record {
     from : now.args.from ≤ now.n;
     inside : now.n ≤ now.to;
@@ -54,6 +57,7 @@ settle = record {
 
 abbrev pub fill : goal.fill-given {0}
 fill = record {
+  loop-i-measure = λ now. now.i - now.k;
   loop-i = λ now. record {
     inside : now.k ≤ now.i;
     line : length now.line.old ≡ now.size;
@@ -64,6 +68,7 @@ fill = record {
 
 abbrev pub finish : goal.finish-given {0}
 finish = record {
+  loop-j-measure = λ now. length now.line - now.j;
   loop-j = λ now. record {
     from : now.i < now.j;
     long : length now.line.old ≡ length now.args.line.old;
@@ -75,6 +80,7 @@ finish = record {
 
 abbrev pub impl-Cholesky-new : goal.impl-Cholesky-new-given {0}
 impl-Cholesky-new = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : specs.Factors (tables.cell now.matrix.now) now.size (now.i * now.size) now.cells;
@@ -85,10 +91,12 @@ impl-Cholesky-new = record {
 
 abbrev pub down : goal.down-given {0}
 down = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : specs.Down now.i (tables.cells now.size now.cells.now) now.target.now now.out;
   };
+  loop-k-measure = λ now. now.i - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.i;
     total : now.total ≡ specs.before (tables.cells now.size now.cells.now) now.out now.i now.k (tables.item now.target.now now.i);
@@ -97,6 +105,7 @@ down = record {
 
 abbrev pub up : goal.up-given {0}
 up = record {
+  loop-i-measure = λ now. now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     long : length now.line.old ≡ now.size;
@@ -105,6 +114,7 @@ up = record {
       ≡ div binary64 (specs.after (specs.lower_view now.transposed (tables.cells now.size now.cells.now)) now.line.old k (now.size - suc k) (tables.item now.args.line.old k))
           (tables.number (specs.lower_view now.transposed (tables.cells now.size now.cells.now) k k));
   };
+  loop-k-measure = λ now. now.size - now.k;
   loop-k = λ now. record {
     past : now.i < now.k;
     inside : now.k ≤ now.size;
@@ -114,6 +124,7 @@ up = record {
 
 abbrev pub checked_size : goal.checked_size-given {0}
 checked_size = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : specs.Pivots now.matrix.now now.i;
@@ -122,6 +133,7 @@ checked_size = record {
 
 abbrev pub all_finite : goal.all_finite-given {0}
 all_finite = record {
+  loop-k-measure = λ now. length now.cells - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.cells.now;
     done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
@@ -130,6 +142,7 @@ all_finite = record {
 
 abbrev pub eliminate : goal.eliminate-given {0}
 eliminate = record {
+  loop-k-measure = λ now. length now.lower - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.args.lower.old;
     narrow : length now.lower.old ≡ length now.args.lower.old;
@@ -145,6 +158,7 @@ eliminate = record {
 
 abbrev pub check_pivots : goal.check_pivots-given {0}
 check_pivots = record {
+  loop-i-measure = λ now. length now.pivots - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ length now.pivots.now;
     done : specs.Clear now.pivots.now now.i;
@@ -153,6 +167,7 @@ check_pivots = record {
 
 abbrev pub sweep : goal.sweep-given {0}
 sweep = record {
+  loop-k-measure = λ now. length now.by - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.by.now;
     long : length now.line.old ≡ length now.args.line.old;
@@ -163,6 +178,7 @@ sweep = record {
 
 abbrev pub back_sweep : goal.back_sweep-given {0}
 back_sweep = record {
+  loop-i-measure = λ now. now.i;
   loop-i = λ now. record {
     inside : now.i ≤ length now.pivots.now;
     long : length now.line.old ≡ length now.args.line.old;
@@ -174,6 +190,7 @@ back_sweep = record {
 
 abbrev pub check_band : goal.check_band-given {0}
 check_band = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : specs.BandPivots now.bands.now now.i;
@@ -182,6 +199,7 @@ check_band = record {
 
 abbrev pub band_entry : goal.band_entry-given {0}
 band_entry = record {
+  loop-k-measure = λ now. now.count - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.count;
     total : now.total ≡ specs.band_sum now.upper now.bands.now now.target.now now.out.now now.i now.j now.k;
@@ -190,11 +208,13 @@ band_entry = record {
 
 abbrev pub band_sweep : goal.band_sweep-given {0}
 band_sweep = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     long : length now.out.old ≡ length now.target.now.values;
     done : specs.BandRows now.upper now.bands.now now.target.now now.out.old now.i;
   };
+  loop-j-measure = λ now. now.cols - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.cols;
     long : length now.out.old ≡ length now.target.now.values;
@@ -205,11 +225,13 @@ band_sweep = record {
 
 abbrev pub load_rows : goal.load_rows-given {0}
 load_rows = record {
+  loop-i-measure = λ now. now.input.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.input.now.height;
     long : length now.out ≡ now.i * now.input.now.width;
     done : now.out ≡ window.loaded now.input.now now.lower now.compact now.i;
   };
+  loop-j-measure = λ now. now.input.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.input.now.width;
     long : length now.out ≡ now.i * now.input.now.width + now.j;
@@ -220,6 +242,7 @@ load_rows = record {
 
 abbrev pub stored : goal.stored-given {0}
 stored = record {
+  loop-k-measure = λ now. length now.values - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.values.now;
     long : length now.out ≡ now.k;
@@ -229,6 +252,7 @@ stored = record {
 
 abbrev pub band_pivot : goal.band_pivot-given {0}
 band_pivot = record {
+  loop-i-measure = λ now. now.end - now.i;
   loop-i = λ now. record {
     from : now.args.k ≤ now.i;
     inside : now.i ≤ now.end;
@@ -240,6 +264,7 @@ band_pivot = record {
 
 abbrev pub exchange : goal.exchange-given {0}
 exchange = record {
+  loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.width;
     long : length now.work.old ≡ length now.args.work.old;
@@ -249,6 +274,7 @@ exchange = record {
 
 abbrev pub subtract_row : goal.subtract_row-given {0}
 subtract_row = record {
+  loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.width;
     long : length now.work.old ≡ length now.args.work.old;
@@ -258,6 +284,7 @@ subtract_row = record {
 
 abbrev pub clear_window : goal.clear_window-given {0}
 clear_window = record {
+  loop-d-measure = λ now. now.end - now.k - 1 - now.d;
   loop-d = λ now. record {
     inside : now.d ≤ now.end - now.k - 1;
     long : length now.work.old ≡ length now.args.work.old;
@@ -268,6 +295,7 @@ clear_window = record {
 
 abbrev pub apply_window : goal.apply_window-given {0}
 apply_window = record {
+  loop-d-measure = λ now. now.end - now.k - 1 - now.d;
   loop-d = λ now. record {
     inside : now.d ≤ now.end - now.k - 1;
     long : length now.work.old ≡ length now.args.work.old;
@@ -277,6 +305,7 @@ apply_window = record {
 
 abbrev pub factor_windows : goal.factor_windows-given {0}
 factor_windows = record {
+  loop-k-measure = λ now. now.size - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.size;
     count : length now.order ≡ now.k;
@@ -291,6 +320,7 @@ factor_windows = record {
 
 abbrev pub replay_windows : goal.replay_windows-given {0}
 replay_windows = record {
+  loop-k-measure = λ now. now.size - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.size;
     long : length now.work.old ≡ length now.args.work.old;
@@ -300,11 +330,13 @@ replay_windows = record {
 
 abbrev pub pack_band : goal.pack_band-given {0}
 pack_band = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.input.now.height;
     long : length now.out ≡ now.i * now.width;
     done : now.out ≡ specs.packed now.upper now.input.now now.width now.i;
   };
+  loop-d-measure = λ now. now.width - now.d;
   loop-d = λ now. record {
     inside : now.d ≤ now.width;
     long : length now.out ≡ now.i * now.width + now.d;
@@ -315,6 +347,7 @@ pack_band = record {
 
 abbrev pub read_column : goal.read_column-given {0}
 read_column = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.target.now.height;
     long : length now.rhs ≡ now.i;
@@ -324,6 +357,7 @@ read_column = record {
 
 abbrev pub write_column : goal.write_column-given {0}
 write_column = record {
+  loop-i-measure = λ now. length now.line - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ length now.line.now;
     long : length now.out.old ≡ length now.args.out.old;
@@ -334,6 +368,7 @@ write_column = record {
 
 abbrev pub triangle_columns : goal.triangle_columns-given {0}
 triangle_columns = record {
+  loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.target.now.width;
     long : length now.out.old ≡ length now.target.now.values;
@@ -343,6 +378,7 @@ triangle_columns = record {
 
 abbrev pub three_bands : goal.three_bands-given {0}
 three_bands = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     long : length now.cells ≡ now.i * 3;
@@ -352,10 +388,12 @@ three_bands = record {
 
 abbrev pub pack_scipy_banded : goal.pack_scipy_banded-given {0}
 pack_scipy_banded = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : Filled now.width (λ x. x) (specs.scipy_slot now.input.now now.lower) now.i 0 now.out;
   };
+  loop-k-measure = λ now. now.width - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.width;
     done : Filled now.width (λ x. x) (specs.scipy_slot now.input.now now.lower) now.i now.k now.out;
