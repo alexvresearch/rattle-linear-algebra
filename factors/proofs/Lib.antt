@@ -1655,3 +1655,10 @@ impl-BandLu-from_scipy_banded-returns-clause-factored known it is =
     let packed = known.pack_scipy_banded-bands.ensures.packed bands known.in_ok-bands.is in
     let result = known.new.ensures.factored it is in
     (result.0, result.1.1 ∙ packed.1.0, result.1.2 ∙ packed.1.1, result.2, (bands, packed, result.1))
+
+pub impl-BandLu-from_scipy_banded_checked-returns-clause-factored : goal.impl-BandLu-from_scipy_banded_checked-returns-clause-factored-goal
+impl-BandLu-from_scipy_banded_checked-returns-clause-factored known it is =
+    let bands = known.in_ok-bands.field-0 in
+    let packed = known.pack_scipy_banded-bands.ensures.packed bands known.in_ok-bands.is in
+    let result = known.new.ensures.factored it is in
+    (result.0, result.1.1 ∙ packed.1.0, result.1.2 ∙ packed.1.1, result.2, (bands, packed, result.1))

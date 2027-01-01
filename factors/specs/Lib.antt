@@ -415,3 +415,9 @@ abbrev pub ImportFailure : Matrix → ℕ → ℕ → Error → Type 0
 ImportFailure input lower upper error =
     ImportFault input lower upper error
       ⊎ ((bands : Matrix) × Imported input lower upper bands × WindowFailure bands lower error)
+
+abbrev pub CheckedImportFailure : Matrix → ℕ → ℕ → Error → Type 0
+CheckedImportFailure input lower upper error =
+    ImportFault input lower upper error
+      ⊎ ((error ≡ NonFinite) × (input.height ≡ lower + 1 + upper) × Broken input.values)
+      ⊎ (Finite input.values × ((bands : Matrix) × Imported input lower upper bands × WindowFailure bands lower error))

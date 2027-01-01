@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Check every coefficient and padding cell before factorization with
+  [`BandLu::from_scipy_banded_checked`](API.md#import-a-scipy-band-table).
+  The original constructor still ignores padding.
+
 - Solve several complex right-hand sides together with
   [`ComplexLu::solve_matrix`](API.md#complex-lu), reusing one factorization.
 
