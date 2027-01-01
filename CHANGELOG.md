@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Factor a real matrix of any shape with [column-pivoted QR](API.md#column-pivoted-qr)
+  to look at its numerical rank.
+
 - Solve a dense system with a condition estimate and error estimates per
   column with [`solve_expert`](API.md#expert-solve).
 

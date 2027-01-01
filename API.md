@@ -22,6 +22,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
 | Unreleased | [Expert solve](#expert-solve) | `solve_expert` |
 | Unreleased | [Complete pivoting](#complete-pivoting) | `FullPivLu` |
+| Unreleased | [Column-pivoted QR](#column-pivoted-qr) | `PivotedQr` |
 | Unreleased | [Symmetric Toeplitz systems](#symmetric-toeplitz-systems) | `solve_toeplitz` |
 | Unreleased | [Hermitian Cholesky](#hermitian-cholesky) | `ComplexMatrix::cholesky` |
 | Unreleased | [Complex square systems](#complex-lu) | `ComplexLu` |
@@ -344,6 +345,51 @@ The empty square has empty factors. A nonsquare matrix gives
 nonfinite input or arithmetic gives `Error::NonFinite`. This factorization
 uses no numerical rank threshold. For solving systems with partial
 pivoting, see [`Lu`](#square-systems).
+
+## Column-pivoted QR
+
+Use `PivotedQr::new(&matrix)` on `main` to look at the numerical rank of a
+real matrix of any shape. For an `m × n` matrix `A` it gives a permutation
+`p`, an `m × m` orthogonal `Q` and an `m × n` upper triangular `R` with
+`A[:,p] ≈ Q R`.
+
+```rust
+use linear_algebra::{Matrix, PivotedQr};
+
+// The columns are [1,0,0] and [0,4,0].
+let a = Matrix::new(3, 2, vec![1., 0., 0., 4., 0., 0.]).unwrap();
+let f = PivotedQr::new(&a).unwrap();
+assert_eq!(f.permutation(), &[1, 0]);
+```
+
+Column `j` of `Q R` approximates column `f.permutation()[j]` of `A`. Each step
+takes the column whose part from the diagonal down has the largest 2-norm.
+The norms are built with `hypot`, so no sum of squares is formed, and they
+are computed afresh at every step. Of equal computed norms the first wins, in
+the order left by earlier exchanges. Givens rotations clear the entries below
+the diagonal. When the norm of the two entries of a rotation is subnormal, its
+cosine and sine are normalized a second time, because that norm has few
+digits. The diagonal of `R` keeps the rounded norm. The diagonal of `R` can be
+negative, and signs can differ from those of a Householder factorization.
+
+To estimate rank, count diagonal entries of `R` whose absolute values
+exceed a threshold appropriate for your data. Column pivoting can make
+rank easier to estimate, but the estimate can be sensitive to the threshold.
+
+A non-finite input, a trailing column norm that overflows or a non-finite
+result of a step gives `Error::NonFinite`. A square factor or permutation
+that would exceed the vector byte limit gives `Error::Shape` before
+allocation. Available memory can impose a smaller limit. With no columns,
+`Q` is the identity. With no rows, the permutation keeps the original order.
+
+The factorization takes O(min(m, n) m (m + n)) operations and
+O(m² + m n + n) cells. `Q` is always square, so a very tall matrix needs much
+more room than its own.
+
+The contract names the rounded operations and their order, each pivot choice,
+every entry of `Q` and `R` on success and that `p` is a permutation. It does
+not bound `QᵀQ - I` or `A[:,p] - Q R`, and it does not state that the entries
+below the diagonal are zero. [Tests](tests/pivoted_qr.rt) check those.
 
 ## Symmetric Toeplitz systems
 

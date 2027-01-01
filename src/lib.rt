@@ -26,6 +26,7 @@ ghost { use Rattle.linear_algebra.specs.Hermitian as herm };
 ghost { use Rattle.linear_algebra.specs.Toeplitz as toe };
 ghost { use Rattle.linear_algebra.specs.FullPivot as full };
 ghost { use Rattle.linear_algebra.specs.Expert as expert };
+ghost { use Rattle.linear_algebra.specs.PivotedQr as cpqr };
 ghost { from Rattle.matrices.specs.Cells use Filled };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { use Rattle.pivots.specs as perm };
@@ -749,6 +750,360 @@ fn full_clear(cells: &mut [f64], n: usize, k: usize)
         }
         i += 1;
     }
+}
+
+/// A column-pivoted QR factorization `A[:, p] ≈ Q R` of a real `m` by `n`
+/// matrix. `Q` is `m` by `m`, `R` is `m` by `n` and upper triangular, and
+/// column `j` of `Q R` approximates column `permutation()[j]` of `A`.
+///
+/// Step `k` takes the trailing column, from row `k` down, with the largest
+/// 2-norm as computed by repeated `hypot`. The norms are computed afresh at
+/// every step. Of equal norms it takes the first in the order left by earlier
+/// exchanges. Givens rotations then clear the entries below the diagonal.
+///
+/// No rank is decided here. Small entries at the end of the diagonal of `R`
+/// suggest rank deficiency, with a threshold that the caller chooses.
+#[derive(Clone, Debug, Drop)]
+pub struct PivotedQr {
+    q: Matrix,
+    r: Matrix,
+    order: Vec<usize>,
+}
+
+/// A pivot column and its trailing norm.
+type Choice = (usize, f64);
+
+impl PivotedQr {
+    /// Factor a matrix of any shape. A non-finite input, a trailing norm that
+    /// overflows, or a non-finite result of a step gives `Error::NonFinite`.
+    /// A square factor or permutation beyond the vector byte limit gives
+    /// `Error::Shape`. This takes O(min(m, n) m (m + n)) operations and
+    /// O(m² + m n + n) cells.
+    pub fn new(matrix: &Matrix) -> Result<Self, Error>
+        ensures packed {
+            (it : _) → result ≡ Ok it
+              → (it.q.height ≡ matrix.now.height) × (it.q.width ≡ matrix.now.height)
+                × (it.r.height ≡ matrix.now.height) × (it.r.width ≡ matrix.now.width)
+                × cpqr.Progress matrix.now.height matrix.now.width
+                    (cpqr.rounds matrix.now.height matrix.now.width) (cpqr.source matrix.now)
+                × cpqr.Packed matrix.now.height matrix.now.width
+                    (cpqr.stage matrix.now.height matrix.now.width
+                      (cpqr.rounds matrix.now.height matrix.now.width) (cpqr.source matrix.now))
+                    it.q it.r it.order
+        }
+        ensures sound {
+            (it : _) → result ≡ Ok it
+              → checked.Finite matrix.now.values × cpqr.Solid it.q × cpqr.Solid it.r
+                × full.Permutation matrix.now.width it.order
+        }
+        ensures told { (error : _) → result ≡ Err error → cpqr.Failed matrix.now error }
+    {
+        let m = matrix.rows();
+        let n = matrix.cols();
+        if !full_input(matrix.data()) { return Err(Error::NonFinite); }
+        // Each output vector must fit in isize::MAX bytes. Both cells and
+        // column indices use eight bytes on the supported target.
+        if m > 1073741823 { return Err(Error::Shape); }
+        if n > 1152921504606846975 { return Err(Error::Shape); }
+        let unit = Matrix::identity(m)?;
+        let r = matrix.data().to_vec();
+        let qt = unit.data().to_vec();
+        let mut state: Planes = (r, qt);
+        let mut order = full_identity(n);
+        let last = cpqr_rounds(m, n);
+        let mut k = 0usize;
+        while k < last {
+            let p = cpqr_pivot(&state.0, m, n, k);
+            if !cx_finite(p.1) {
+                return Err(Error::NonFinite);
+            }
+            state = cpqr_step(state, m, n, k, p.0);
+            full_order(&mut order, k, p.0);
+            if !finite_plane(&state.0) || !finite_plane(&state.1) {
+                return Err(Error::NonFinite);
+            }
+            k += 1;
+        }
+        let Ok(turns) = Matrix::new(m, m, state.1) else { unreachable!() };
+        let Ok(upper) = Matrix::new(m, n, state.0) else { unreachable!() };
+        Ok(Self { q: turns.transpose(), r: upper, order })
+    }
+
+    /// The orthogonal factor, `m` by `m`.
+    pub fn q(&self) -> &Matrix
+        ensures { result.now ≡ self.now.q }
+    { &self.q }
+
+    /// The upper triangular factor, `m` by `n`.
+    pub fn r(&self) -> &Matrix
+        ensures { result.now ≡ self.now.r }
+    { &self.r }
+
+    /// Source column of each column of `R`.
+    pub fn permutation(&self) -> &[usize]
+        ensures { result.now ≡ self.now.order }
+    { &self.order }
+}
+
+fn cpqr_rounds(m: usize, n: usize) -> usize
+    ensures chosen { result ≡ cpqr.rounds m n }
+    ensures inside { (result ≤ m) × (result ≤ n) }
+{
+    if m < n {
+        return m;
+    }
+    n
+}
+
+fn cpqr_reach(a: f64, b: f64) -> f64
+    ensures { tables.number result ≡ cpqr.reach (tables.number a) (tables.number b) }
+{
+    plain(as_number(a.hypot(b)))
+}
+
+fn cpqr_larger(a: f64, b: f64) -> bool
+    ensures { result ≡ cpqr.larger (tables.number a) (tables.number b) }
+{
+    as_number(a) < as_number(b)
+}
+
+/// The 2-norm of column `j` from row `k` down.
+fn cpqr_norm(cells: &[f64], m: usize, n: usize, k: usize, j: usize) -> f64
+    requires table { length cells.now ≡ m * n }
+    requires inside { (k ≤ m) × (j < n) }
+    ensures value { tables.number result ≡ cpqr.size m (cpqr.values n cells.now) k j }
+{
+    let mut sum = 0.0;
+    let mut i = k;
+    while i < m {
+        let next = cpqr_reach(sum, cells[i * n + j]);
+        sum = next;
+        i += 1;
+    }
+    sum
+}
+
+/// The column of the next pivot, and its norm.
+fn cpqr_pivot(cells: &[f64], m: usize, n: usize, k: usize) -> Choice
+    requires table { length cells.now ≡ m * n }
+    requires inside { (k < m) × (k < n) }
+    ensures inside { (k ≤ result.0) × (result.0 < n) }
+    ensures chosen { result.0 ≡ cpqr.choice m n k (cpqr.values n cells.now) }
+    ensures size { tables.number result.1 ≡ cpqr.size m (cpqr.values n cells.now) k result.0 }
+{
+    let mut best = k;
+    let mut top = cpqr_norm(cells, m, n, k, k);
+    let mut j = k;
+    while j < n {
+        let value = cpqr_norm(cells, m, n, k, j);
+        if cpqr_larger(top, value) {
+            best = j;
+            top = value;
+        }
+        j += 1;
+    }
+    (best, top)
+}
+
+/// Swap two columns of an `m` by `n` table.
+fn cpqr_exchange(cells: &mut [f64], m: usize, n: usize, k: usize, q: usize)
+    requires table { length cells.old ≡ m * n }
+    requires inside { (k < n) × (q < n) }
+    ensures table { length cells.new ≡ m * n }
+    ensures moved {
+        (i j : ℕ) → i < m → j < n
+        → tables.cells n cells.new i j ≡ tables.cells n cells.old i (perm.swapped k q j)
+    }
+{
+    let mut i = 0usize;
+    while i < m {
+        let x = cells[i * n + k];
+        cells[i * n + k] = cells[i * n + q];
+        cells[i * n + q] = x;
+        i += 1;
+    }
+}
+
+fn cpqr_mix(c: f64, s: f64, u: f64, v: f64) -> f64
+    ensures {
+        tables.number result
+          ≡ cpqr.mix (tables.number c) (tables.number s) (tables.number u) (tables.number v)
+    }
+{
+    plain(as_number(c) * as_number(u) + as_number(s) * as_number(v))
+}
+
+fn cpqr_rest(c: f64, s: f64, u: f64, v: f64) -> f64
+    ensures {
+        tables.number result
+          ≡ cpqr.rest (tables.number c) (tables.number s) (tables.number u) (tables.number v)
+    }
+{
+    plain(as_number(c) * as_number(v) - as_number(s) * as_number(u))
+}
+
+/// Turn rows `k` and `i` of a table of width `w` into each other.
+fn cpqr_rotate(cells: &mut [f64], m: usize, w: usize, k: usize, i: usize, c: f64, s: f64)
+    requires table { length cells.old ≡ m * w }
+    requires inside { (k < i) × (i < m) }
+    ensures table { length cells.new ≡ m * w }
+    ensures turned {
+        (a b : ℕ) → a < m → b < w
+        → cpqr.values w cells.new a b
+            ≡ cpqr.turned k i (tables.number c) (tables.number s) (cpqr.values w cells.old) a b
+    }
+{
+    let mut j = 0usize;
+    while j < w {
+        let u = cells[k * w + j];
+        let v = cells[i * w + j];
+        let up = cpqr_mix(c, s, u, v);
+        let down = cpqr_rest(c, s, u, v);
+        cells[k * w + j] = up;
+        cells[i * w + j] = down;
+        j += 1;
+    }
+}
+
+/// Store one cell of a table of width `w`.
+fn cpqr_put(cells: &mut [f64], m: usize, w: usize, i: usize, j: usize, x: f64)
+    requires table { length cells.old ≡ m * w }
+    requires inside { (i < m) × (j < w) }
+    ensures table { length cells.new ≡ m * w }
+    ensures put {
+        (a b : ℕ) → a < m → b < w
+        → cpqr.values w cells.new a b ≡ cpqr.put i j (tables.number x) (cpqr.values w cells.old) a b
+    }
+{
+    cells[i * w + j] = x;
+}
+
+/// One cell of a table of width `w`.
+fn cpqr_cell(cells: &[f64], m: usize, w: usize, i: usize, j: usize) -> f64
+    requires table { length cells.now ≡ m * w }
+    requires inside { (i < m) × (j < w) }
+    ensures value { tables.number result ≡ cpqr.values w cells.now i j }
+{
+    cells[i * w + j]
+}
+
+/// Whether a norm is below the smallest normal number.
+fn cpqr_tiny(h: f64) -> bool
+    ensures { result ≡ cpqr.tiny (tables.number h) }
+{
+    as_number(h) < as_number(2.2250738585072014e-308)
+}
+
+/// The cosine and sine of a rotation.
+type Turn = (f64, f64);
+
+/// Divide both entries by their norm `h`. A subnormal `h` has few digits, so
+/// the two quotients are then normalized again by their own norm.
+fn cpqr_weights(diag: f64, below: f64, h: f64) -> Turn
+    ensures cosine {
+        tables.number result.0
+          ≡ (cpqr.weights (tables.number diag) (tables.number below) (tables.number h)).0
+    }
+    ensures sine {
+        tables.number result.1
+          ≡ (cpqr.weights (tables.number diag) (tables.number below) (tables.number h)).1
+    }
+{
+    let c = full_quotient(diag, h);
+    let s = full_quotient(below, h);
+    if !cpqr_tiny(h) {
+        return (c, s);
+    }
+    let g = cpqr_reach(c, s);
+    let u = full_quotient(c, g);
+    let v = full_quotient(s, g);
+    (u, v)
+}
+
+/// The triangle being built, and the transpose of `Q`.
+type Planes = (Vec<f64>, Vec<f64>);
+
+/// Clear the entry of row `i` in column `k` with one Givens rotation, and apply
+/// the same rotation to the rows that gather the transpose of `Q`.
+fn cpqr_clear(state: Planes, m: usize, n: usize, k: usize, i: usize) -> Planes
+    requires table { (length state.0 ≡ m * n) × (length state.1 ≡ m * m) }
+    requires inside { (k < i) × (i < m) × (k < n) }
+    ensures table { (length result.0 ≡ m * n) × (length result.1 ≡ m * m) }
+    ensures upper {
+        (a b : ℕ) → a < m → b < n
+        → cpqr.values n result.0 a b
+            ≡ (cpqr.cleared k i (cpqr.values n state.0, cpqr.values m state.1)).0 a b
+    }
+    ensures turns {
+        (a b : ℕ) → a < m → b < m
+        → cpqr.values m result.1 a b
+            ≡ (cpqr.cleared k i (cpqr.values n state.0, cpqr.values m state.1)).1 a b
+    }
+{
+    let mut r = state.0;
+    let mut qt = state.1;
+    let below = cpqr_cell(&r, m, n, i, k);
+    if !full_nonzero(below) {
+        return (r, qt);
+    }
+    let diag = cpqr_cell(&r, m, n, k, k);
+    let h = cpqr_reach(diag, below);
+    let turn = cpqr_weights(diag, below, h);
+    cpqr_rotate(&mut r, m, n, k, i, turn.0, turn.1);
+    cpqr_put(&mut r, m, n, k, k, h);
+    cpqr_put(&mut r, m, n, i, k, 0.0);
+    cpqr_rotate(&mut qt, m, m, k, i, turn.0, turn.1);
+    (r, qt)
+}
+
+/// Clear all entries below the diagonal in column `k`, from the top down.
+fn cpqr_sweep(start: Planes, m: usize, n: usize, k: usize) -> Planes
+    requires table { (length start.0 ≡ m * n) × (length start.1 ≡ m * m) }
+    requires inside { (k < m) × (k < n) }
+    ensures table { (length result.0 ≡ m * n) × (length result.1 ≡ m * m) }
+    ensures upper {
+        (a b : ℕ) → a < m → b < n
+        → cpqr.values n result.0 a b
+            ≡ (cpqr.swept k (m - (k + 1)) (cpqr.values n start.0, cpqr.values m start.1)).0 a b
+    }
+    ensures turns {
+        (a b : ℕ) → a < m → b < m
+        → cpqr.values m result.1 a b
+            ≡ (cpqr.swept k (m - (k + 1)) (cpqr.values n start.0, cpqr.values m start.1)).1 a b
+    }
+{
+    let mut state = start;
+    let mut i = k + 1;
+    while i < m {
+        state = cpqr_clear(state, m, n, k, i);
+        i += 1;
+    }
+    state
+}
+
+/// Exchange columns `k` and `q`, then clear column `k` below the diagonal.
+fn cpqr_step(state: Planes, m: usize, n: usize, k: usize, q: usize) -> Planes
+    requires table { (length state.0 ≡ m * n) × (length state.1 ≡ m * m) }
+    requires inside { (k < m) × (k < n) × (q < n) }
+    ensures table { (length result.0 ≡ m * n) × (length result.1 ≡ m * m) }
+    ensures upper {
+        (a b : ℕ) → a < m → b < n
+        → cpqr.values n result.0 a b
+            ≡ (cpqr.swept k (m - (k + 1))
+                (cpqr.exchanged k q (cpqr.values n state.0), cpqr.values m state.1)).0 a b
+    }
+    ensures turns {
+        (a b : ℕ) → a < m → b < m
+        → cpqr.values m result.1 a b
+            ≡ (cpqr.swept k (m - (k + 1))
+                (cpqr.exchanged k q (cpqr.values n state.0), cpqr.values m state.1)).1 a b
+    }
+{
+    let mut r = state.0;
+    let qt = state.1;
+    cpqr_exchange(&mut r, m, n, k, q);
+    let out = cpqr_sweep((r, qt), m, n, k);
+    out
 }
 
 /// The answer of `solve_expert`, with its diagnostics.

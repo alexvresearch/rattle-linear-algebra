@@ -11,6 +11,7 @@ use Rattle.linear_algebra.specs.Hermitian as herm
 use Rattle.linear_algebra.specs.Toeplitz as toe
 use Rattle.linear_algebra.specs.FullPivot as full
 use Rattle.linear_algebra.specs.Expert as expert
+use Rattle.linear_algebra.specs.PivotedQr as cpqr
 from std.List use List
 use Rattle.pivots.specs as perm
 use Rattle.factors.specs as checked
@@ -361,6 +362,83 @@ impl-FullPivLu-new = record {
     finite : checked.Finite now.r;
     progress : full.Progress now.n now.k (full.source now.matrix.now);
     done : full.Packed now.n (full.stage now.n now.k (full.source now.matrix.now)) now.r now.row_order now.column_order;
+  };
+}
+
+abbrev pub cpqr_norm : goal.cpqr_norm-given {0}
+cpqr_norm = record {
+  loop-i-measure = λ now. now.m - now.i;
+  loop-i = λ now. record {
+    inside : (now.k ≤ now.i) × (now.i ≤ now.m);
+    done : tables.number now.sum ≡ cpqr.norm (cpqr.values now.n now.cells.now) now.k now.j (now.i - now.k);
+  };
+}
+
+abbrev pub cpqr_pivot : goal.cpqr_pivot-given {0}
+cpqr_pivot = record {
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : (now.k ≤ now.j) × (now.j ≤ now.n);
+    held : (now.k ≤ now.best) × (now.best < now.n);
+    winner : now.best ≡ cpqr.pick now.m (cpqr.values now.n now.cells.now) now.k (now.j - now.k);
+    top : tables.number now.top ≡ cpqr.size now.m (cpqr.values now.n now.cells.now) now.k now.best;
+  };
+}
+
+abbrev pub cpqr_exchange : goal.cpqr_exchange-given {0}
+cpqr_exchange = record {
+  loop-i-measure = λ now. now.m - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.m;
+    long : length now.cells.old ≡ now.m * now.n;
+    done : (i j : ℕ) → i < now.m → j < now.n
+      → tables.cells now.n now.cells.old i j ≡ tables.cells now.n now.args.cells.old
+          i (cond (ltb i now.i) (perm.swapped now.k now.q j) j);
+  };
+}
+
+abbrev pub cpqr_rotate : goal.cpqr_rotate-given {0}
+cpqr_rotate = record {
+  loop-j-measure = λ now. now.w - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.w;
+    long : length now.cells.old ≡ now.m * now.w;
+    done : (a b : ℕ) → a < now.m → b < now.w →
+      let g = cpqr.values now.w now.args.cells.old in
+      cpqr.values now.w now.cells.old a b ≡
+        cond (ltb b now.j) (cpqr.turned now.k now.i (tables.number now.c) (tables.number now.s) g a b) (g a b);
+  };
+}
+
+abbrev pub cpqr_sweep : goal.cpqr_sweep-given {0}
+cpqr_sweep = record {
+  loop-i-measure = λ now. now.m - now.i;
+  loop-i = λ now. record {
+    inside : (now.k < now.i) × (now.i ≤ now.m);
+    table : (length now.state.0 ≡ now.m * now.n) × (length now.state.1 ≡ now.m * now.m);
+    upper : (a b : ℕ) → a < now.m → b < now.n →
+      cpqr.values now.n now.state.0 a b ≡ (cpqr.swept now.k (now.i - (now.k + 1))
+        (cpqr.values now.n now.args.start.0, cpqr.values now.m now.args.start.1)).0 a b;
+    turns : (a b : ℕ) → a < now.m → b < now.m →
+      cpqr.values now.m now.state.1 a b ≡ (cpqr.swept now.k (now.i - (now.k + 1))
+        (cpqr.values now.n now.args.start.0, cpqr.values now.m now.args.start.1)).1 a b;
+  };
+}
+
+abbrev pub impl-PivotedQr-new : goal.impl-PivotedQr-new-given {0}
+impl-PivotedQr-new = record {
+  loop-k-measure = λ now. now.last - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.last;
+    table : (length now.state.0 ≡ now.m * now.n) × (length now.state.1 ≡ now.m * now.m);
+    long : length now.order ≡ now.n;
+    progress : cpqr.Progress now.m now.n now.k (cpqr.source now.matrix.now);
+    upper : (i j : ℕ) → i < now.m → j < now.n →
+      cpqr.values now.n now.state.0 i j ≡ (cpqr.stage now.m now.n now.k (cpqr.source now.matrix.now)).0 i j;
+    turns : (i j : ℕ) → i < now.m → j < now.m →
+      cpqr.values now.m now.state.1 i j ≡ (cpqr.stage now.m now.n now.k (cpqr.source now.matrix.now)).1 i j;
+    order : (j : ℕ) → j < now.n →
+      perm.place now.order j ≡ (cpqr.stage now.m now.n now.k (cpqr.source now.matrix.now)).2 j;
   };
 }
 

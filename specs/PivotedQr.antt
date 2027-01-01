@@ -1,0 +1,168 @@
+-- Column-pivoted QR by Givens rotations. Every operation is the rounded 64-bit
+-- one, in this order. Nothing here says how near the factors are to exact ones.
+mod PivotedQr where
+use Rattle.core.specs as core
+use Rattle.matrices.specs as t
+use Rattle.pivots.specs as p
+use Rattle.factors.specs as checked
+use Rattle.linear_algebra.specs.FullPivot as full
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use Shape, NonFinite
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from RattleGenerated.Prelude use Some
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
+from RattleIeee.Arithmetic use add, sub, mul
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, ltb
+from native.List use length
+from std.List use List
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub Grid : Type 0
+Grid = ℕ → ℕ → Float
+-- The triangle being built, then the rows of the transpose of Q.
+abbrev pub Pair : Type 0
+Pair = Grid × Grid
+-- The pair, then the source column of each column.
+abbrev pub State : Type 0
+State = Grid × Grid × (ℕ → ℕ)
+
+abbrev pub values : ℕ → List Float → Grid
+values width list i j = t.number (t.cells width list i j)
+abbrev pub source : Matrix → Grid
+source matrix i j = t.number (t.cell matrix i j)
+abbrev pub identity : Grid
+identity i j = t.number (t.unit i j)
+
+abbrev pub rounds : ℕ → ℕ → ℕ
+rounds m n = cond (ltb m n) m n
+
+abbrev pub reach : Float → Float → Float
+reach a b = t.number (core.power_model.hypot a b)
+abbrev pub larger : Float → Float → Bool
+larger a b = lt a b
+
+-- The norm of column `j` over `count` rows from row `k`, from the top down.
+abbrev pub norm : Grid → ℕ → ℕ → ℕ → Float
+norm g k j zero = t.nought
+norm g k j (suc count) = reach (norm g k j count) (g (k + count) j)
+
+abbrev pub size : ℕ → Grid → ℕ → ℕ → Float
+size m g k j = norm g k j (m - k)
+
+-- The first `count` columns from column `k`. A later column wins only if its
+-- norm is strictly larger.
+abbrev pub pick : ℕ → Grid → ℕ → ℕ → ℕ
+pick m g k zero = k
+pick m g k (suc count) =
+    let best = pick m g k count in
+    cond (larger (size m g k best) (size m g k (k + count))) (k + count) best
+
+abbrev pub choice : ℕ → ℕ → ℕ → Grid → ℕ
+choice m n k g = pick m g k (n - k)
+
+abbrev pub exchanged : ℕ → ℕ → Grid → Grid
+exchanged k q g i j = g i (p.swapped k q j)
+
+abbrev pub mix : Float → Float → Float → Float → Float
+mix c s u v = add binary64 (mul binary64 c u) (mul binary64 s v)
+abbrev pub rest : Float → Float → Float → Float → Float
+rest c s u v = sub binary64 (mul binary64 c v) (mul binary64 s u)
+
+-- Rows `k` and `i` turned into each other.
+abbrev pub turned : ℕ → ℕ → Float → Float → Grid → Grid
+turned k i c s g a b =
+    cond (eqb a i) (rest c s (g k b) (g i b))
+      (cond (eqb a k) (mix c s (g k b) (g i b)) (g a b))
+
+abbrev pub put : ℕ → ℕ → Float → Grid → Grid
+put i j x g a b = cond (eqb a i && eqb b j) x (g a b)
+
+-- The smallest normal number.
+abbrev pub smallest : Float
+smallest = t.number (of_bits binary64 4503599627370496)
+abbrev pub tiny : Float → Bool
+tiny h = lt h smallest
+
+-- The cosine and sine from the two entries and their norm `h`. A subnormal `h`
+-- has few digits, so the quotients are then divided by their own norm.
+abbrev pub weights : Float → Float → Float → Float × Float
+weights x y h =
+    let c = full.ratio x h in
+    let s = full.ratio y h in
+    let g = reach c s in
+    ( cond (tiny h) (full.ratio c g) c
+    , cond (tiny h) (full.ratio s g) s )
+
+abbrev pub annihilated : ℕ → ℕ → Pair → Pair
+annihilated k i state =
+    let diag = state.0 k k in
+    let below = state.0 i k in
+    let h = reach diag below in
+    let w = weights diag below h in
+    ( put i k t.nought (put k k h (turned k i w.0 w.1 state.0))
+    , turned k i w.0 w.1 state.1 )
+
+-- A zero entry takes no rotation.
+abbrev pub cleared : ℕ → ℕ → Pair → Pair
+cleared k i state =
+    ( (λ a b. cond (full.nonzero (state.0 i k)) ((annihilated k i state).0 a b) (state.0 a b))
+    , (λ a b. cond (full.nonzero (state.0 i k)) ((annihilated k i state).1 a b) (state.1 a b)) )
+
+-- The first `count` rows below the diagonal, in order.
+abbrev pub swept : ℕ → ℕ → Pair → Pair
+swept k zero state = state
+swept k (suc count) state = cleared k (k + 1 + count) (swept k count state)
+
+abbrev pub stage : ℕ → ℕ → ℕ → Grid → State
+stage m n zero g = (g, identity, (λ j. j))
+stage m n (suc k) g =
+    let before = stage m n k g in
+    let q = choice m n k before.0 in
+    let after = swept k (m - (k + 1)) (exchanged k q before.0, before.1) in
+    (after.0, after.1, (λ j. before.2 (p.swapped k q j)))
+
+abbrev pub top : ℕ → ℕ → ℕ → Grid → Float
+top m n k g =
+    let a = (stage m n k g).0 in
+    size m a k (choice m n k a)
+
+-- Each of the first `end` steps had a finite pivot norm and a finite result.
+abbrev pub Progress : ℕ → ℕ → ℕ → Grid → Type 0
+Progress m n end g = (k : ℕ) → k < end → (is_finite (top m n k g) ≡ true)
+    × ((i j : ℕ) → i < m → j < n → is_finite ((stage m n (suc k) g).0 i j) ≡ true)
+    × ((i j : ℕ) → i < m → j < m → is_finite ((stage m n (suc k) g).1 i j) ≡ true)
+
+-- `q` is the transpose of the gathered rotations.
+abbrev pub Packed : ℕ → ℕ → State → Matrix → Matrix → List ℕ → Type 0
+Packed m n state q r order =
+    ((i j : ℕ) → i < m → j < m → source q i j ≡ state.1 j i)
+    × ((i j : ℕ) → i < m → j < n → source r i j ≡ state.0 i j)
+    × ((j : ℕ) → j < n → p.place order j ≡ state.2 j)
+
+-- Every cell of the matrix is finite.
+abbrev pub Solid : Matrix → Type 0
+Solid matrix = (i j : ℕ) → i < matrix.height → j < matrix.width → is_finite (t.cell matrix i j) ≡ true
+
+abbrev pub BadCell : ℕ → ℕ → Grid → Type 0
+BadCell height width g =
+    (i : ℕ) × (j : ℕ) × (i < height) × (j < width) × (is_finite (g i j) ≡ false)
+
+-- A non-finite input, a square factor too large to hold, or the first step that
+-- overflows.
+abbrev pub Failed : Matrix → Error → Type 0
+Failed matrix error =
+    let m = matrix.height in
+    let n = matrix.width in
+    let g = source matrix in
+    ((error ≡ NonFinite) × checked.Broken matrix.values)
+    ⊎ (((error ≡ Shape) × checked.Finite matrix.values × ((t.size_fault m m ≡ Some Shape)
+          ⊎ ((1073741823 < m) ⊎ (1152921504606846975 < n))))
+    ⊎ ((error ≡ NonFinite) × checked.Finite matrix.values
+        × ((k : ℕ) × (k < rounds m n) × Progress m n k g
+            × ((is_finite (top m n k g) ≡ false)
+            ⊎ (BadCell m n (stage m n (suc k) g).0 ⊎ BadCell m m (stage m n (suc k) g).1)))))
