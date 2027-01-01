@@ -16,6 +16,7 @@ from std.Path use ◌≡◌
 
 abbrev pub lifted : goal.lifted-given {0}
 lifted = record {
+  loop-k-measure = λ now. length now.cells - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.cells.now;
     long : length now.out ≡ now.k;
@@ -25,6 +26,7 @@ lifted = record {
 
 abbrev pub products : goal.products-given {0}
 products = record {
+  loop-k-measure = λ now. now.count - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.count;
     one : now.one ≡ specs.paired (λ k. tables.item now.work.now (now.first + k)) (λ k. tables.item now.work.now (now.first + k)) now.k;
@@ -35,6 +37,7 @@ products = record {
 
 abbrev pub sweep : goal.sweep-given {0}
 sweep = record {
+  loop-p-measure = λ now. now.size - now.p;
   loop-p = λ now. record {
     inside : now.p ≤ now.size;
     work : length now.work.old ≡ now.size * now.width;
@@ -43,6 +46,7 @@ sweep = record {
       → specs.Tracking now.size now.width now.stored (specs.swept now.small now.width now.size now.p pair).0 now.work.old now.turns.old
         × (now.moved ≡ (specs.swept now.small now.width now.size now.p pair).1);
   };
+  loop-q-measure = λ now. now.size - now.q;
   loop-q = λ now. record {
     after : now.p < now.q;
     inside : now.q ≤ now.size;
@@ -57,10 +61,12 @@ sweep = record {
 
 abbrev pub quiet : goal.quiet-given {0}
 quiet = record {
+  loop-p-measure = λ now. now.size - now.p;
   loop-p = λ now. record {
     inside : now.p ≤ now.size;
     done : (p q : ℕ) → p < now.p → p < q → q < now.size → specs.Fits now.gram.now now.small p q;
   };
+  loop-q-measure = λ now. now.size - now.q;
   loop-q = λ now. record {
     after : now.p < now.q;
     inside : now.q ≤ now.size;
@@ -70,6 +76,7 @@ quiet = record {
 
 abbrev pub iterate : goal.iterate-given {0}
 iterate = record {
+  loop-moved-measure = λ now. 60 - now.count;
   loop-moved = λ now. record {
     few : now.count ≤ 60;
     work : length now.work.old ≡ now.size * now.width;
@@ -83,11 +90,13 @@ iterate = record {
 
 abbrev pub lengths : goal.lengths-given {0}
 lengths = record {
+  loop-j-measure = λ now. now.size - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.size;
     long : length now.out ≡ now.j;
     done : (j : ℕ) → j < now.j → tables.number (tables.item now.out j) ≡ specs.long (tables.cells now.width now.work.now j) now.width;
   };
+  loop-k-measure = λ now. now.width - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.width;
     done : now.sum ≡ specs.paired (tables.cells now.width now.work.now now.j) (tables.cells now.width now.work.now now.j) now.k;
@@ -96,6 +105,7 @@ lengths = record {
 
 abbrev pub all_finite : goal.all_finite-given {0}
 all_finite = record {
+  loop-k-measure = λ now. length now.cells - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.cells.now;
     done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
@@ -104,6 +114,7 @@ all_finite = record {
 
 abbrev pub stretched : goal.stretched-given {0}
 stretched = record {
+  loop-k-measure = λ now. length now.cells - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.cells.now;
     long : length now.out ≡ now.k;
@@ -113,6 +124,7 @@ stretched = record {
 
 abbrev pub ranked : goal.ranked-given {0}
 ranked = record {
+  loop-j-measure = λ now. length now.cells - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ length now.cells.now;
     long : length now.out ≡ now.j;
@@ -122,12 +134,14 @@ ranked = record {
 
 abbrev pub columns : goal.columns-given {0}
 columns = record {
+  loop-i-measure = λ now. now.width - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.width;
     done : Filled now.size tables.number
       (λ i j. specs.shared (tables.cells now.width now.lines.now (specs.back now.order.now now.size j) i) (tables.number (tables.item now.by.now j)))
       now.i 0 now.out;
   };
+  loop-j-measure = λ now. now.size - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.size;
     done : Filled now.size tables.number
@@ -138,6 +152,7 @@ columns = record {
 
 abbrev pub ones : goal.ones-given {0}
 ones = record {
+  loop-k-measure = λ now. now.size - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.size;
     long : length now.out ≡ now.k;
@@ -147,6 +162,7 @@ ones = record {
 
 abbrev pub shares : goal.shares-given {0}
 shares = record {
+  loop-k-measure = λ now. length now.values - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.values.now;
     long : length now.out ≡ now.k;
@@ -157,11 +173,13 @@ shares = record {
 
 abbrev pub spread : goal.spread-given {0}
 spread = record {
+  loop-i-measure = λ now. now.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.height;
     done : Filled now.width tables.number
       (λ i j. specs.share now.cutoff (tables.item now.values.now j) (tables.cell now.args.side.now i j)) now.i 0 now.out;
   };
+  loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.width;
     done : Filled now.width tables.number
@@ -171,6 +189,7 @@ spread = record {
 
 abbrev pub rank_above : goal.rank_above-given {0}
 rank_above = record {
+  loop-k-measure = λ now. length now.values - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.args.values.now;
     few : now.count ≤ now.k;
@@ -180,6 +199,7 @@ rank_above = record {
 
 abbrev pub seen : goal.seen-given {0}
 seen = record {
+  loop-k-measure = λ now. now.count - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.count;
     done : now.sum ≡ specs.paired (λ k. tables.number (tables.item now.one.now (now.from + k))) (λ k. tables.number (tables.item now.two.now (now.other + k))) now.k;
@@ -188,6 +208,7 @@ seen = record {
 
 abbrev pub without : goal.without-given {0}
 without = record {
+  loop-k-measure = λ now. length now.line - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.line.now;
     long : length now.out ≡ now.k;
@@ -198,6 +219,7 @@ without = record {
 
 abbrev pub cleared : goal.cleared-given {0}
 cleared = record {
+  loop-i-measure = λ now. now.count - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.count;
     long : length now.out ≡ length now.args.line;
@@ -206,19 +228,30 @@ cleared = record {
 
 abbrev pub axis : goal.axis-given {0}
 axis = record {
+  loop-k-measure = λ now. now.size - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.size;
     long : length now.out ≡ now.k;
   };
 }
 
+abbrev pub another : goal.another-given {0}
+another = record {
+  loop-k-measure = λ now. now.width - now.k;
+  loop-k = λ now. record {
+    after : now.args.place ≤ now.k;
+  };
+}
+
 abbrev pub filled : goal.filled-given {0}
 filled = record {
+  loop-k-measure = λ now. now.kept * now.width - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.kept * now.width;
     long : length now.out ≡ now.k;
     same : (k : ℕ) → k < now.k → tables.item now.out k ≡ tables.item now.lines.now k;
   };
+  loop-count-measure = λ now. now.size - now.count;
   loop-count = λ now. record {
     inside : now.count ≤ now.size;
     long : length now.out ≡ now.count * now.width;
@@ -229,10 +262,12 @@ filled = record {
 
 abbrev pub upright : goal.upright-given {0}
 upright = record {
+  loop-p-measure = λ now. now.size - now.p;
   loop-p = λ now. record {
     inside : now.p ≤ now.size;
     done : specs.Orthonormal now.p now.width (λ j k. tables.number (tables.item now.lines.now (j * now.width + k)));
   };
+  loop-q-measure = λ now. suc now.p - now.q;
   loop-q = λ now. record {
     inside : now.q ≤ suc now.p;
     done : (q : ℕ) → q < now.q
