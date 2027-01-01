@@ -35,6 +35,11 @@ The code is plain Rattle. No file uses the Rust dialect.
 Every public function has a proved contract. The proofs also rule out bad
 indices, integer overflow and panics in the library's own code.
 
+The [matrices crate](matrices/src/lib.rt) also proves termination for
+every function. Its [loop measures](matrices/proofs/Invariants.antt)
+track the rows, columns or cells left to process. Other crates have
+their own contracts.
+
 | Crate | What its contracts say |
 | --- | --- |
 | [matrices](matrices/src/lib.rt) | Every cell of a sum, product or transpose, as the exact 64-bit operations in their order |

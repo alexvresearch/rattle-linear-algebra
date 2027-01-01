@@ -3,12 +3,13 @@ mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.matrices.crate.given {𝓁} as goal
 use Rattle.matrices.specs as specs
 from Rattle.matrices.specs.Cells use Filled
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from native.List use length
 from std.Path use ◌≡◌
 
 abbrev pub add_scaled : goal.add_scaled-given {0}
 add_scaled = record {
+  loop-j-measure = λ now. length now.line - now.j;
   loop-j = λ now. record {
     long : length now.line.old ≡ length now.args.line.old;
     inside : now.j ≤ length now.args.line.old;
@@ -20,6 +21,7 @@ add_scaled = record {
 
 abbrev pub add_four : goal.add_four-given {0}
 add_four = record {
+  loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     long : length now.line.old ≡ length now.args.line.old;
     inside : now.j ≤ length now.args.line.old;
@@ -31,6 +33,7 @@ add_four = record {
 
 abbrev pub add_seven : goal.add_seven-given {0}
 add_seven = record {
+  loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     long : length now.line.old ≡ length now.args.line.old;
     inside : now.j ≤ length now.args.line.old;
@@ -42,10 +45,12 @@ add_seven = record {
 
 abbrev pub impl-Matrix-identity : goal.impl-Matrix-identity-given {0}
 impl-Matrix-identity = record {
+  loop-i-measure = λ now. now.size - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.size;
     done : Filled now.size (λ value. value) specs.unit now.i 0 now.out;
   };
+  loop-j-measure = λ now. now.size - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.size;
     done : Filled now.size (λ value. value) specs.unit now.i now.j now.out;
@@ -54,10 +59,12 @@ impl-Matrix-identity = record {
 
 abbrev pub impl-Matrix-transpose : goal.impl-Matrix-transpose-given {0}
 impl-Matrix-transpose = record {
+  loop-i-measure = λ now. now.self.width - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.self.now.width;
     done : Filled now.self.now.height (λ value. value) (λ i j. specs.cell now.self.now j i) now.i 0 now.out;
   };
+  loop-j-measure = λ now. now.self.height - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.self.now.height;
     done : Filled now.self.now.height (λ value. value) (λ i j. specs.cell now.self.now j i) now.i now.j now.out;
@@ -66,23 +73,27 @@ impl-Matrix-transpose = record {
 
 abbrev pub impl-Matrix-multiply : goal.impl-Matrix-multiply-given {0}
 impl-Matrix-multiply = record {
+  loop-i-measure = λ now. now.self.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.self.now.height;
     done : Filled now.other.now.width specs.number
       (specs.product (specs.cell now.self.now) (specs.cell now.other.now) now.self.now.width) now.i 0 now.out;
   };
+  loop-self-measure = λ now. now.self.width - now.k;
   loop-self = λ now. record {
     inside : now.k ≤ now.self.now.width;
     long : length now.line ≡ now.other.now.width;
     done : (j : ℕ) → j < now.other.now.width → specs.number (specs.item now.line j)
       ≡ specs.product (specs.cell now.self.now) (specs.cell now.other.now) now.k now.i j;
   };
+  loop-self-2-measure = λ now. now.self.width - now.k;
   loop-self-2 = λ now. record {
     inside : now.k ≤ now.self.now.width;
     long : length now.line ≡ now.other.now.width;
     done : (j : ℕ) → j < now.other.now.width → specs.number (specs.item now.line j)
       ≡ specs.product (specs.cell now.self.now) (specs.cell now.other.now) now.k now.i j;
   };
+  loop-k-measure = λ now. now.self.width - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.self.now.width;
     long : length now.line ≡ now.other.now.width;
@@ -93,6 +104,7 @@ impl-Matrix-multiply = record {
 
 abbrev pub dotted : goal.dotted-given {0}
 dotted = record {
+  loop-k-measure = λ now. length now.a - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.a.now;
     done : now.sum ≡ specs.dotted (specs.item now.a.now) (specs.item now.b.now) now.k;
@@ -101,6 +113,7 @@ dotted = record {
 
 abbrev pub impl-Matrix-apply : goal.impl-Matrix-apply-given {0}
 impl-Matrix-apply = record {
+  loop-i-measure = λ now. now.self.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.self.now.height;
     long : length now.out ≡ now.i;
@@ -111,6 +124,7 @@ impl-Matrix-apply = record {
 
 abbrev pub impl-Matrix-add : goal.impl-Matrix-add-given {0}
 impl-Matrix-add = record {
+  loop-k-measure = λ now. length now.self.values - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.self.now.values;
     long : length now.out ≡ now.k;
@@ -120,6 +134,7 @@ impl-Matrix-add = record {
 
 abbrev pub impl-Matrix-subtract : goal.impl-Matrix-subtract-given {0}
 impl-Matrix-subtract = record {
+  loop-k-measure = λ now. length now.self.values - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.self.now.values;
     long : length now.out ≡ now.k;
@@ -129,6 +144,7 @@ impl-Matrix-subtract = record {
 
 abbrev pub impl-Matrix-scale : goal.impl-Matrix-scale-given {0}
 impl-Matrix-scale = record {
+  loop-k-measure = λ now. length now.self.values - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.self.now.values;
     long : length now.out ≡ now.k;
@@ -138,6 +154,7 @@ impl-Matrix-scale = record {
 
 abbrev pub impl-Matrix-trace : goal.impl-Matrix-trace-given {0}
 impl-Matrix-trace = record {
+  loop-i-measure = λ now. now.self.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.self.now.height;
     done : now.sum ≡ specs.summed (λ i. specs.cell now.self.now i i) now.i;
