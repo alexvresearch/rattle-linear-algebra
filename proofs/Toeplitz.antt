@@ -1,0 +1,528 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Toeplitz {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.Toeplitz as s
+use Rattle.matrices.specs as t
+use Rattle.factors.specs as checked
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.types use Error
+from Rattle.matrices.types.Error use Shape, Singular, NonFinite
+from RattleGenerated.Prelude use Err, Ok, Some
+from RattleIeee.Float use Float, binary64, fin, inf, nan
+from RattleIeee.Arithmetic use add, sub, mul, div
+from RattleIeee.Bits use of_bits
+from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff, ltb, ltb-eq-true_iff, ltb-eq-false_iff
+from native.List use get_or, get_or-append, get_or-append_right, length, length-append
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append)
+
+last-or : (k i : ℕ) → k < suc i → (k < i) ⊎ (k ≡ i)
+last-or k i less = omega only less
+
+-- One more item of a list whose items are known.
+grown : (Is : ℕ → Float → Type 0) (list new : List Float) (x : Float) (k k-new : ℕ) → k-new ≡ suc k → new ≡ list ++ x ∷ []
+    → length list ≡ k → ((i : ℕ) → i < k → Is i (t.item list i)) → Is k x
+    → (length new ≡ k-new) × ((i : ℕ) → i < k-new → Is i (t.item new i))
+grown Is list new x k k-new next push long before now =
+    ( ap length push ∙ joined ∙ omega only (long, next)
+    , λ i less. elim (last-or i k (omega only (less, next))) [
+        | inl under ↦ subst (Is i) (sym (ap (λ it. t.item it i) push ∙ get_or-append list (x ∷ []) t.nought i (omega only (under, long)))) (before i under)
+        | inr same ↦
+            let past : length list ≤ i = omega only (same, long) in
+            let offset : i - length list ≡ 0 = omega only (same, long) in
+            subst (Is i)
+              (sym (ap (λ it. t.item it i) push ∙ get_or-append_right list (x ∷ []) t.nought i past ∙ ap (t.item (x ∷ [])) offset))
+              (subst (λ it. Is it x) (sym same) now)
+        ] )
+  where
+    joined : length (list ++ x ∷ []) ≡ length list + 1
+    joined = length-append list (x ∷ [])
+
+finite-number : (x : Float) → is_finite (t.number x) ≡ is_finite x
+finite-number (fin _ _ _) = refl
+finite-number (inf _) = refl
+finite-number (nan _ _ _) = refl
+
+pub toeplitz_below-returns-then-j-k : goal.toeplitz_below-returns-then-j-k-goal
+toeplitz_below-returns-then-j-k known =
+    let v = known.args.v.now in
+    let j = known.args.j in
+    let k = known.args.k in
+    sym (read v j known.element-v.value t.nought known.element-v.is)
+      ∙ sym (ap (λ flag. cond flag (t.item v j) t.nought) ((ltb-eq-true_iff j k).1 known.if-j-k.is))
+
+pub toeplitz_below-returns : goal.toeplitz_below-returns-goal
+toeplitz_below-returns known =
+    let v = known.args.v.now in
+    let j = known.args.j in
+    let k = known.args.k in
+    sym (ap (λ flag. cond flag (t.item v j) t.nought) ((ltb-eq-false_iff j k).1 (omega only known.if-j-k.is)))
+
+pub toeplitz_mirror-returns-then-j-eq0 : goal.toeplitz_mirror-returns-then-j-eq0-goal
+toeplitz_mirror-returns-then-j-eq0 known =
+    let v = known.args.v.now in
+    let j = known.args.j in
+    let k = known.args.k in
+    sym (ap (λ flag. cond flag t.nought (t.item v (k - j))) ((eqb-eq-true_iff j 0).1 known.if-j-eq0.is))
+
+pub toeplitz_mirror-returns : goal.toeplitz_mirror-returns-goal
+toeplitz_mirror-returns known =
+    let v = known.args.v.now in
+    let j = known.args.j in
+    let k = known.args.k in
+    sym (read v known.back.result known.element-v.value t.nought known.element-v.is)
+      ∙ ap (t.item v) known.back.is
+      ∙ sym (ap (λ flag. cond flag t.nought (t.item v (k - j))) ((eqb-eq-false_iff j 0).1 known.if-j-eq0.is))
+
+pub toeplitz_cross-loop-j-preserved : goal.toeplitz_cross-loop-j-preserved-goal
+toeplitz_cross-loop-j-preserved known =
+    let column = known.args.column.now in
+    let v = known.args.v.now in
+    let k = known.args.k in
+    let j = known.loop-j.j in
+    let term : ℕ → Float = λ i. t.item column (k - i) in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let left : t.item column (k - j) ≡ known.element-column.value =
+        sym (ap (t.item column) known.back.is)
+          ∙ read column known.back.result known.element-column.value t.nought known.element-column.is in
+    let right = read v j known.element-v.value t.nought known.element-v.is in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      done = known.sum.is
+        ∙ ap₂ (add binary64) known.loop-j.invariant.done
+            (ap₂ (mul binary64) (known.new.ensures.value ∙ ap t.number (sym left))
+              (known.new-2.ensures.value ∙ ap t.number (sym right)))
+        ∙ sym (ap (t.dotted term (t.item v)) next);
+    }
+
+pub toeplitz_cross-returns : goal.toeplitz_cross-returns-goal
+toeplitz_cross-returns known =
+    let column = known.args.column.now in
+    let v = known.args.v.now in
+    let k = known.args.k in
+    let whole : known.loop-j.j ≡ k = omega only (known.loop-j-test.is, known.loop-j.invariant.inside) in
+    known.plain.ensures.value ∙ known.loop-j.invariant.done
+      ∙ ap (t.dotted (λ i. t.item column (k - i)) (t.item v)) whole
+
+pub toeplitz_predict-loop-j-preserved : goal.toeplitz_predict-loop-j-preserved-goal
+toeplitz_predict-loop-j-preserved known =
+    let v = known.args.v.now in
+    let k = known.args.k in
+    let rho = t.number known.args.reflection in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let value : t.number known.plain.result
+          ≡ sub binary64 (t.number (s.below v k j)) (mul binary64 rho (t.number (s.mirrored v k j))) =
+        known.plain.ensures.value
+          ∙ ap₂ (sub binary64)
+              (known.as_number.ensures.value ∙ ap t.number known.toeplitz_below-kept.ensures.value)
+              (ap₂ (mul binary64) known.as_number-2.ensures.value
+                (known.as_number-3.ensures.value ∙ ap t.number known.toeplitz_mirror-turned.ensures.value)) in
+    let more = grown (λ i x. t.number x
+          ≡ sub binary64 (t.number (s.below v k i)) (mul binary64 rho (t.number (s.mirrored v k i))))
+        known.loop-j.out known.borrow-push.new known.plain.result j known.j.result next known.push.ensures.value
+        old.long old.done value in
+    record { inside = omega only (known.loop-j-test.is, next); long = more.0; done = more.1; }
+
+pub toeplitz_predict-returns : goal.toeplitz_predict-returns-goal
+toeplitz_predict-returns known =
+    let old = known.loop-j.invariant in
+    let whole : known.loop-j.j ≡ known.args.end = omega only (known.loop-j-test.is, old.inside) in
+    let size : known.args.end ≡ known.args.k + 1 = known.requires.next in
+    ( old.long ∙ whole ∙ size
+    , λ i less. old.done i (omega only (less, whole, size)) )
+
+pub toeplitz_correct-loop-j-preserved : goal.toeplitz_correct-loop-j-preserved-goal
+toeplitz_correct-loop-j-preserved known =
+    let x = known.args.x.now in
+    let a = known.args.predictor.now in
+    let k = known.args.k in
+    let q = t.number known.args.gain in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let turned : known.element-predictor.value ≡ t.item a (k - j) =
+        sym (read a known.back.result known.element-predictor.value t.nought known.element-predictor.is)
+          ∙ ap (t.item a) known.back.is in
+    let value : t.number known.plain.result
+          ≡ add binary64 (t.number (s.below x k j)) (mul binary64 q (t.number (t.item a (k - j)))) =
+        known.plain.ensures.value
+          ∙ ap₂ (add binary64)
+              (known.as_number.ensures.value ∙ ap t.number known.toeplitz_below-kept.ensures.value)
+              (ap₂ (mul binary64) known.as_number-2.ensures.value
+                (known.as_number-3.ensures.value ∙ ap t.number turned)) in
+    let more = grown (λ i y. t.number y
+          ≡ add binary64 (t.number (s.below x k i)) (mul binary64 q (t.number (t.item a (k - i)))))
+        known.loop-j.out known.borrow-push.new known.plain.result j known.j.result next known.push.ensures.value
+        old.long old.done value in
+    record { inside = omega only (known.loop-j-test.is, next); long = more.0; done = more.1; }
+
+pub toeplitz_correct-returns : goal.toeplitz_correct-returns-goal
+toeplitz_correct-returns known =
+    let old = known.loop-j.invariant in
+    let whole : known.loop-j.j ≡ known.args.end = omega only (known.loop-j-test.is, old.inside) in
+    let size : known.args.end ≡ known.args.k + 1 = known.requires.next in
+    ( old.long ∙ whole ∙ size
+    , λ i less. old.done i (omega only (less, whole, size)) )
+
+pub toeplitz_step-returns-then-not-finite_plane-clause-told :
+    goal.toeplitz_step-returns-then-not-finite_plane-clause-told-goal
+toeplitz_step-returns-then-not-finite_plane-clause-told known error is =
+    let a = known.args in
+    let e = a.energy in
+    let sum-is = known.as_number-sum.ensures.value ∙ known.toeplitz_cross-mu.ensures.value in
+    let reflection-is : t.number known.plain-reflection.result ≡ s.reflection a.column.now a.predictor.now e a.k =
+        known.plain-reflection.ensures.value
+          ∙ ap₂ (div binary64) sum-is known.as_number-old.ensures.value in
+    let predicted = subst (λ r. s.Predicted a.predictor.now r a.k known.toeplitz_predict-next.result)
+        reflection-is known.toeplitz_predict-next.ensures.value in
+    let broken = subst checked.Broken known.deref.ensures.value
+        (known.finite_plane.ensures.no known.if-not-finite_plane.is) in
+    let code : error ≡ NonFinite = grind only is in
+    (known.toeplitz_predict-next.result, predicted, inl (code, broken))
+
+pub toeplitz_step-returns-then-not-cx_finite-clause-told :
+    goal.toeplitz_step-returns-then-not-cx_finite-clause-told-goal
+toeplitz_step-returns-then-not-cx_finite-clause-told known error is =
+    let a = known.args in
+    let e = a.energy in
+    let sum-is = known.as_number-sum.ensures.value ∙ known.toeplitz_cross-mu.ensures.value in
+    let reflection-is : t.number known.plain-reflection.result ≡ s.reflection a.column.now a.predictor.now e a.k =
+        known.plain-reflection.ensures.value
+          ∙ ap₂ (div binary64) sum-is known.as_number-old.ensures.value in
+    let predicted = subst (λ r. s.Predicted a.predictor.now r a.k known.toeplitz_predict-next.result)
+        reflection-is known.toeplitz_predict-next.ensures.value in
+    let fine = subst checked.Finite known.deref.ensures.value
+        (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let pivot-is : t.number known.plain-pivot.result ≡ s.pivot a.column.now a.predictor.now e a.k =
+        known.plain-pivot.ensures.value
+          ∙ ap₂ (sub binary64) known.as_number-old.ensures.value
+              (ap₂ (mul binary64) (known.as_number-rho.ensures.value ∙ reflection-is) sum-is) in
+    let bad : is_finite (s.pivot a.column.now a.predictor.now e a.k) ≡ false =
+        ap is_finite (sym pivot-is) ∙ sym known.cx_finite.ensures.number ∙ known.if-not-cx_finite.is in
+    let code : error ≡ NonFinite = grind only is in
+    (known.toeplitz_predict-next.result, predicted, inr (fine, inl (code, bad)))
+
+pub toeplitz_step-returns-then-not-toeplitz_nonzero-clause-told :
+    goal.toeplitz_step-returns-then-not-toeplitz_nonzero-clause-told-goal
+toeplitz_step-returns-then-not-toeplitz_nonzero-clause-told known error is =
+    let a = known.args in
+    let e = a.energy in
+    let sum-is = known.as_number-sum.ensures.value ∙ known.toeplitz_cross-mu.ensures.value in
+    let reflection-is : t.number known.plain-reflection.result ≡ s.reflection a.column.now a.predictor.now e a.k =
+        known.plain-reflection.ensures.value
+          ∙ ap₂ (div binary64) sum-is known.as_number-old.ensures.value in
+    let predicted = subst (λ r. s.Predicted a.predictor.now r a.k known.toeplitz_predict-next.result)
+        reflection-is known.toeplitz_predict-next.ensures.value in
+    let fine = subst checked.Finite known.deref.ensures.value
+        (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let pivot-is : t.number known.plain-pivot.result ≡ s.pivot a.column.now a.predictor.now e a.k =
+        known.plain-pivot.ensures.value
+          ∙ ap₂ (sub binary64) known.as_number-old.ensures.value
+              (ap₂ (mul binary64) (known.as_number-rho.ensures.value ∙ reflection-is) sum-is) in
+    let finite : is_finite (s.pivot a.column.now a.predictor.now e a.k) ≡ true =
+        ap is_finite (sym pivot-is) ∙ sym known.cx_finite.ensures.number ∙ known.if-not-cx_finite.is in
+    let zero : s.solid (s.pivot a.column.now a.predictor.now e a.k) ≡ false =
+        ap s.solid (sym pivot-is) ∙ sym known.toeplitz_nonzero.ensures.value
+          ∙ known.if-not-toeplitz_nonzero.is in
+    let code : error ≡ Singular = grind only is in
+    (known.toeplitz_predict-next.result, predicted, inr (fine, inr (finite, inl (code, zero))))
+
+pub toeplitz_step-returns-then-not-finite_plane-2-clause-told :
+    goal.toeplitz_step-returns-then-not-finite_plane-2-clause-told-goal
+toeplitz_step-returns-then-not-finite_plane-2-clause-told known error is =
+    let a = known.args in
+    let e = a.energy in
+    let sum-is = known.as_number-sum.ensures.value ∙ known.toeplitz_cross-mu.ensures.value in
+    let reflection-is : t.number known.plain-reflection.result ≡ s.reflection a.column.now a.predictor.now e a.k =
+        known.plain-reflection.ensures.value
+          ∙ ap₂ (div binary64) sum-is known.as_number-old.ensures.value in
+    let predicted = subst (λ r. s.Predicted a.predictor.now r a.k known.toeplitz_predict-next.result)
+        reflection-is known.toeplitz_predict-next.ensures.value in
+    let fine = subst checked.Finite known.deref.ensures.value
+        (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let pivot-is : t.number known.plain-pivot.result ≡ s.pivot a.column.now a.predictor.now e a.k =
+        known.plain-pivot.ensures.value
+          ∙ ap₂ (sub binary64) known.as_number-old.ensures.value
+              (ap₂ (mul binary64) (known.as_number-rho.ensures.value ∙ reflection-is) sum-is) in
+    let finite : is_finite (s.pivot a.column.now a.predictor.now e a.k) ≡ true =
+        ap is_finite (sym pivot-is) ∙ sym known.cx_finite.ensures.number ∙ known.if-not-cx_finite.is in
+    let nonzero : s.solid (s.pivot a.column.now a.predictor.now e a.k) ≡ true =
+        ap s.solid (sym pivot-is) ∙ sym known.toeplitz_nonzero.ensures.value
+          ∙ known.if-not-toeplitz_nonzero.is in
+    let gain-is : t.number known.plain-gain.result
+          ≡ s.gain a.column.now a.rhs.now a.solution.now a.k (s.pivot a.column.now a.predictor.now e a.k) =
+        known.plain-gain.ensures.value
+          ∙ ap₂ (div binary64)
+              (ap₂ (sub binary64)
+                (known.as_number-target.ensures.value
+                  ∙ ap t.number (sym (read a.rhs.now a.k known.element-rhs.value t.nought known.element-rhs.is)))
+                (known.as_number-carried.ensures.value ∙ known.toeplitz_cross-lambda.ensures.value))
+              (known.as_number-divisor.ensures.value ∙ pivot-is) in
+    let corrected = subst (λ q. s.Corrected a.solution.now q known.toeplitz_predict-next.result a.k
+            known.toeplitz_correct-corrected.result)
+        gain-is
+        (subst (λ p. s.Corrected a.solution.now (t.number known.plain-gain.result) p a.k
+            known.toeplitz_correct-corrected.result)
+          known.deref-2.ensures.value known.toeplitz_correct-corrected.ensures.value) in
+    let broken = subst checked.Broken known.deref-3.ensures.value
+        (known.finite_plane-2.ensures.no known.if-not-finite_plane-2.is) in
+    let code : error ≡ NonFinite = grind only is in
+    ( known.toeplitz_predict-next.result, predicted
+    , inr (fine, inr (finite, inr (nonzero, code, (known.toeplitz_correct-corrected.result, corrected, broken)))) )
+
+pub toeplitz_step-returns-clause-step : goal.toeplitz_step-returns-clause-step-goal
+toeplitz_step-returns-clause-step known it is =
+    let a = known.args in
+    let e = a.energy in
+    let sum-is = known.as_number-sum.ensures.value ∙ known.toeplitz_cross-mu.ensures.value in
+    let reflection-is : t.number known.plain-reflection.result ≡ s.reflection a.column.now a.predictor.now e a.k =
+        known.plain-reflection.ensures.value
+          ∙ ap₂ (div binary64) sum-is known.as_number-old.ensures.value in
+    let predicted = subst (λ r. s.Predicted a.predictor.now r a.k known.toeplitz_predict-next.result)
+        reflection-is known.toeplitz_predict-next.ensures.value in
+    let fine = subst checked.Finite known.deref.ensures.value
+        (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let pivot-is : t.number known.plain-pivot.result ≡ s.pivot a.column.now a.predictor.now e a.k =
+        known.plain-pivot.ensures.value
+          ∙ ap₂ (sub binary64) known.as_number-old.ensures.value
+              (ap₂ (mul binary64) (known.as_number-rho.ensures.value ∙ reflection-is) sum-is) in
+    let finite : is_finite (s.pivot a.column.now a.predictor.now e a.k) ≡ true =
+        ap is_finite (sym pivot-is) ∙ sym known.cx_finite.ensures.number ∙ known.if-not-cx_finite.is in
+    let nonzero : s.solid (s.pivot a.column.now a.predictor.now e a.k) ≡ true =
+        ap s.solid (sym pivot-is) ∙ sym known.toeplitz_nonzero.ensures.value
+          ∙ known.if-not-toeplitz_nonzero.is in
+    let gain-is : t.number known.plain-gain.result
+          ≡ s.gain a.column.now a.rhs.now a.solution.now a.k (s.pivot a.column.now a.predictor.now e a.k) =
+        known.plain-gain.ensures.value
+          ∙ ap₂ (div binary64)
+              (ap₂ (sub binary64)
+                (known.as_number-target.ensures.value
+                  ∙ ap t.number (sym (read a.rhs.now a.k known.element-rhs.value t.nought known.element-rhs.is)))
+                (known.as_number-carried.ensures.value ∙ known.toeplitz_cross-lambda.ensures.value))
+              (known.as_number-divisor.ensures.value ∙ pivot-is) in
+    let corrected = subst (λ q. s.Corrected a.solution.now q known.toeplitz_predict-next.result a.k
+            known.toeplitz_correct-corrected.result)
+        gain-is
+        (subst (λ p. s.Corrected a.solution.now (t.number known.plain-gain.result) p a.k
+            known.toeplitz_correct-corrected.result)
+          known.deref-2.ensures.value known.toeplitz_correct-corrected.ensures.value) in
+    let sound = subst checked.Finite known.deref-3.ensures.value
+        (known.finite_plane-2.ensures.yes known.if-not-finite_plane-2.is) in
+    let built : s.Step a.k a.column.now a.rhs.now a.predictor.now e a.solution.now
+          known.toeplitz_predict-next.result known.plain-pivot.result known.toeplitz_correct-corrected.result =
+        (predicted, pivot-is, corrected, fine, finite, nonzero, sound) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ a.k ≡ a.k
+        | Ok z ↦ s.Step a.k a.column.now a.rhs.now a.predictor.now e a.solution.now z.0 z.1 z.2
+        ]) is built
+
+pub solve_toeplitz-returns-then-len-n-clause-told :
+    goal.solve_toeplitz-returns-then-len-n-clause-told-goal
+solve_toeplitz-returns-then-len-n-clause-told known error is =
+    let size : known.len-n.result ≡ length known.args.column.now = known.len-n.ensures.value in
+    let count : known.len.result ≡ length known.args.rhs.now = known.len.ensures.value in
+    let code : error ≡ Shape = grind only is in
+    let differ : length known.args.column.now ≢ length known.args.rhs.now =
+        λ same. absurd (omega only (known.if-len-n.is, size, count, same)) in
+    inl (code, differ)
+
+pub solve_toeplitz-returns-then-not-finite_plane-clause-told :
+    goal.solve_toeplitz-returns-then-not-finite_plane-clause-told-goal
+solve_toeplitz-returns-then-not-finite_plane-clause-told known error is =
+    let size : known.len-n.result ≡ length known.args.column.now = known.len-n.ensures.value in
+    let count : known.len.result ≡ length known.args.rhs.now = known.len.ensures.value in
+    let paired : length known.args.column.now ≡ length known.args.rhs.now =
+        omega only (known.if-len-n.is, size, count) in
+    let code : error ≡ NonFinite = grind only is in
+    let broken : checked.Broken known.args.column.now ⊎ checked.Broken known.args.rhs.now =
+        elim known.after-if-not-finite_plane-2.branch [
+          | inl way ↦ inl (known.finite_plane.ensures.no way.if-not-finite_plane.is)
+          | inr way ↦ inr (way.finite_plane-else-not-finite_plane.ensures.no
+              way.if-not-finite_plane-else-not-finite_plane.is)
+          ] in
+    inr (paired, inl (code, broken))
+
+pub solve_toeplitz-returns-then-n-eq0-clause-solved :
+    goal.solve_toeplitz-returns-then-n-eq0-clause-solved-goal
+solve_toeplitz-returns-then-n-eq0-clause-solved known it is =
+    let column = known.args.column.now in
+    let rhs = known.args.rhs.now in
+    let n = known.len-n.result in
+    let size : n ≡ length column = known.len-n.ensures.value in
+    let empty : length column ≡ 0 = omega only (known.if-n-eq0.is, size) in
+    let count : known.len.result ≡ length rhs = known.len.ensures.value in
+    let paired : length column ≡ length rhs = omega only (known.if-len-n.is, size, count) in
+    let sound-column = known.finite_plane.ensures.yes known.if-not-finite_plane.is in
+    let sound-rhs = known.finite_plane-else-not-finite_plane.ensures.yes
+        known.if-not-finite_plane-else-not-finite_plane.is in
+    let built : (length known.new.result ≡ length column) × s.Solved column rhs known.new.result =
+        ( ap length known.new.ensures.value ∙ sym empty
+        , (paired, sound-column, sound-rhs, inl (empty, known.new.ensures.value)) ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ n ≡ n
+        | Ok z ↦ (length z ≡ length column) × s.Solved column rhs z
+        ]) is built
+
+pub solve_toeplitz-returns-then-not-toeplitz_nonzero-clause-told :
+    goal.solve_toeplitz-returns-then-not-toeplitz_nonzero-clause-told-goal
+solve_toeplitz-returns-then-not-toeplitz_nonzero-clause-told known error is =
+    let column = known.args.column.now in
+    let size : known.len-n.result ≡ length column = known.len-n.ensures.value in
+    let count : known.len.result ≡ length known.args.rhs.now = known.len.ensures.value in
+    let paired : length column ≡ length known.args.rhs.now = omega only (known.if-len-n.is, size, count) in
+    let sound-column = known.finite_plane.ensures.yes known.if-not-finite_plane.is in
+    let sound-rhs = known.finite_plane-else-not-finite_plane.ensures.yes
+        known.if-not-finite_plane-else-not-finite_plane.is in
+    let inside : 0 < length column = omega only (known.if-n-eq0.is, size) in
+    let at-column = read column 0 known.element-column.value t.nought known.element-column.is in
+    let zero : s.nonzero (t.item column 0) ≡ false =
+        ap s.nonzero at-column ∙ sym known.toeplitz_nonzero.ensures.value ∙ known.if-not-toeplitz_nonzero.is in
+    let code : error ≡ Singular = grind only is in
+    inr (paired, inr (sound-column, sound-rhs, inl (inside, inl (code, zero))))
+
+pub solve_toeplitz-returns-then-not-cx_finite-clause-told :
+    goal.solve_toeplitz-returns-then-not-cx_finite-clause-told-goal
+solve_toeplitz-returns-then-not-cx_finite-clause-told known error is =
+    let column = known.args.column.now in
+    let rhs = known.args.rhs.now in
+    let size : known.len-n.result ≡ length column = known.len-n.ensures.value in
+    let count : known.len.result ≡ length rhs = known.len.ensures.value in
+    let paired : length column ≡ length rhs = omega only (known.if-len-n.is, size, count) in
+    let sound-column = known.finite_plane.ensures.yes known.if-not-finite_plane.is in
+    let sound-rhs = known.finite_plane-else-not-finite_plane.ensures.yes
+        known.if-not-finite_plane-else-not-finite_plane.is in
+    let inside : 0 < length column = omega only (known.if-n-eq0.is, size) in
+    let q = known.plain-first.result in
+    let at-column = read column 0 known.element-column.value t.nought known.element-column.is in
+    let at-rhs = read rhs 0 known.element-rhs.value t.nought known.element-rhs.is in
+    let value : t.number q ≡ div binary64 (t.number (t.item rhs 0)) (t.number (t.item column 0)) =
+        known.plain-first.ensures.value
+          ∙ ap₂ (div binary64) (known.as_number.ensures.value ∙ ap t.number (sym at-rhs))
+              (known.as_number-2.ensures.value ∙ ap t.number (sym at-column)) in
+    let nonzero : s.nonzero (t.item column 0) ≡ true =
+        ap s.nonzero at-column ∙ sym known.toeplitz_nonzero.ensures.value ∙ known.if-not-toeplitz_nonzero.is in
+    let bad : is_finite (div binary64 (t.number (t.item rhs 0)) (t.number (t.item column 0))) ≡ false =
+        ap is_finite (sym value) ∙ finite-number q ∙ sym known.cx_finite.ensures.raw ∙ known.if-not-cx_finite.is in
+    let code : error ≡ NonFinite = grind only is in
+    inr (paired, inr (sound-column, sound-rhs, inl (inside, inr (nonzero, code, bad))))
+
+-- The first unknown starts the recurrence.
+pub solve_toeplitz-loop-k-init : goal.solve_toeplitz-loop-k-init-goal
+solve_toeplitz-loop-k-init known =
+    let column = known.args.column.now in
+    let rhs = known.args.rhs.now in
+    let d = known.element-column.value in
+    let q = known.plain-first.result in
+    let at-column = read column 0 d t.nought known.element-column.is in
+    let at-rhs = read rhs 0 known.element-rhs.value t.nought known.element-rhs.is in
+    let value : t.number q ≡ div binary64 (t.number (t.item rhs 0)) (t.number (t.item column 0)) =
+        known.plain-first.ensures.value
+          ∙ ap₂ (div binary64) (known.as_number.ensures.value ∙ ap t.number (sym at-rhs))
+              (known.as_number-2.ensures.value ∙ ap t.number (sym at-column)) in
+    let nonzero : s.nonzero (t.item column 0) ≡ true =
+        ap s.nonzero at-column ∙ sym known.toeplitz_nonzero.ensures.value ∙ known.if-not-toeplitz_nonzero.is in
+    let finite : is_finite (div binary64 (t.number (t.item rhs 0)) (t.number (t.item column 0))) ≡ true =
+        ap is_finite (sym value) ∙ finite-number q ∙ sym known.cx_finite.ensures.raw ∙ known.if-not-cx_finite.is in
+    -- Both vectors start empty, so each holds just the item pushed onto it.
+    let predictor-is : known.borrow-push.new ≡ of_bits binary64 4607182418800017408 ∷ [] =
+        known.push.ensures.value
+          ∙ ap (λ l. l ++ of_bits binary64 4607182418800017408 ∷ []) known.new-predictor.ensures.value in
+    let start-is : known.borrow-push-2.new ≡ q ∷ [] =
+        known.push-2.ensures.value ∙ ap (λ l. l ++ q ∷ []) known.new-start.ensures.value in
+    let first : s.First column rhs known.borrow-push.new d known.borrow-push-2.new =
+        ( ap length predictor-is
+        , ap (λ l. t.number (t.item l 0)) predictor-is
+        , ap t.number (sym at-column)
+        , nonzero
+        , ap length start-is
+        , ap (λ l. t.number (t.item l 0)) start-is ∙ value
+        , finite ) in
+    record {
+      inside = omega only (known.if-n-eq0.is);
+      long = (ap length predictor-is, ap length start-is);
+      done = (0, refl, first);
+    }
+
+pub solve_toeplitz-loop-k-preserved : goal.solve_toeplitz-loop-k-preserved-goal
+solve_toeplitz-loop-k-preserved known =
+    let column = known.args.column.now in
+    let rhs = known.args.rhs.now in
+    let k = known.loop-k.k in
+    let old = known.loop-k.invariant in
+    let next = known.in_ok-level.field-0 in
+    let step = known.toeplitz_step-level.ensures.step next known.in_ok-level.is in
+    let m = old.done.0 in
+    let stepped : s.Step k column rhs known.loop-k.level.0 known.loop-k.level.1 known.loop-k.level.2
+          next.0 next.1 next.2 =
+        subst (λ a. s.Step k column rhs a known.loop-k.level.1 known.loop-k.level.2 next.0 next.1 next.2)
+          known.deref.ensures.value
+          (subst (λ x. s.Step k column rhs known.deref.result.now known.loop-k.level.1 x next.0 next.1 next.2)
+            known.deref-2.ensures.value step) in
+    let more : known.end.result ≡ suc k = omega only known.end.is in
+    let run : s.Run column rhs (suc m) next.0 next.1 next.2 =
+        (known.loop-k.level.0, known.loop-k.level.1, known.loop-k.level.2, old.done.2,
+          subst (λ i. s.Step i column rhs known.loop-k.level.0 known.loop-k.level.1 known.loop-k.level.2
+            next.0 next.1 next.2) old.done.1 stepped) in
+    record {
+      inside = omega only (known.loop-k-test.is, more);
+      long = (stepped.0.0 ∙ omega only (more), stepped.2.0 ∙ omega only (more));
+      done = (suc m, omega only (more, old.done.1), run);
+    }
+
+pub solve_toeplitz-returns-clause-solved : goal.solve_toeplitz-returns-clause-solved-goal
+solve_toeplitz-returns-clause-solved known it is =
+    let column = known.args.column.now in
+    let rhs = known.args.rhs.now in
+    let old = known.loop-k.invariant in
+    let n = known.len-n.result in
+    let size : n ≡ length column = known.len-n.ensures.value in
+    let whole : known.loop-k.k ≡ length column =
+        omega only (known.loop-k-test.is, old.inside, size) in
+    let x = known.loop-k.level.2 in
+    let count : known.len.result ≡ length rhs = known.len.ensures.value in
+    let paired : length column ≡ length rhs = omega only (known.if-len-n.is, size, count) in
+    let sound-column = known.finite_plane.ensures.yes known.if-not-finite_plane.is in
+    let sound-rhs = known.finite_plane-else-not-finite_plane.ensures.yes
+        known.if-not-finite_plane-else-not-finite_plane.is in
+    let built : (length x ≡ length column) × s.Solved column rhs x =
+        ( old.long.1 ∙ whole
+        , (paired, sound-column, sound-rhs, inr (known.loop-k.level.0, known.loop-k.level.1,
+            subst (λ i. s.Reached column rhs i known.loop-k.level.0 known.loop-k.level.1 x) whole old.done)) ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ n ≡ n
+        | Ok z ↦ (length z ≡ length column) × s.Solved column rhs z
+        ]) is built
+
+pub solve_toeplitz-returns-in_err-level-clause-told :
+    goal.solve_toeplitz-returns-in_err-level-clause-told-goal
+solve_toeplitz-returns-in_err-level-clause-told known error is =
+    let column = known.args.column.now in
+    let rhs = known.args.rhs.now in
+    let k = known.loop-k.k in
+    let old = known.loop-k.invariant in
+    let n = known.len-n.result in
+    let size : n ≡ length column = known.len-n.ensures.value in
+    let same : known.in_err-level.field-0 ≡ error = grind only is in
+    let fault = known.toeplitz_step-level.ensures.told error (known.in_err-level.is ∙ ap Err same) in
+    let refused : s.Refused k column rhs known.loop-k.level.0 known.loop-k.level.1 known.loop-k.level.2 error =
+        subst (λ a. s.Refused k column rhs a known.loop-k.level.1 known.loop-k.level.2 error)
+          known.deref.ensures.value
+          (subst (λ x. s.Refused k column rhs known.deref.result.now known.loop-k.level.1 x error)
+            known.deref-2.ensures.value fault) in
+    let count : known.len.result ≡ length rhs = known.len.ensures.value in
+    let paired : length column ≡ length rhs = omega only (known.if-len-n.is, size, count) in
+    let sound-column = known.finite_plane.ensures.yes known.if-not-finite_plane.is in
+    let sound-rhs = known.finite_plane-else-not-finite_plane.ensures.yes
+        known.if-not-finite_plane-else-not-finite_plane.is in
+    let inside : k < length column = omega only (known.loop-k-test.is, size) in
+    inr (paired, inr (sound-column, sound-rhs,
+      inr (k, known.loop-k.level.0, known.loop-k.level.1, known.loop-k.level.2, inside, old.done, refused)))

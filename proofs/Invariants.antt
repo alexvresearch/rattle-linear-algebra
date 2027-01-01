@@ -8,6 +8,7 @@ use Rattle.squares.specs as fits
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 use Rattle.linear_algebra.specs.ComplexLu as clu
 use Rattle.linear_algebra.specs.Hermitian as herm
+use Rattle.linear_algebra.specs.Toeplitz as toe
 use Rattle.pivots.specs as perm
 use Rattle.factors.specs as checked
 from std.Bool use cond, ◌&&◌
@@ -16,6 +17,8 @@ from native.List use length
 from std.Path use ◌≡◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from std.Bool use true
+from RattleIeee.Float use binary64
+from RattleIeee.Arithmetic use add, sub, mul
 
 abbrev pub impl-MatrixView-a-to_matrix : goal.impl-MatrixView-a-to_matrix-given {0}
 impl-MatrixView-a-to_matrix = record {
@@ -121,6 +124,49 @@ finite_plane = record {
   loop-k = λ now. record {
     inside : now.k ≤ length now.cells.now;
     done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
+  };
+}
+
+abbrev pub solve_toeplitz : goal.solve_toeplitz-given {0}
+solve_toeplitz = record {
+  loop-k-measure = λ now. now.n - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    long : (length now.level.0 ≡ now.k) × (length now.level.2 ≡ now.k);
+    done : toe.Reached now.column.now now.rhs.now now.k now.level.0 now.level.1 now.level.2;
+  };
+}
+
+abbrev pub toeplitz_cross : goal.toeplitz_cross-given {0}
+toeplitz_cross = record {
+  loop-j-measure = λ now. now.k - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.k;
+    done : now.sum ≡ tables.dotted (λ j. tables.item now.column.now (now.k - j)) (tables.item now.v.now) now.j;
+  };
+}
+
+abbrev pub toeplitz_predict : goal.toeplitz_predict-given {0}
+toeplitz_predict = record {
+  loop-j-measure = λ now. now.end - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.end;
+    long : length now.out ≡ now.j;
+    done : (i : ℕ) → i < now.j → tables.number (tables.item now.out i)
+      ≡ sub binary64 (tables.number (toe.below now.v.now now.k i))
+          (mul binary64 (tables.number now.reflection) (tables.number (toe.mirrored now.v.now now.k i)));
+  };
+}
+
+abbrev pub toeplitz_correct : goal.toeplitz_correct-given {0}
+toeplitz_correct = record {
+  loop-j-measure = λ now. now.end - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.end;
+    long : length now.out ≡ now.j;
+    done : (i : ℕ) → i < now.j → tables.number (tables.item now.out i)
+      ≡ add binary64 (tables.number (toe.below now.x.now now.k i))
+          (mul binary64 (tables.number now.gain) (tables.number (tables.item now.predictor.now (now.k - i))));
   };
 }
 

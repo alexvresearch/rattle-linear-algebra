@@ -1,0 +1,125 @@
+mod Toeplitz where
+use Rattle.matrices.specs as t
+use Rattle.factors.specs as checked
+from Rattle.matrices.types use Error
+from Rattle.matrices.types.Error use Shape, Singular, NonFinite
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Arithmetic use add, sub, mul, div
+from RattleIeee.Compare use lt
+from native.Bool use eqb, ltb
+from native.List use length
+from std.List use List, []
+from std.Bool use Bool, cond, false, true
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+-- A symmetric Toeplitz matrix has column (i - j), or (j - i), in cell (i, j).
+-- The sum for row k, over the first k entries of a vector.
+abbrev pub cross : List Float → List Float → ℕ → Float
+cross column v k = t.dotted (λ j. t.item column (k - j)) (t.item v) k
+
+-- A vector of k entries, followed by zero.
+abbrev pub below : List Float → ℕ → ℕ → Float
+below v k j = cond (ltb j k) (t.item v j) t.nought
+
+-- The same vector in reverse, after a leading zero.
+abbrev pub mirrored : List Float → ℕ → ℕ → Float
+mirrored v k j = cond (eqb j 0) t.nought (t.item v (k - j))
+
+abbrev pub Predicted : List Float → Float → ℕ → List Float → Type 0
+Predicted v rho k out =
+    (length out ≡ k + 1)
+    × ((j : ℕ) → j < k + 1
+        → t.number (t.item out j)
+          ≡ sub binary64 (t.number (below v k j)) (mul binary64 rho (t.number (mirrored v k j))))
+
+-- Add a multiple of the new predictor, read in reverse.
+abbrev pub Corrected : List Float → Float → List Float → ℕ → List Float → Type 0
+Corrected x q a k out =
+    (length out ≡ k + 1)
+    × ((j : ℕ) → j < k + 1
+        → t.number (t.item out j)
+          ≡ add binary64 (t.number (below x k j)) (mul binary64 q (t.number (t.item a (k - j)))))
+
+abbrev pub reflection : List Float → List Float → Float → ℕ → Float
+reflection column a e k = div binary64 (cross column a k) (t.number e)
+
+abbrev pub pivot : List Float → List Float → Float → ℕ → Float
+pivot column a e k =
+    sub binary64 (t.number e) (mul binary64 (reflection column a e k) (cross column a k))
+
+abbrev pub gain : List Float → List Float → List Float → ℕ → Float → Float
+gain column rhs x k d = div binary64 (sub binary64 (t.number (t.item rhs k)) (cross column x k)) d
+
+-- A pivot passes only if its size compares above zero.
+abbrev pub solid : Float → Bool
+solid d = lt t.nought (abs d)
+
+abbrev pub nonzero : Float → Bool
+nonzero x = solid (t.number x)
+
+-- From the leading system of order k to the one of order k + 1.
+abbrev pub Step : ℕ → List Float → List Float → List Float → Float → List Float
+    → List Float → Float → List Float → Type 0
+Step k column rhs a e x a2 e2 x2 =
+    let d = pivot column a e k in
+    Predicted a (reflection column a e k) k a2
+    × (t.number e2 ≡ d)
+    × Corrected x (gain column rhs x k d) a2 k x2
+    × checked.Finite a2 × (is_finite d ≡ true) × (solid d ≡ true) × checked.Finite x2
+
+abbrev pub First : List Float → List Float → List Float → Float → List Float → Type 0
+First column rhs a e x =
+    let q = div binary64 (t.number (t.item rhs 0)) (t.number (t.item column 0)) in
+    (length a ≡ 1) × (t.number (t.item a 0) ≡ t.one)
+    × (t.number e ≡ t.number (t.item column 0)) × (nonzero (t.item column 0) ≡ true)
+    × (length x ≡ 1) × (t.number (t.item x 0) ≡ q) × (is_finite q ≡ true)
+
+-- The first system and m further steps: the state of order m + 1.
+abbrev pub Run : List Float → List Float → ℕ → List Float → Float → List Float → Type 0
+Run column rhs zero a e x = First column rhs a e x
+Run column rhs (suc m) a e x =
+    (a0 : List Float) × (e0 : Float) × (x0 : List Float)
+      × Run column rhs m a0 e0 x0 × Step (suc m) column rhs a0 e0 x0 a e x
+
+abbrev pub Reached : List Float → List Float → ℕ → List Float → Float → List Float → Type 0
+Reached column rhs k a e x = (m : ℕ) × (k ≡ suc m) × Run column rhs m a e x
+
+-- Every success has inputs of one length with finite entries, even the empty one.
+abbrev pub Solved : List Float → List Float → List Float → Type 0
+Solved column rhs out =
+    (length column ≡ length rhs) × checked.Finite column × checked.Finite rhs
+    × (((length column ≡ 0) × (out ≡ []))
+      ⊎ ((a : List Float) × (e : Float) × Reached column rhs (length column) a e out))
+
+-- Why the step from order k failed, in the order of the checks.
+abbrev pub Refused : ℕ → List Float → List Float → List Float → Float → List Float → Error → Type 0
+Refused k column rhs a e x error =
+    let d = pivot column a e k in
+    (a2 : List Float) × Predicted a (reflection column a e k) k a2
+      × (((error ≡ NonFinite) × checked.Broken a2)
+        ⊎ (checked.Finite a2
+          × (((error ≡ NonFinite) × (is_finite d ≡ false))
+            ⊎ ((is_finite d ≡ true)
+              × (((error ≡ Singular) × (solid d ≡ false))
+                ⊎ ((solid d ≡ true) × (error ≡ NonFinite)
+                  × ((x2 : List Float) × Corrected x (gain column rhs x k d) a2 k x2 × checked.Broken x2)))))))
+
+abbrev pub Rejected : List Float → List Float → Error → Type 0
+Rejected column rhs error =
+    let q = div binary64 (t.number (t.item rhs 0)) (t.number (t.item column 0)) in
+    ((0 < length column)
+      × (((error ≡ Singular) × (nonzero (t.item column 0) ≡ false))
+        ⊎ ((nonzero (t.item column 0) ≡ true) × (error ≡ NonFinite) × (is_finite q ≡ false))))
+    ⊎ ((k : ℕ) × (a : List Float) × (e : Float) × (x : List Float) × (k < length column)
+      × Reached column rhs k a e x × Refused k column rhs a e x error)
+
+abbrev pub Failed : List Float → List Float → Error → Type 0
+Failed column rhs error =
+    ((error ≡ Shape) × (length column ≢ length rhs))
+    ⊎ ((length column ≡ length rhs)
+      × (((error ≡ NonFinite) × (checked.Broken column ⊎ checked.Broken rhs))
+        ⊎ (checked.Finite column × checked.Finite rhs × Rejected column rhs error)))

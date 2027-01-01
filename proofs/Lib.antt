@@ -4,6 +4,7 @@ pub mod ComplexFactor
 pub mod ComplexKernels
 pub mod ComplexSolve
 pub mod Hermitian
+pub mod Toeplitz
 use Rattle.linear_algebra.crate.needs {𝓁} as goal
 use Rattle.linear_algebra.specs as specs
 use Rattle.linear_algebra.specs.Complex as complex

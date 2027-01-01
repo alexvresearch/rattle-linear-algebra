@@ -22,6 +22,7 @@ floats in [Rattle](https://github.com/anthropics/rattle).
 - **Complex products and adjoints** with [`ComplexMatrix`](docs/README.md#compare-complex-signals) (unreleased)
 - **Square systems** with `Lu`, plus inverses and determinants
 - **Banded systems** with row swaps and multiple targets using [`BandLu`](API.md#general-bands) on `main`
+- **Symmetric Toeplitz systems** from [one column](API.md#symmetric-toeplitz-systems) on `main`
 - **Tridiagonal systems** from [three slices](API.md#tridiagonal-systems) with optional row exchanges on `main`
 - **Symmetric, positive definite systems** with `Cholesky`
 - **Triangular systems** with one or more target columns using

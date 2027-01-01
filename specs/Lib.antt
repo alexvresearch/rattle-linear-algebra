@@ -2,6 +2,7 @@ pub mod Copies
 pub mod Complex
 pub mod ComplexLu
 pub mod Hermitian
+pub mod Toeplitz
 use Rattle.squares.specs as fits
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from Rattle.matrices.specs use Grid, cell, number, needs, size_fault

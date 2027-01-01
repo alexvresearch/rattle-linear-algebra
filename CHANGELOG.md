@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Solve a real symmetric Toeplitz system from its first column with
+  [`solve_toeplitz`](API.md#symmetric-toeplitz-systems).
+
 - Factor a Hermitian positive definite matrix into L and its adjoint with
   [`ComplexMatrix::cholesky`](API.md#hermitian-cholesky).
 

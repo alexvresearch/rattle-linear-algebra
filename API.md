@@ -20,6 +20,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
 | Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
+| Unreleased | [Symmetric Toeplitz systems](#symmetric-toeplitz-systems) | `solve_toeplitz` |
 | Unreleased | [Hermitian Cholesky](#hermitian-cholesky) | `ComplexMatrix::cholesky` |
 | Unreleased | [Complex square systems](#complex-lu) | `ComplexLu` |
 | main | [Views](#matrix-views) and [repeated fits](#repeated-responses-with-the-same-design) | `MatrixView`, `Qr` |
@@ -258,6 +259,40 @@ their original dimensions. See the [forecast example](examples/forecast.rt).
 `determinant(&matrix)` is a shortcut that also gives `0.0` for a singular
 matrix. Rounding can hide that a matrix is singular, so a tiny pivot or a very
 large answer deserves a second look.
+
+## Symmetric Toeplitz systems
+
+On `main`, `solve_toeplitz(column, rhs)` solves a real symmetric system
+whose entry at row `i` and column `j` is `column[abs(i - j)]`. Pass only
+the first column and one right-hand side. For example, the column
+`[2, 1, 0]` puts twos on the diagonal and ones on the two adjacent bands.
+
+```rust
+use linear_algebra::solve_toeplitz;
+
+let x = solve_toeplitz(&[2., 1., 0.], &[3., 4., 3.]).unwrap();
+for v in x {
+    assert!((v - 1.).abs() < 1e-12);
+}
+```
+
+The Levinson recurrence takes quadratic time and linear working space.
+It does not build a dense matrix or pivot. A zero leading pivot gives
+`Error::Singular` even when the full matrix is invertible. For example,
+the column `[0, 1]` gives an invertible matrix that needs a row exchange.
+Use [LU](#square-systems) with a dense matrix when pivoting is necessary.
+
+Two empty inputs give an empty solution. Unequal lengths give
+`Error::Shape`. Nonfinite inputs or arithmetic give `Error::NonFinite`.
+
+A tiny leading pivot can cause cancellation even when the whole system
+is well-conditioned. With column `[1e-20, 1]` and right-hand side `[1, 1]`,
+the recurrence returns `[0, 1]` and the second equation misses by 1.
+The proof covers the rounded recurrence. Check the residual against
+your tolerance and use [pivoted LU](#square-systems) if it is too large.
+
+The [caller tests](tests/toeplitz.rt) include a signed
+four-row system and a singular leading block.
 
 ## Tridiagonal systems
 

@@ -23,6 +23,7 @@ ghost { from native.List use length };
 ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌ };
 ghost { use Rattle.linear_algebra.specs.ComplexLu as clu };
 ghost { use Rattle.linear_algebra.specs.Hermitian as herm };
+ghost { use Rattle.linear_algebra.specs.Toeplitz as toe };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { use Rattle.pivots.specs as perm };
 ghost { from Rattle.matrices.specs use cell_at, needs };
@@ -344,6 +345,175 @@ fn finite_plane(cells: &[f64]) -> bool
         k += 1;
     }
     true
+}
+
+/// Solve `T x = rhs`, where `T` is the real symmetric Toeplitz matrix with
+/// the given first column. The symmetric Levinson recurrence takes O(n²)
+/// operations and O(n) extra cells, without forming `T`.
+///
+/// There is no pivoting. A leading block whose computed pivot is exactly zero
+/// gives `Error::Singular`, even if `T` itself has an inverse. Nearly singular
+/// leading blocks can make the answer inaccurate.
+pub fn solve_toeplitz(column: &[f64], rhs: &[f64]) -> Result<Vec<f64>, Error>
+    ensures solved {
+        (it : _) → result ≡ Ok it
+          → (length it ≡ length column.now) × toe.Solved column.now rhs.now it
+    }
+    ensures told { (error : _) → result ≡ Err error → toe.Failed column.now rhs.now error }
+{
+    let n = column.len();
+    if rhs.len() != n {
+        return Err(Error::Shape);
+    }
+    if !finite_plane(column) || !finite_plane(rhs) {
+        return Err(Error::NonFinite);
+    }
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    let diagonal = column[0];
+    if !toeplitz_nonzero(diagonal) {
+        return Err(Error::Singular);
+    }
+    let first = plain(as_number(rhs[0]) / as_number(diagonal));
+    if !cx_finite(first) {
+        return Err(Error::NonFinite);
+    }
+    let mut predictor = Vec::new();
+    predictor.push(1.0);
+    let mut start = Vec::new();
+    start.push(first);
+    // The predictor, its pivot and the solution of the leading block.
+    let mut level: Level = (predictor, diagonal, start);
+    let mut k = 1usize;
+    while k < n {
+        let end = k + 1;
+        level = toeplitz_step(column, rhs, k, end, &level.0, level.1, &level.2)?;
+        k = end;
+    }
+    Ok(level.2)
+}
+
+type Level = (Vec<f64>, f64, Vec<f64>);
+
+/// Extend the leading system from order `k` to order `end`. Both vectors are
+/// new, so no update reads a cell that it has already replaced.
+fn toeplitz_step(
+    column: &[f64], rhs: &[f64], k: usize, end: usize, predictor: &[f64], energy: f64, solution: &[f64],
+) -> Result<Level, Error>
+    requires next { end ≡ k + 1 }
+    requires inside { (k < length column.now) × (k < length rhs.now) }
+    requires long { (length predictor.now ≡ k) × (length solution.now ≡ k) }
+    ensures step {
+        (it : _) → result ≡ Ok it
+          → toe.Step k column.now rhs.now predictor.now energy solution.now it.0 it.1 it.2
+    }
+    ensures told {
+        (error : _) → result ≡ Err error
+          → toe.Refused k column.now rhs.now predictor.now energy solution.now error
+    }
+{
+    let mu = toeplitz_cross(column, predictor, k);
+    let sum = as_number(mu);
+    let old = as_number(energy);
+    let reflection = plain(sum / old);
+    let next = toeplitz_predict(predictor, reflection, k, end);
+    if !finite_plane(&next) {
+        return Err(Error::NonFinite);
+    }
+    let rho = as_number(reflection);
+    let pivot = plain(old - rho * sum);
+    if !cx_finite(pivot) {
+        return Err(Error::NonFinite);
+    }
+    if !toeplitz_nonzero(pivot) {
+        return Err(Error::Singular);
+    }
+    let lambda = toeplitz_cross(column, solution, k);
+    let target = as_number(rhs[k]);
+    let carried = as_number(lambda);
+    let divisor = as_number(pivot);
+    let gain = plain((target - carried) / divisor);
+    let corrected = toeplitz_correct(solution, gain, &next, k, end);
+    if !finite_plane(&corrected) {
+        return Err(Error::NonFinite);
+    }
+    Ok((next, pivot, corrected))
+}
+
+fn toeplitz_nonzero(x: f64) -> bool
+    ensures { result ≡ toe.nonzero x }
+{
+    as_number(0.0) < as_number(x).abs()
+}
+
+fn toeplitz_cross(column: &[f64], v: &[f64], k: usize) -> f64
+    requires inside { k < length column.now }
+    requires long { k ≤ length v.now }
+    ensures { tables.number result ≡ toe.cross column.now v.now k }
+{
+    let mut sum = MaybeNan::new(0.0);
+    let mut j = 0usize;
+    while j < k {
+        let back = k - j;
+        sum = sum + MaybeNan::new(column[back]) * MaybeNan::new(v[j]);
+        j += 1;
+    }
+    plain(sum)
+}
+
+fn toeplitz_below(v: &[f64], j: usize, k: usize) -> f64
+    requires long { k ≤ length v.now }
+    ensures { result ≡ toe.below v.now k j }
+{
+    if j < k {
+        return v[j];
+    }
+    0.0
+}
+
+fn toeplitz_mirror(v: &[f64], j: usize, k: usize) -> f64
+    requires inside { j ≤ k }
+    requires long { k ≤ length v.now }
+    ensures { result ≡ toe.mirrored v.now k j }
+{
+    if j == 0 {
+        return 0.0;
+    }
+    let back = k - j;
+    v[back]
+}
+
+fn toeplitz_predict(v: &[f64], reflection: f64, k: usize, end: usize) -> Vec<f64>
+    requires next { end ≡ k + 1 }
+    requires long { length v.now ≡ k }
+    ensures { toe.Predicted v.now (tables.number reflection) k result }
+{
+    let mut out = Vec::with_capacity(end);
+    let mut j = 0usize;
+    while j < end {
+        let kept = toeplitz_below(v, j, k);
+        let turned = toeplitz_mirror(v, j, k);
+        out.push(plain(as_number(kept) - as_number(reflection) * as_number(turned)));
+        j += 1;
+    }
+    out
+}
+
+fn toeplitz_correct(x: &[f64], gain: f64, predictor: &[f64], k: usize, end: usize) -> Vec<f64>
+    requires next { end ≡ k + 1 }
+    requires long { (length x.now ≡ k) × (length predictor.now ≡ end) }
+    ensures { toe.Corrected x.now (tables.number gain) predictor.now k result }
+{
+    let mut out = Vec::with_capacity(end);
+    let mut j = 0usize;
+    while j < end {
+        let kept = toeplitz_below(x, j, k);
+        let back = k - j;
+        out.push(plain(as_number(kept) + as_number(gain) * as_number(predictor[back])));
+        j += 1;
+    }
+    out
 }
 
 /// A finite complex matrix with one real and one imaginary plane.
