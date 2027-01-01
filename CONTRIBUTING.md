@@ -36,6 +36,7 @@ Every public function has a proved contract. The proofs also rule out bad
 indices, integer overflow and panics in the library's own code.
 
 The [matrices](matrices/proofs/Invariants.antt),
+[pivots](pivots/proofs/Invariants.antt),
 [rotations](rotations/proofs/Invariants.antt),
 [squares](squares/proofs/Invariants.antt) and
 [single](single/proofs/Invariants.antt) crates require termination proofs
