@@ -1,0 +1,153 @@
+use linear_algebra::{solve_expert, Error, ExpertSolve, Matrix};
+
+fn matrix(rows: usize, cols: usize, cells: &[f64]) -> Matrix {
+    Matrix::new(rows, cols, cells.to_vec()).unwrap()
+}
+
+fn near(found: f64, expected: f64, tolerance: f64) -> bool {
+    (found - expected).abs() <= tolerance
+}
+
+// The answer has the expected cells, and every column has small diagnostics.
+fn answers(n: usize, width: usize, a: &[f64], b: &[f64], x: &[f64]) -> ExpertSolve {
+    let found = solve_expert(&matrix(n, n, a), &matrix(n, width, b)).unwrap();
+    assert_eq!(found.solution().rows(), n);
+    assert_eq!(found.solution().cols(), width);
+    for k in 0..n * width {
+        assert!(near(found.solution().data()[k], x[k], 1e-12 * (1.0 + x[k].abs())));
+    }
+    assert_eq!(found.forward_errors().len(), width);
+    assert_eq!(found.backward_errors().len(), width);
+    for j in 0..width {
+        assert!(found.backward_errors()[j] >= 0.0);
+        assert!(found.backward_errors()[j] <= 1e-15);
+        assert!(found.forward_errors()[j] >= 0.0);
+    }
+    found
+}
+
+fn fails(rows: usize, cols: usize, a: &[f64], b_rows: usize, b_cols: usize, b: &[f64], error: Error) {
+    let result = solve_expert(&matrix(rows, cols, a), &matrix(b_rows, b_cols, b));
+    assert_eq!(result.unwrap_err(), error);
+}
+
+// Reference values from SciPy's dgesvx with fact = 'N'.
+fn references() {
+    let found = answers(2, 2, &[2., 0., 0., 4.], &[4., -2., 4., 8.], &[2., -1., 1., 2.]);
+    assert!(near(found.rcond(), 0.5, 1e-15));
+    assert!(!found.warning());
+    for j in 0..2 {
+        assert!(near(found.forward_errors()[j], 6.661338147750939e-16, 1e-29));
+    }
+
+    // Badly scaled, without equilibration.
+    let found = answers(2, 2, &[1., 0., 0., 1e-18], &[1., 2., 1e-18, -3e-18], &[1., 2., 1., -3.]);
+    assert!(near(found.rcond(), 1e-18, 1e-30));
+    assert!(found.warning());
+
+    // The full inverse gives 2/11. SciPy's estimate of the norm gives 2/9.
+    let found = answers(
+        3,
+        2,
+        &[0., 2., 1., 3., 0., 1., 1., 2., 0.],
+        &[7., -1., 6., -2., 5., 1.],
+        &[1., 0., 2., 0.5, 3., -2.],
+    );
+    assert!(near(found.rcond(), 2.0 / 11.0, 1e-14));
+    assert!(!found.warning());
+
+    let hilbert = [1., 1. / 2., 1. / 3., 1. / 2., 1. / 3., 1. / 4., 1. / 3., 1. / 4., 1. / 5.];
+    let found = solve_expert(&matrix(3, 3, &hilbert), &matrix(3, 1, &[1., 2., 3.])).unwrap();
+    let expected = [27., -192., 210.];
+    for i in 0..3 {
+        assert!(near(found.solution().data()[i], expected[i], 1e-10));
+    }
+    // The exact value in the 1-norm is 1/748.
+    assert!(near(found.rcond(), 1.0 / 748.0, 1e-13));
+    assert!(!found.warning());
+    assert!(found.backward_errors()[0] <= 1e-15);
+    assert!(found.forward_errors()[0] <= 1e-11);
+}
+
+// Zero right-hand sides and zero equations have no error.
+fn zeros() {
+    let found = answers(2, 1, &[2., 1., 1., 3.], &[0., 0.], &[0., 0.]);
+    assert_eq!(found.backward_errors()[0], 0.0);
+    assert_eq!(found.forward_errors()[0], 0.0);
+
+    let found = answers(2, 1, &[1., 0., 0., 1.], &[1., 0.], &[1., 0.]);
+    assert_eq!(found.backward_errors()[0], 0.0);
+}
+
+fn empty() {
+    let found = answers(0, 0, &[], &[], &[]);
+    assert_eq!(found.rcond(), 1.0);
+    assert!(!found.warning());
+
+    let found = answers(0, 3, &[], &[], &[]);
+    assert_eq!(found.rcond(), 1.0);
+    for j in 0..3 {
+        assert_eq!(found.forward_errors()[j], 0.0);
+        assert_eq!(found.backward_errors()[j], 0.0);
+    }
+
+    // No columns still factors the matrix and reports its condition.
+    let found = answers(2, 0, &[2., 0., 0., 4.], &[], &[]);
+    assert!(near(found.rcond(), 0.5, 1e-15));
+}
+
+fn failures() {
+    fails(1, 2, &[1., 2.], 1, 1, &[1.], Error::Shape);
+    fails(2, 2, &[1., 0., 0., 1.], 1, 2, &[1., 2.], Error::Shape);
+    // Shape is checked before values.
+    fails(1, 2, &[f64::NAN, 0.], 1, 1, &[1.], Error::Shape);
+
+    fails(1, 1, &[f64::NAN], 1, 1, &[1.], Error::NonFinite);
+    fails(1, 1, &[1.], 1, 1, &[f64::INFINITY], Error::NonFinite);
+
+    fails(1, 1, &[0.], 1, 1, &[1.], Error::Singular);
+    fails(2, 2, &[1., 2., 2., 4.], 2, 1, &[1., 2.], Error::Singular);
+    fails(2, 2, &[1., 2., 2., 4.], 2, 0, &[], Error::Singular);
+
+    // The solution overflows.
+    fails(1, 1, &[1e-200], 1, 1, &[1e200], Error::NonFinite);
+    // The inverse overflows.
+    fails(1, 1, &[1e-320], 1, 1, &[0.], Error::NonFinite);
+    // A column sum overflows.
+    fails(2, 2, &[1e308, 0., 1e308, 1e308], 2, 1, &[0., 0.], Error::NonFinite);
+}
+
+fn extreme_scales() {
+    let a = matrix(1, 1, &[1e308]);
+    let b = matrix(1, 1, &[3e-16]);
+    let tiny = solve_expert(&a, &b).unwrap();
+    assert!(tiny.solution().data()[0] > 0.);
+    assert!(tiny.backward_errors()[0] > 0.24);
+    assert!(tiny.backward_errors()[0] < 0.25);
+    assert!(tiny.forward_errors()[0] > 0.39);
+    assert!(tiny.forward_errors()[0] < 0.40);
+
+    let largest = matrix(1, 1, &[1.7976931348623157e308]);
+    let normal = solve_expert(&largest, &matrix(1, 1, &[1.])).unwrap();
+    assert!(near(normal.rcond(), 1., 1e-15));
+    assert!(!normal.warning());
+}
+
+fn improvement() {
+    let a = matrix(2, 2, &[1., 6., 1., 1.]);
+    let b = matrix(2, 1, &[5., 1.]);
+    let found = solve_expert(&a, &b).unwrap();
+    assert!(near(found.solution().data()[0], 0.2, 1e-15));
+    assert!(near(found.solution().data()[1], 0.8, 1e-15));
+    assert!(found.backward_errors()[0] < 1e-16);
+    assert!(found.forward_errors()[0] > 0.);
+}
+
+fn main() {
+    improvement();
+    extreme_scales();
+    references();
+    zeros();
+    empty();
+    failures();
+}

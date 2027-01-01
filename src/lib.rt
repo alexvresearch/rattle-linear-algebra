@@ -25,6 +25,8 @@ ghost { use Rattle.linear_algebra.specs.ComplexLu as clu };
 ghost { use Rattle.linear_algebra.specs.Hermitian as herm };
 ghost { use Rattle.linear_algebra.specs.Toeplitz as toe };
 ghost { use Rattle.linear_algebra.specs.FullPivot as full };
+ghost { use Rattle.linear_algebra.specs.Expert as expert };
+ghost { from Rattle.matrices.specs.Cells use Filled };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { use Rattle.pivots.specs as perm };
 ghost { from Rattle.matrices.specs use cell_at, needs };
@@ -747,6 +749,501 @@ fn full_clear(cells: &mut [f64], n: usize, k: usize)
         }
         i += 1;
     }
+}
+
+/// The answer of `solve_expert`, with its diagnostics.
+#[derive(Clone, Debug, Drop)]
+pub struct ExpertSolve {
+    solution: Matrix,
+    rcond: f64,
+    warning: bool,
+    forward: Vec<f64>,
+    backward: Vec<f64>,
+}
+
+impl ExpertSolve {
+    pub fn solution(&self) -> &Matrix
+        ensures { result.now ≡ self.now.solution }
+    { &self.solution }
+
+    /// Reciprocal condition number in the 1-norm, from the computed inverse.
+    pub fn rcond(&self) -> f64
+        ensures { result ≡ self.now.rcond }
+    { self.rcond }
+
+    /// True if `rcond()` is below the unit roundoff 2⁻⁵³.
+    pub fn warning(&self) -> bool
+        ensures { result ≡ self.now.warning }
+    { self.warning }
+
+    /// One forward error estimate for each right-hand side. It is not a bound
+    /// that has been proved.
+    pub fn forward_errors(&self) -> &[f64]
+        ensures { result.now ≡ self.now.forward }
+    { &self.forward }
+
+    /// One componentwise backward error for each right-hand side.
+    pub fn backward_errors(&self) -> &[f64]
+        ensures { result.now ≡ self.now.backward }
+    { &self.backward }
+}
+
+/// A solution column, its forward estimate and its backward error.
+type Part = (Vec<f64>, f64, f64);
+
+/// Residuals, forward weights and the backward error of one column.
+type Assessment = (Vec<f64>, Vec<f64>, f64);
+
+/// Solve `A X = B` for a square `A`, and estimate the quality of the answer.
+///
+/// `A` is factored once by `Lu`, without equilibration. Each column gets at
+/// most five residual corrections. The inverse is formed in full, so this
+/// takes O(n³ + n² w) operations for `w` right-hand sides, and O(n² + n w)
+/// extra cells.
+///
+/// A matrix that is not square, or a target with another row count, gives
+/// `Error::Shape`. A computed zero pivot gives `Error::Singular`. A non-finite
+/// input, norm, inverse, solution or diagnostic gives `Error::NonFinite`.
+///
+/// The contract names the rounded operations behind each diagnostic. It does
+/// not prove how near any of them is to the exact quantity.
+pub fn solve_expert(matrix: &Matrix, target: &Matrix) -> Result<ExpertSolve, Error>
+    ensures solved {
+        (it : _) → result ≡ Ok it
+          → expert.Solved matrix.now target.now it.solution it.rcond it.warning it.forward it.backward
+    }
+{
+    let n = matrix.rows();
+    if matrix.cols() != n { return Err(Error::Shape); }
+    if target.rows() != n { return Err(Error::Shape); }
+    let width = target.cols();
+    if !finite_plane(matrix.data()) || !finite_plane(target.data()) {
+        return Err(Error::NonFinite);
+    }
+    let factor = Lu::new(matrix)?;
+    let identity = Matrix::identity(n)?;
+    let inverse = factor.solve_matrix_finite(&identity)?;
+    let start = factor.solve_matrix_finite(target)?;
+    let norm = expert_one_norm(matrix.data(), n);
+    let inverse_norm = expert_one_norm(inverse.data(), n);
+    if !cx_finite(norm) || !cx_finite(inverse_norm) {
+        return Err(Error::NonFinite);
+    }
+    let rcond = expert_reciprocal(norm, inverse_norm, n);
+    if !cx_finite(rcond) {
+        return Err(Error::NonFinite);
+    }
+    let warning = expert_imprecise(rcond);
+    let mut parts: Vec<Part> = Vec::new();
+    let mut j = 0usize;
+    while j < width {
+        let b = expert_column(target.data(), n, width, j);
+        let x = expert_column(start.data(), n, width, j);
+        let part = expert_refine(matrix.data(), inverse.data(), &factor, &b, x, n)?;
+        parts.push(part);
+        j += 1;
+    }
+    let cells = expert_gather(&parts, n, width);
+    let solution = Matrix::new(n, width, cells)?;
+    let forward = expert_forwards(&parts);
+    let backward = expert_backwards(&parts);
+    Ok(ExpertSolve { solution, rcond, warning, forward, backward })
+}
+
+fn expert_larger(a: MaybeNan<f64>, b: MaybeNan<f64>) -> MaybeNan<f64>
+    ensures value { result ≡ expert.larger a b }
+{
+    if a < b { b } else { a }
+}
+
+fn expert_magnitude(x: f64) -> MaybeNan<f64>
+    ensures value { result ≡ expert.magnitude (tables.number x) }
+{
+    as_number(x).abs()
+}
+
+fn expert_grow(sum: MaybeNan<f64>, x: f64) -> MaybeNan<f64>
+    ensures value { result ≡ expert.grow sum (tables.number x) }
+{
+    sum + as_number(x).abs()
+}
+
+fn expert_term(sum: MaybeNan<f64>, a: f64, x: f64) -> MaybeNan<f64>
+    ensures value { result ≡ expert.term sum (tables.number a) (tables.number x) }
+{
+    sum - as_number(a) * as_number(x)
+}
+
+fn expert_weigh(sum: MaybeNan<f64>, a: f64, x: f64) -> MaybeNan<f64>
+    ensures value { result ≡ expert.weigh sum (tables.number a) (tables.number x) }
+{
+    sum + as_number(a).abs() * as_number(x).abs()
+}
+
+/// Normalize each contribution before summing it. A tiny solution can
+/// otherwise lose the entire numerator to underflow. Scale the smaller
+/// factor up for tiny products, or the larger factor down for large peaks.
+fn expert_bounded(peak: f64, sum: MaybeNan<f64>, a: f64, w: f64) -> MaybeNan<f64>
+    ensures value { result ≡ expert.bounded (tables.number peak) sum (tables.number a) (tables.number w) }
+{
+    let left = as_number(a).abs();
+    let right = as_number(w);
+    let d = as_number(peak);
+    if !full_nonzero(peak) {
+        return sum + left * right;
+    }
+    if d < as_number(1.0) {
+        let product = left * right;
+        if product < as_number(2.2250738585072014e-308) {
+            if left < right { return sum + (left / d) * right; }
+            return sum + left * (right / d);
+        }
+        return sum + product / d;
+    }
+    if left < right { return sum + left * (right / d); }
+    sum + (left / d) * right
+}
+
+fn expert_vanishes(a: f64, x: f64) -> bool
+    ensures value { result ≡ expert.vanishes (tables.number a) (tables.number x) }
+{
+    !full_nonzero(a) || !full_nonzero(x)
+}
+
+fn expert_column(cells: &[f64], n: usize, width: usize, j: usize) -> Vec<f64>
+    requires inside { j < width }
+    requires table { length cells.now ≡ n * width }
+    ensures long { length result ≡ n }
+    ensures cells { (i : ℕ) → i < n → tables.item result i ≡ tables.item cells.now (i * width + j) }
+{
+    let mut out = Vec::with_capacity(n);
+    let mut i = 0usize;
+    while i < n {
+        out.push(cells[i * width + j]);
+        i += 1;
+    }
+    out
+}
+
+/// `unit` added to itself, `count + 1` terms in all.
+fn expert_repeated(unit: f64, count: usize) -> f64
+    ensures value { tables.number result ≡ expert.repeated (tables.number unit) count }
+{
+    let mut sum = as_number(unit);
+    let mut k = 0usize;
+    while k < count {
+        let next = expert_grow(sum, unit);
+        sum = next;
+        k += 1;
+    }
+    plain(sum)
+}
+
+fn expert_column_sum(cells: &[f64], n: usize, j: usize) -> MaybeNan<f64>
+    requires inside { j < n }
+    requires square { length cells.now ≡ n * n }
+    ensures value { result ≡ expert.column_sum n cells.now j n }
+{
+    let mut sum = MaybeNan::new(0.0);
+    let mut i = 0usize;
+    while i < n {
+        let next = expert_grow(sum, cells[i * n + j]);
+        sum = next;
+        i += 1;
+    }
+    sum
+}
+
+fn expert_one_norm(cells: &[f64], n: usize) -> f64
+    requires square { length cells.now ≡ n * n }
+    ensures value { tables.number result ≡ expert.one_norm n cells.now n }
+{
+    let mut top = MaybeNan::new(0.0);
+    let mut j = 0usize;
+    while j < n {
+        let sum = expert_column_sum(cells, n, j);
+        let next = expert_larger(top, sum);
+        top = next;
+        j += 1;
+    }
+    plain(top)
+}
+
+/// Divide in two steps, so the product of the two norms is never formed.
+fn expert_reciprocal(norm: f64, inverse_norm: f64, n: usize) -> f64
+    ensures value { tables.number result ≡ expert.reciprocal n (tables.number norm) (tables.number inverse_norm) }
+{
+    if n == 0 {
+        return 1.0;
+    }
+    if as_number(inverse_norm) < as_number(norm) {
+        return plain(as_number(1.0) / as_number(norm) / as_number(inverse_norm));
+    }
+    plain(as_number(1.0) / as_number(inverse_norm) / as_number(norm))
+}
+
+fn expert_imprecise(rcond: f64) -> bool
+    ensures value { result ≡ expert.imprecise (tables.number rcond) }
+{
+    // 2⁻⁵³
+    as_number(rcond) < as_number(1.1102230246251565e-16)
+}
+
+fn expert_residual(a: &[f64], x: &[f64], n: usize, i: usize, b: f64) -> f64
+    requires inside { i < n }
+    requires square { (length a.now ≡ n * n) × (length x.now ≡ n) }
+    ensures value { tables.number result ≡ expert.residual n a.now x.now i (tables.number b) n }
+{
+    let mut sum = as_number(b);
+    let mut k = 0usize;
+    while k < n {
+        let next = expert_term(sum, a[i * n + k], x[k]);
+        sum = next;
+        k += 1;
+    }
+    plain(sum)
+}
+
+fn expert_scale(a: &[f64], x: &[f64], n: usize, i: usize, b: f64) -> f64
+    requires inside { i < n }
+    requires square { (length a.now ≡ n * n) × (length x.now ≡ n) }
+    ensures value { tables.number result ≡ expert.scale n a.now x.now i (tables.number b) n }
+{
+    let mut sum = as_number(b).abs();
+    let mut k = 0usize;
+    while k < n {
+        let next = expert_weigh(sum, a[i * n + k], x[k]);
+        sum = next;
+        k += 1;
+    }
+    plain(sum)
+}
+
+fn expert_both(a: bool, b: bool) -> bool
+    ensures { result ≡ (a && b) }
+{
+    a && b
+}
+
+/// Whether equation `i` has no nonzero term, so that it holds exactly. A
+/// product that only underflows to zero does not count.
+fn expert_silent(a: &[f64], x: &[f64], n: usize, i: usize, b: f64) -> bool
+    requires inside { i < n }
+    requires square { (length a.now ≡ n * n) × (length x.now ≡ n) }
+    ensures value { result ≡ expert.silent n a.now x.now i (tables.number b) n }
+{
+    let mut silent = !full_nonzero(b);
+    let mut k = 0usize;
+    while k < n {
+        let next = expert_vanishes(a[i * n + k], x[k]);
+        let both = expert_both(silent, next);
+        silent = both;
+        k += 1;
+    }
+    silent
+}
+
+/// The backward ratio and the forward weight of one equation.
+fn expert_guarded(residual: f64, scale: f64, silent: bool, slack: f64, safe1: f64) -> (f64, f64)
+    ensures ratio {
+        tables.number result.0
+          ≡ expert.ratio (tables.number residual) (tables.number scale) silent (tables.number safe1)
+    }
+    ensures weight {
+        tables.number result.1
+          ≡ expert.weight (tables.number residual) (tables.number scale) silent (tables.number slack) (tables.number safe1)
+    }
+{
+    if silent {
+        return (0.0, 0.0);
+    }
+    let r = as_number(residual).abs();
+    let s = as_number(scale);
+    // 2⁻⁵³
+    let safe2 = as_number(safe1) / as_number(1.1102230246251565e-16);
+    let guard = if safe2 < s { as_number(0.0) } else { as_number(safe1) };
+    let ratio = plain((r + guard) / (s + guard));
+    let weight = plain(r + as_number(slack) * s + guard);
+    (ratio, weight)
+}
+
+fn expert_assess(a: &[f64], b: &[f64], x: &[f64], n: usize) -> Assessment
+    requires square { length a.now ≡ n * n }
+    requires paired { (length b.now ≡ n) × (length x.now ≡ n) }
+    ensures value { expert.Assessed n a.now b.now x.now result.0 result.1 result.2 }
+{
+    // (n + 1) times the unit roundoff and the smallest normal number.
+    let slack = expert_repeated(1.1102230246251565e-16, n);
+    let safe1 = expert_repeated(2.2250738585072014e-308, n);
+    let mut residuals = Vec::with_capacity(n);
+    let mut weights = Vec::with_capacity(n);
+    let mut top = MaybeNan::new(0.0);
+    let mut i = 0usize;
+    while i < n {
+        let residual = expert_residual(a, x, n, i, b[i]);
+        let scale = expert_scale(a, x, n, i, b[i]);
+        let silent = expert_silent(a, x, n, i, b[i]);
+        let guarded = expert_guarded(residual, scale, silent, slack, safe1);
+        residuals.push(residual);
+        weights.push(guarded.1);
+        let next = expert_larger(top, as_number(guarded.0));
+        top = next;
+        i += 1;
+    }
+    (residuals, weights, plain(top))
+}
+
+fn expert_checked(a: &[f64], b: &[f64], x: &[f64], n: usize) -> Result<Assessment, Error>
+    requires square { length a.now ≡ n * n }
+    requires paired { (length b.now ≡ n) × (length x.now ≡ n) }
+    ensures value { (it : _) → result ≡ Ok it → expert.Assessed n a.now b.now x.now it.0 it.1 it.2 }
+{
+    let state = expert_assess(a, b, x, n);
+    if !finite_plane(&state.0) || !finite_plane(&state.1) || !cx_finite(state.2) {
+        return Err(Error::NonFinite);
+    }
+    Ok(state)
+}
+
+fn expert_add(x: &[f64], d: &[f64]) -> Vec<f64>
+    requires paired { length x.now ≡ length d.now }
+    ensures long { length result ≡ length x.now }
+{
+    let mut out = Vec::with_capacity(x.len());
+    let mut k = 0usize;
+    while k < x.len() {
+        out.push(plain(as_number(x[k]) + as_number(d[k])));
+        k += 1;
+    }
+    out
+}
+
+/// Correct while the backward error is above roundoff and at least halves.
+fn expert_improves(berr: f64, last: f64) -> bool {
+    // 2⁻⁵³
+    as_number(1.1102230246251565e-16) < as_number(berr) && as_number(2.0) * as_number(berr) <= as_number(last)
+}
+
+fn expert_bound_row(peak: f64, inverse: &[f64], weights: &[f64], n: usize, i: usize) -> MaybeNan<f64>
+    requires inside { i < n }
+    requires square { (length inverse.now ≡ n * n) × (length weights.now ≡ n) }
+    ensures value { result ≡ expert.bound_row (tables.number peak) n inverse.now weights.now i n }
+{
+    let mut sum = MaybeNan::new(0.0);
+    let mut k = 0usize;
+    while k < n {
+        let next = expert_bounded(peak, sum, inverse[i * n + k], weights[k]);
+        sum = next;
+        k += 1;
+    }
+    sum
+}
+
+/// The largest normalized, weighted absolute row sum.
+fn expert_bound(peak: f64, inverse: &[f64], weights: &[f64], n: usize) -> f64
+    requires square { (length inverse.now ≡ n * n) × (length weights.now ≡ n) }
+    ensures value { tables.number result ≡ expert.bound (tables.number peak) n inverse.now weights.now n }
+{
+    let mut top = MaybeNan::new(0.0);
+    let mut i = 0usize;
+    while i < n {
+        let sum = expert_bound_row(peak, inverse, weights, n, i);
+        let next = expert_larger(top, sum);
+        top = next;
+        i += 1;
+    }
+    plain(top)
+}
+
+fn expert_peak(x: &[f64]) -> f64
+    ensures value { tables.number result ≡ expert.peak x.now (length x.now) }
+{
+    let mut top = MaybeNan::new(0.0);
+    let mut k = 0usize;
+    while k < x.len() {
+        let size = expert_magnitude(x[k]);
+        let next = expert_larger(top, size);
+        top = next;
+        k += 1;
+    }
+    plain(top)
+}
+
+fn expert_refine(a: &[f64], inverse: &[f64], factor: &Lu, b: &[f64], start: Vec<f64>, n: usize) -> Result<Part, Error>
+    requires square { (length a.now ≡ n * n) × (length inverse.now ≡ n * n) }
+    requires paired { (length b.now ≡ n) × (length start ≡ n) }
+    requires sized { factor.now.size ≡ n }
+    ensures diagnosed {
+        (it : _) → result ≡ Ok it → expert.Diagnosed n a.now inverse.now b.now it.0 it.1 it.2
+    }
+{
+    let mut x = start;
+    let mut state = expert_checked(a, b, &x, n)?;
+    let mut last = 3.0;
+    let mut pass = 0usize;
+    while pass < 5 && expert_improves(state.2, last) {
+        let correction = factor.solve_finite(&state.0)?;
+        let moved = expert_add(&x, &correction);
+        if !finite_plane(&moved) {
+            return Err(Error::NonFinite);
+        }
+        let next = expert_checked(a, b, &moved, n)?;
+        last = state.2;
+        x = moved;
+        state = next;
+        pass += 1;
+    }
+    let peak = expert_peak(&x);
+    let forward = expert_bound(peak, inverse, &state.1, n);
+    if !cx_finite(forward) {
+        return Err(Error::NonFinite);
+    }
+    Ok((x, forward, state.2))
+}
+
+/// Put the solution columns into one table, row by row.
+fn expert_gather(parts: &[Part], n: usize, width: usize) -> Vec<f64>
+    requires paired { length parts.now ≡ width }
+    requires long { (j : ℕ) → j < width → length (expert.at parts.now j).0 ≡ n }
+    ensures value { Filled width (λ value. value) (expert.columns parts.now) n 0 result }
+{
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < n {
+        let mut j = 0usize;
+        while j < width {
+            out.push(parts[j].0[i]);
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+fn expert_forwards(parts: &[Part]) -> Vec<f64>
+    ensures long { length result ≡ length parts.now }
+    ensures value { (j : ℕ) → j < length parts.now → tables.item result j ≡ (expert.at parts.now j).1 }
+{
+    let mut out = Vec::with_capacity(parts.len());
+    let mut j = 0usize;
+    while j < parts.len() {
+        out.push(parts[j].1);
+        j += 1;
+    }
+    out
+}
+
+fn expert_backwards(parts: &[Part]) -> Vec<f64>
+    ensures long { length result ≡ length parts.now }
+    ensures value { (j : ℕ) → j < length parts.now → tables.item result j ≡ (expert.at parts.now j).2 }
+{
+    let mut out = Vec::with_capacity(parts.len());
+    let mut j = 0usize;
+    while j < parts.len() {
+        out.push(parts[j].2);
+        j += 1;
+    }
+    out
 }
 
 /// A finite complex matrix with one real and one imaginary plane.

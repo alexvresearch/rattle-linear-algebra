@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Solve a dense system with a condition estimate and error estimates per
+  column with [`solve_expert`](API.md#expert-solve).
+
 - Factor a real square matrix with [complete pivoting](API.md#complete-pivoting)
   and inspect both permutations.
 

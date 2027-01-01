@@ -10,6 +10,8 @@ use Rattle.linear_algebra.specs.ComplexLu as clu
 use Rattle.linear_algebra.specs.Hermitian as herm
 use Rattle.linear_algebra.specs.Toeplitz as toe
 use Rattle.linear_algebra.specs.FullPivot as full
+use Rattle.linear_algebra.specs.Expert as expert
+from std.List use List
 use Rattle.pivots.specs as perm
 use Rattle.factors.specs as checked
 from std.Bool use cond, ◌&&◌
@@ -18,7 +20,7 @@ from native.List use length
 from std.Path use ◌≡◌
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from std.Bool use true
-from RattleIeee.Float use binary64
+from RattleIeee.Float use Float, binary64
 from RattleIeee.Arithmetic use add, sub, mul
 
 abbrev pub impl-MatrixView-a-to_matrix : goal.impl-MatrixView-a-to_matrix-given {0}
@@ -359,6 +361,179 @@ impl-FullPivLu-new = record {
     finite : checked.Finite now.r;
     progress : full.Progress now.n now.k (full.source now.matrix.now);
     done : full.Packed now.n (full.stage now.n now.k (full.source now.matrix.now)) now.r now.row_order now.column_order;
+  };
+}
+
+abbrev pub expert_column : goal.expert_column-given {0}
+expert_column = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    long : length now.out ≡ now.i;
+    done : (k : ℕ) → k < now.i → tables.item now.out k ≡ tables.item now.cells.now (k * now.width + now.j);
+  };
+}
+
+abbrev pub expert_repeated : goal.expert_repeated-given {0}
+expert_repeated = record {
+  loop-k-measure = λ now. now.count - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.count;
+    done : now.sum ≡ expert.repeated (tables.number now.unit) now.k;
+  };
+}
+
+abbrev pub expert_column_sum : goal.expert_column_sum-given {0}
+expert_column_sum = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    done : now.sum ≡ expert.column_sum now.n now.cells.now now.j now.i;
+  };
+}
+
+abbrev pub expert_one_norm : goal.expert_one_norm-given {0}
+expert_one_norm = record {
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    done : now.top ≡ expert.one_norm now.n now.cells.now now.j;
+  };
+}
+
+abbrev pub expert_residual : goal.expert_residual-given {0}
+expert_residual = record {
+  loop-k-measure = λ now. now.n - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    done : now.sum ≡ expert.residual now.n now.a.now now.x.now now.i (tables.number now.b) now.k;
+  };
+}
+
+abbrev pub expert_scale : goal.expert_scale-given {0}
+expert_scale = record {
+  loop-k-measure = λ now. now.n - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    done : now.sum ≡ expert.scale now.n now.a.now now.x.now now.i (tables.number now.b) now.k;
+  };
+}
+
+abbrev pub expert_silent : goal.expert_silent-given {0}
+expert_silent = record {
+  loop-k-measure = λ now. now.n - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    done : now.silent ≡ expert.silent now.n now.a.now now.x.now now.i (tables.number now.b) now.k;
+  };
+}
+
+abbrev pub expert_assess : goal.expert_assess-given {0}
+expert_assess = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    slack : tables.number now.slack ≡ expert.repeated expert.unit_roundoff now.n;
+    safe : tables.number now.safe1 ≡ expert.repeated expert.smallest now.n;
+    long : (length now.residuals ≡ now.i) × (length now.weights ≡ now.i);
+    residuals : (k : ℕ) → k < now.i → tables.number (tables.item now.residuals k)
+      ≡ expert.row_residual now.n now.a.now now.b.now now.x.now k;
+    weights : (k : ℕ) → k < now.i → tables.number (tables.item now.weights k)
+      ≡ expert.row_weight now.n now.a.now now.b.now now.x.now k;
+    done : now.top ≡ expert.backward now.n now.a.now now.b.now now.x.now now.i;
+  };
+}
+
+abbrev pub expert_add : goal.expert_add-given {0}
+expert_add = record {
+  loop-k-measure = λ now. length now.x - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.x.now;
+    long : length now.out ≡ now.k;
+  };
+}
+
+abbrev pub expert_bound_row : goal.expert_bound_row-given {0}
+expert_bound_row = record {
+  loop-k-measure = λ now. now.n - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    done : now.sum ≡ expert.bound_row (tables.number now.peak) now.n now.inverse.now now.weights.now now.i now.k;
+  };
+}
+
+abbrev pub expert_bound : goal.expert_bound-given {0}
+expert_bound = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    done : now.top ≡ expert.bound (tables.number now.peak) now.n now.inverse.now now.weights.now now.i;
+  };
+}
+
+abbrev pub expert_peak : goal.expert_peak-given {0}
+expert_peak = record {
+  loop-k-measure = λ now. length now.x - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.x.now;
+    done : now.top ≡ expert.peak now.x.now now.k;
+  };
+}
+
+abbrev pub expert_refine : goal.expert_refine-given {0}
+expert_refine = record {
+  loop-pass-measure = λ now. 5 - now.pass;
+  loop-pass = λ now. record {
+    long : length now.x ≡ now.n;
+    assessed : expert.Assessed now.n now.a.now now.b.now now.x now.state.0 now.state.1 now.state.2;
+  };
+}
+
+abbrev pub expert_gather : goal.expert_gather-given {0}
+expert_gather = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    done : Filled now.width (λ value. value) (expert.columns now.parts.now) now.i 0 now.out;
+  };
+  loop-j-measure = λ now. now.width - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+    done : Filled now.width (λ value. value) (expert.columns now.parts.now) now.i now.j now.out;
+  };
+}
+
+abbrev pub expert_forwards : goal.expert_forwards-given {0}
+expert_forwards = record {
+  loop-j-measure = λ now. length now.parts - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ length now.parts.now;
+    long : length now.out ≡ now.j;
+    done : (k : ℕ) → k < now.j → tables.item now.out k ≡ (expert.at now.parts.now k).1;
+  };
+}
+
+abbrev pub expert_backwards : goal.expert_backwards-given {0}
+expert_backwards = record {
+  loop-j-measure = λ now. length now.parts - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ length now.parts.now;
+    long : length now.out ≡ now.j;
+    done : (k : ℕ) → k < now.j → tables.item now.out k ≡ (expert.at now.parts.now k).2;
+  };
+}
+
+abbrev pub solve_expert : goal.solve_expert-given {0}
+solve_expert = record {
+  loop-j-measure = λ now. now.width - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+    long : length now.parts ≡ now.j;
+    done : (k : ℕ) → k < now.j →
+      (b : List Float)
+        × expert.Diagnosed now.n now.matrix.now.values now.inverse.values b
+            (expert.at now.parts k).0 (expert.at now.parts k).1 (expert.at now.parts k).2
+        × ((i : ℕ) → i < now.n → tables.item b i ≡ tables.cell now.target.now i k);
   };
 }
 

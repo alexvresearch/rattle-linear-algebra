@@ -1,0 +1,214 @@
+-- The rounded 64-bit operations behind the expert solve, in their order. Nothing
+-- here says how near a diagnostic is to the exact condition number or error.
+mod Expert where
+use Rattle.matrices.specs as t
+use Rattle.factors.specs as checked
+use Rattle.pivots.specs as perm
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs.Cells use Filled
+from Rattle.matrices.types use Matrix
+from Rattle.core.specs.Numbers.F64 use abs
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌<◌
+from RattleIeee.Arithmetic use add, sub, mul, div
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb
+from native.List use get_or, length
+from std.List use List, []
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.Path use ◌≡◌
+
+-- 2⁻⁵³
+abbrev pub unit_roundoff : Float
+unit_roundoff = t.number (of_bits binary64 4368491638549381120)
+
+-- The smallest normal number.
+abbrev pub smallest : Float
+smallest = t.number (of_bits binary64 4503599627370496)
+
+abbrev pub nonzero : Float → Bool
+nonzero a = lt t.nought (abs a)
+
+abbrev pub larger : Float → Float → Float
+larger a b = cond (lt a b) b a
+
+abbrev pub magnitude : Float → Float
+magnitude x = abs x
+
+abbrev pub grow : Float → Float → Float
+grow sum x = add binary64 sum (abs x)
+
+abbrev pub term : Float → Float → Float → Float
+term sum a x = sub binary64 sum (mul binary64 a x)
+
+abbrev pub weigh : Float → Float → Float → Float
+weigh sum a x = add binary64 sum (mul binary64 (abs a) (abs x))
+
+abbrev pub bounded : Float → Float → Float → Float → Float
+bounded d sum a w =
+    let u = abs a in
+    let product = mul binary64 u w in
+    let left = add binary64 sum (mul binary64 (div binary64 u d) w) in
+    let right = add binary64 sum (mul binary64 u (div binary64 w d)) in
+    cond (nonzero d)
+      (cond (lt d t.one)
+        (cond (lt product smallest) (cond (lt u w) left right)
+          (add binary64 sum (div binary64 product d)))
+        (cond (lt u w) right left))
+      (add binary64 sum product)
+
+abbrev pub vanishes : Float → Float → Bool
+vanishes a x = not (nonzero a) || not (nonzero x)
+
+abbrev pub repeated : Float → ℕ → Float
+repeated unit zero = unit
+repeated unit (suc k) = grow (repeated unit k) unit
+
+abbrev pub column_sum : ℕ → List Float → ℕ → ℕ → Float
+column_sum n cells j zero = t.nought
+column_sum n cells j (suc i) = grow (column_sum n cells j i) (t.number (t.item cells (i * n + j)))
+
+abbrev pub one_norm : ℕ → List Float → ℕ → Float
+one_norm n cells zero = t.nought
+one_norm n cells (suc j) = larger (one_norm n cells j) (column_sum n cells j n)
+
+abbrev pub reciprocal : ℕ → Float → Float → Float
+reciprocal n norm inverse =
+    cond (eqb n 0) t.one
+      (cond (lt inverse norm)
+        (div binary64 (div binary64 t.one norm) inverse)
+        (div binary64 (div binary64 t.one inverse) norm))
+
+abbrev pub imprecise : Float → Bool
+imprecise rcond = lt rcond unit_roundoff
+
+abbrev pub residual : ℕ → List Float → List Float → ℕ → Float → ℕ → Float
+residual n a x i b zero = b
+residual n a x i b (suc k) =
+    term (residual n a x i b k) (t.number (t.item a (i * n + k))) (t.number (t.item x k))
+
+abbrev pub scale : ℕ → List Float → List Float → ℕ → Float → ℕ → Float
+scale n a x i b zero = abs b
+scale n a x i b (suc k) =
+    weigh (scale n a x i b k) (t.number (t.item a (i * n + k))) (t.number (t.item x k))
+
+abbrev pub silent : ℕ → List Float → List Float → ℕ → Float → ℕ → Bool
+silent n a x i b zero = not (nonzero b)
+silent n a x i b (suc k) =
+    silent n a x i b k && vanishes (t.number (t.item a (i * n + k))) (t.number (t.item x k))
+
+abbrev pub safe2 : Float → Float
+safe2 safe1 = div binary64 safe1 unit_roundoff
+
+abbrev pub guard : Float → Float → Float
+guard scale safe1 = cond (lt (safe2 safe1) scale) t.nought safe1
+
+abbrev pub ratio : Float → Float → Bool → Float → Float
+ratio residual scale silent safe1 =
+    cond silent t.nought
+      (div binary64 (add binary64 (abs residual) (guard scale safe1)) (add binary64 scale (guard scale safe1)))
+
+abbrev pub weight : Float → Float → Bool → Float → Float → Float
+weight residual scale silent slack safe1 =
+    cond silent t.nought
+      (add binary64 (add binary64 (abs residual) (mul binary64 slack scale)) (guard scale safe1))
+
+abbrev pub row_residual : ℕ → List Float → List Float → List Float → ℕ → Float
+row_residual n a b x i = residual n a x i (t.number (t.item b i)) n
+
+abbrev pub row_scale : ℕ → List Float → List Float → List Float → ℕ → Float
+row_scale n a b x i = scale n a x i (t.number (t.item b i)) n
+
+abbrev pub row_silent : ℕ → List Float → List Float → List Float → ℕ → Bool
+row_silent n a b x i = silent n a x i (t.number (t.item b i)) n
+
+abbrev pub row_ratio : ℕ → List Float → List Float → List Float → ℕ → Float
+row_ratio n a b x i =
+    ratio (row_residual n a b x i) (row_scale n a b x i) (row_silent n a b x i) (repeated smallest n)
+
+abbrev pub row_weight : ℕ → List Float → List Float → List Float → ℕ → Float
+row_weight n a b x i =
+    weight (row_residual n a b x i) (row_scale n a b x i) (row_silent n a b x i)
+      (repeated unit_roundoff n) (repeated smallest n)
+
+-- The componentwise backward error over the first `count` equations.
+abbrev pub backward : ℕ → List Float → List Float → List Float → ℕ → Float
+backward n a b x zero = t.nought
+backward n a b x (suc i) = larger (backward n a b x i) (row_ratio n a b x i)
+
+abbrev pub Assessed : ℕ → List Float → List Float → List Float → List Float → List Float → Float → Type 0
+Assessed n a b x residuals weights berr =
+    (length residuals ≡ n) × (length weights ≡ n)
+      × ((i : ℕ) → i < n → t.number (t.item residuals i) ≡ row_residual n a b x i)
+      × ((i : ℕ) → i < n → t.number (t.item weights i) ≡ row_weight n a b x i)
+      × (t.number berr ≡ backward n a b x n)
+
+abbrev pub bound_row : Float → ℕ → List Float → List Float → ℕ → ℕ → Float
+bound_row d n inverse w i zero = t.nought
+bound_row d n inverse w i (suc k) =
+    bounded d (bound_row d n inverse w i k) (t.number (t.item inverse (i * n + k))) (t.number (t.item w k))
+
+abbrev pub bound : Float → ℕ → List Float → List Float → ℕ → Float
+bound d n inverse w zero = t.nought
+bound d n inverse w (suc i) = larger (bound d n inverse w i) (bound_row d n inverse w i n)
+
+abbrev pub peak : List Float → ℕ → Float
+peak x zero = t.nought
+peak x (suc k) = larger (peak x k) (magnitude (t.number (t.item x k)))
+
+-- Both diagnostics belong to the column that is returned.
+abbrev pub Diagnosed : ℕ → List Float → List Float → List Float → List Float → Float → Float → Type 0
+Diagnosed n a inverse b x forward berr =
+    (length x ≡ n)
+      × (t.number berr ≡ backward n a b x n)
+      × ((weights : List Float)
+          × ((i : ℕ) → i < n → t.number (t.item weights i) ≡ row_weight n a b x i)
+          × (t.number forward ≡ bound (peak x n) n inverse weights n))
+
+abbrev pub Part : Type 0
+Part = List Float × Float × Float
+
+abbrev pub at : List Part → ℕ → Part
+at parts j = get_or parts j ([], t.nought, t.nought)
+
+abbrev pub columns : List Part → ℕ → ℕ → Float
+columns parts i j = t.item (at parts j).0 i
+
+-- `inverse` is what the LU factors of `a` give for the identity, in rounded
+-- arithmetic. This does not say how near it is to the exact inverse.
+abbrev pub Inverted : Matrix → Matrix → Type 0
+Inverted a inverse =
+    (size : ℕ) × (cells : List Float) × (order : List ℕ) × (odd : Bool) × (identity : Matrix)
+      × perm.Factored a size cells order odd
+      × t.Holds a.height a.height (λ value. value) t.unit identity
+      × perm.MatrixAnswer size (perm.numbers size cells) (perm.place order) identity inverse
+      × perm.Finite inverse.values
+
+abbrev pub Conditioned : Matrix → List Float → Float → Type 0
+Conditioned a inverse rcond =
+    (length inverse ≡ a.height * a.height)
+      × (t.number rcond ≡ reciprocal a.height (one_norm a.height a.values a.height) (one_norm a.height inverse a.height))
+
+-- Column `j` of the target, and the diagnostics of column `j` of the answer.
+abbrev pub Column : Matrix → Matrix → Matrix → List Float → ℕ → Float → Float → Type 0
+Column a target solution inverse j forward berr =
+    (b : List Float) × (x : List Float)
+      × ((i : ℕ) → i < a.height → t.item b i ≡ t.cell target i j)
+      × ((i : ℕ) → i < a.height → t.cell solution i j ≡ t.item x i)
+      × Diagnosed a.height a.values inverse b x forward berr
+
+abbrev pub Solved : Matrix → Matrix → Matrix → Float → Bool → List Float → List Float → Type 0
+Solved a target solution rcond warning forward berr =
+    (a.height ≡ a.width) × (target.height ≡ a.height)
+      × (solution.height ≡ a.height) × (solution.width ≡ target.width)
+      × (length forward ≡ target.width) × (length berr ≡ target.width)
+      × (warning ≡ imprecise (t.number rcond))
+      × checked.Finite a.values × checked.Finite target.values
+      × (is_finite (t.number rcond) ≡ true)
+      × ((inverse : Matrix)
+          × Inverted a inverse
+          × (inverse.height ≡ a.height) × (inverse.width ≡ a.height)
+          × Conditioned a inverse.values rcond
+          × ((j : ℕ) → j < target.width
+              → Column a target solution inverse.values j (t.item forward j) (t.item berr j)))

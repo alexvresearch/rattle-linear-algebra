@@ -1,0 +1,497 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Expert {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.Expert as s
+use Rattle.matrices.specs as t
+use Rattle.factors.specs as checked
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read, longer-by
+from Rattle.matrices.specs.Cells use Filled, filled-cell, in-table
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Err, Ok
+from std.Bool use Bool, ◌&&◌
+from std.List use List, []
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleIeee.Float use Float
+from native.List use length, length-append
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append)
+
+pub expert_column-loop-i-preserved : goal.expert_column-loop-i-preserved-goal
+expert_column-loop-i-preserved known =
+    let a = known.args in
+    let cells = a.cells.now in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    let value = sym (read cells (i * a.width + a.j) known.element-cells.value t.nought known.element-cells.is) in
+    let more = longer-by t.nought (λ k x. x ≡ t.item cells (k * a.width + a.j)) known.loop-i.out
+        known.borrow-push.new known.element-cells.value i known.i.result known.i.is
+        known.push.ensures.value old.long old.done value in
+    record { inside = omega only (known.loop-i-test.is, next); long = more.0; done = more.1; }
+
+pub expert_repeated-loop-k-preserved : goal.expert_repeated-loop-k-preserved-goal
+expert_repeated-loop-k-preserved known =
+    let unit = t.number known.args.unit in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      done = known.expert_grow-next.ensures.value
+        ∙ ap (λ h. s.grow h unit) known.loop-k.invariant.done
+        ∙ sym (ap (s.repeated unit) next);
+    }
+
+pub expert_column_sum-loop-i-preserved : goal.expert_column_sum-loop-i-preserved-goal
+expert_column_sum-loop-i-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let cells = a.cells.now in
+    let i = known.loop-i.i in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    let value = sym (read cells (i * n + a.j) known.element-cells.value t.nought known.element-cells.is) in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      done = known.expert_grow-next.ensures.value
+        ∙ ap₂ (λ h x. s.grow h (t.number x)) known.loop-i.invariant.done value
+        ∙ sym (ap (s.column_sum n cells a.j) next);
+    }
+
+pub expert_one_norm-loop-j-preserved : goal.expert_one_norm-loop-j-preserved-goal
+expert_one_norm-loop-j-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let cells = a.cells.now in
+    let next : known.j.result ≡ suc known.loop-j.j = omega only known.j.is in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      done = known.expert_larger-next.ensures.value
+        ∙ ap₂ s.larger known.loop-j.invariant.done known.expert_column_sum-sum.ensures.value
+        ∙ sym (ap (s.one_norm n cells) next);
+    }
+
+pub expert_residual-loop-k-preserved : goal.expert_residual-loop-k-preserved-goal
+expert_residual-loop-k-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let left = sym (read a.a.now (a.i * n + k) known.element-a.value t.nought known.element-a.is) in
+    let right = sym (read a.x.now k known.element-x.value t.nought known.element-x.is) in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      done = known.expert_term-next.ensures.value
+        ∙ ap₂ (λ h x. s.term h (t.number x) (t.number known.element-x.value)) known.loop-k.invariant.done left
+        ∙ ap (λ x. s.term (s.residual n a.a.now a.x.now a.i (t.number a.b) k)
+              (t.number (t.item a.a.now (a.i * n + k))) (t.number x)) right
+        ∙ sym (ap (s.residual n a.a.now a.x.now a.i (t.number a.b)) next);
+    }
+
+pub expert_scale-loop-k-preserved : goal.expert_scale-loop-k-preserved-goal
+expert_scale-loop-k-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let left = sym (read a.a.now (a.i * n + k) known.element-a.value t.nought known.element-a.is) in
+    let right = sym (read a.x.now k known.element-x.value t.nought known.element-x.is) in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      done = known.expert_weigh-next.ensures.value
+        ∙ ap₂ (λ h x. s.weigh h (t.number x) (t.number known.element-x.value)) known.loop-k.invariant.done left
+        ∙ ap (λ x. s.weigh (s.scale n a.a.now a.x.now a.i (t.number a.b) k)
+              (t.number (t.item a.a.now (a.i * n + k))) (t.number x)) right
+        ∙ sym (ap (s.scale n a.a.now a.x.now a.i (t.number a.b)) next);
+    }
+
+pub expert_bound_row-loop-k-preserved : goal.expert_bound_row-loop-k-preserved-goal
+expert_bound_row-loop-k-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let left = sym (read a.inverse.now (a.i * n + k) known.element-inverse.value t.nought known.element-inverse.is) in
+    let right = sym (read a.weights.now k known.element-weights.value t.nought known.element-weights.is) in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      done = known.expert_bounded-next.ensures.value
+        ∙ ap₂ (λ h x. s.bounded (t.number a.peak) h (t.number x) (t.number known.element-weights.value)) known.loop-k.invariant.done left
+        ∙ ap (λ x. s.bounded (t.number a.peak) (s.bound_row (t.number a.peak) n a.inverse.now a.weights.now a.i k)
+              (t.number (t.item a.inverse.now (a.i * n + k))) (t.number x)) right
+        ∙ sym (ap (s.bound_row (t.number a.peak) n a.inverse.now a.weights.now a.i) next);
+    }
+
+pub expert_bound-loop-i-preserved : goal.expert_bound-loop-i-preserved-goal
+expert_bound-loop-i-preserved known =
+    let a = known.args in
+    let next : known.i.result ≡ suc known.loop-i.i = omega only known.i.is in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      done = known.expert_larger-next.ensures.value
+        ∙ ap₂ s.larger known.loop-i.invariant.done known.expert_bound_row-sum.ensures.value
+        ∙ sym (ap (s.bound (t.number a.peak) a.n a.inverse.now a.weights.now) next);
+    }
+
+pub expert_silent-loop-k-preserved : goal.expert_silent-loop-k-preserved-goal
+expert_silent-loop-k-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let left = sym (read a.a.now (a.i * n + k) known.element-a.value t.nought known.element-a.is) in
+    let right = sym (read a.x.now k known.element-x.value t.nought known.element-x.is) in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      done = known.expert_both-both.ensures.value
+        ∙ ap₂ (λ p q. p && q) known.loop-k.invariant.done
+            (known.expert_vanishes-next.ensures.value
+              ∙ ap₂ (λ x y. s.vanishes (t.number x) (t.number y)) left right)
+        ∙ sym (ap (s.silent n a.a.now a.x.now a.i (t.number a.b)) next);
+    }
+
+pub expert_peak-loop-k-preserved : goal.expert_peak-loop-k-preserved-goal
+expert_peak-loop-k-preserved known =
+    let x = known.args.x.now in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let value = sym (read x k known.element-x.value t.nought known.element-x.is) in
+    record {
+      inside = omega only (known.loop-k-test.is, next, known.len.ensures.value);
+      done = known.expert_larger-next.ensures.value
+        ∙ ap₂ s.larger known.loop-k.invariant.done
+            (known.expert_magnitude-size.ensures.value ∙ ap (λ v. s.magnitude (t.number v)) value)
+        ∙ sym (ap (s.peak x) next);
+    }
+
+pub expert_repeated-returns : goal.expert_repeated-returns-goal
+expert_repeated-returns known =
+    let whole : known.loop-k.k ≡ known.args.count =
+      omega only (known.loop-k-test.is, known.loop-k.invariant.inside) in
+    known.plain.ensures.value ∙ known.loop-k.invariant.done
+      ∙ ap (s.repeated (t.number known.args.unit)) whole
+
+pub expert_column_sum-returns : goal.expert_column_sum-returns-goal
+expert_column_sum-returns known =
+    let a = known.args in
+    let whole : known.loop-i.i ≡ a.n = omega only (known.loop-i-test.is, known.loop-i.invariant.inside) in
+    known.loop-i.invariant.done ∙ ap (s.column_sum a.n a.cells.now a.j) whole
+
+pub expert_one_norm-returns : goal.expert_one_norm-returns-goal
+expert_one_norm-returns known =
+    let a = known.args in
+    let whole : known.loop-j.j ≡ a.n = omega only (known.loop-j-test.is, known.loop-j.invariant.inside) in
+    known.plain.ensures.value ∙ known.loop-j.invariant.done ∙ ap (s.one_norm a.n a.cells.now) whole
+
+pub expert_residual-returns : goal.expert_residual-returns-goal
+expert_residual-returns known =
+    let a = known.args in
+    let whole : known.loop-k.k ≡ a.n = omega only (known.loop-k-test.is, known.loop-k.invariant.inside) in
+    known.plain.ensures.value ∙ known.loop-k.invariant.done
+      ∙ ap (s.residual a.n a.a.now a.x.now a.i (t.number a.b)) whole
+
+pub expert_scale-returns : goal.expert_scale-returns-goal
+expert_scale-returns known =
+    let a = known.args in
+    let whole : known.loop-k.k ≡ a.n = omega only (known.loop-k-test.is, known.loop-k.invariant.inside) in
+    known.plain.ensures.value ∙ known.loop-k.invariant.done
+      ∙ ap (s.scale a.n a.a.now a.x.now a.i (t.number a.b)) whole
+
+pub expert_silent-returns : goal.expert_silent-returns-goal
+expert_silent-returns known =
+    let a = known.args in
+    let whole : known.loop-k.k ≡ a.n = omega only (known.loop-k-test.is, known.loop-k.invariant.inside) in
+    known.loop-k.invariant.done ∙ ap (s.silent a.n a.a.now a.x.now a.i (t.number a.b)) whole
+
+pub expert_bound_row-returns : goal.expert_bound_row-returns-goal
+expert_bound_row-returns known =
+    let a = known.args in
+    let whole : known.loop-k.k ≡ a.n = omega only (known.loop-k-test.is, known.loop-k.invariant.inside) in
+    known.loop-k.invariant.done ∙ ap (s.bound_row (t.number a.peak) a.n a.inverse.now a.weights.now a.i) whole
+
+pub expert_bound-returns : goal.expert_bound-returns-goal
+expert_bound-returns known =
+    let a = known.args in
+    let whole : known.loop-i.i ≡ a.n = omega only (known.loop-i-test.is, known.loop-i.invariant.inside) in
+    known.plain.ensures.value ∙ known.loop-i.invariant.done
+      ∙ ap (s.bound (t.number a.peak) a.n a.inverse.now a.weights.now) whole
+
+pub expert_peak-returns : goal.expert_peak-returns-goal
+expert_peak-returns known =
+    let x = known.args.x.now in
+    let whole : known.loop-k.k ≡ length x =
+      omega only (known.loop-k-test.is, known.loop-k.invariant.inside, known.len.ensures.value) in
+    known.plain.ensures.value ∙ known.loop-k.invariant.done ∙ ap (s.peak x) whole
+
+pub expert_gather-loop-j-preserved : goal.expert_gather-loop-j-preserved-goal
+expert_gather-loop-j-preserved known =
+    let width = known.args.width in
+    let grid = s.columns known.args.parts.now in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let test = known.loop-j-test.is in
+    let parts = known.args.parts.now in
+    let none : s.Part = ([], t.nought, t.nought) in
+    let part = read parts j known.element-parts.value none known.element-parts.is in
+    let gives : known.element-value.value ≡ grid i j =
+      sym (read known.deref.result.now i known.element-value.value t.nought known.element-value.is)
+        ∙ ap (λ l. t.item l i) known.deref.ensures.value
+        ∙ ap (λ p. t.item p.0 i) (sym part) in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. Filled width (λ value. value) grid i it known.borrow-push.new) (sym next)
+        (subst (Filled width (λ value. value) grid i (suc j)) (sym known.push.ensures.value)
+          (filled-cell width (λ value. value) grid i j known.loop-j.out known.element-value.value test
+            known.loop-j.invariant.done gives));
+    }
+
+pub expert_gather-in_bounds-value : goal.expert_gather-in_bounds-value-goal
+expert_gather-in_bounds-value known =
+    let parts = known.args.parts.now in
+    let j = known.loop-j.j in
+    let none : s.Part = ([], t.nought, t.nought) in
+    let part = read parts j known.element-parts.value none known.element-parts.is in
+    let column = known.requires.long j (omega only known.loop-j-test.is) in
+    let long : length known.deref.result.now ≡ known.args.n =
+      ap length known.deref.ensures.value ∙ ap (λ p. length p.0) (sym part) ∙ column in
+    omega only (known.loop-i-test.is, long)
+
+pub expert_forwards-loop-j-preserved : goal.expert_forwards-loop-j-preserved-goal
+expert_forwards-loop-j-preserved known =
+    let parts = known.args.parts.now in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let none : s.Part = ([], t.nought, t.nought) in
+    let part = read parts j known.element-parts.value none known.element-parts.is in
+    let more = longer-by t.nought (λ k x. x ≡ (s.at parts k).1) known.loop-j.out known.borrow-push.new
+        known.element-parts.value.1 j known.j.result known.j.is known.push.ensures.value old.long old.done
+        (ap (λ p. p.1) (sym part)) in
+    record { inside = omega only (known.loop-j-test.is, next, known.len-2.ensures.value); long = more.0; done = more.1; }
+
+pub expert_backwards-loop-j-preserved : goal.expert_backwards-loop-j-preserved-goal
+expert_backwards-loop-j-preserved known =
+    let parts = known.args.parts.now in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let none : s.Part = ([], t.nought, t.nought) in
+    let part = read parts j known.element-parts.value none known.element-parts.is in
+    let more = longer-by t.nought (λ k x. x ≡ (s.at parts k).2) known.loop-j.out known.borrow-push.new
+        known.element-parts.value.2 j known.j.result known.j.is known.push.ensures.value old.long old.done
+        (ap (λ p. p.2) (sym part)) in
+    record { inside = omega only (known.loop-j-test.is, next, known.len-2.ensures.value); long = more.0; done = more.1; }
+
+pub expert_assess-loop-i-preserved : goal.expert_assess-loop-i-preserved-goal
+expert_assess-loop-i-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let x = known.args.x.now in
+    let n = known.args.n in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    let value = sym (read b i known.element-b.value t.nought known.element-b.is) in
+    let residual : t.number known.expert_residual-residual.result ≡ s.row_residual n a b x i =
+      known.expert_residual-residual.ensures.value
+        ∙ ap (λ v. s.residual n a x i (t.number v) n) value in
+    let scale : t.number known.expert_scale-scale.result ≡ s.row_scale n a b x i =
+      known.expert_scale-scale.ensures.value
+        ∙ ap (λ v. s.scale n a x i (t.number v) n) value in
+    let silent : known.expert_silent-silent.result ≡ s.row_silent n a b x i =
+      known.expert_silent-silent.ensures.value
+        ∙ ap (λ v. s.silent n a x i (t.number v) n) value in
+    let weighed : t.number known.expert_guarded-guarded.result.1 ≡ s.row_weight n a b x i =
+      known.expert_guarded-guarded.ensures.weight
+        ∙ ap (λ r. s.weight r (t.number known.expert_scale-scale.result) known.expert_silent-silent.result
+              (t.number known.expert_repeated-slack.result) (t.number known.expert_repeated-safe1.result)) residual
+        ∙ ap (λ c. s.weight (s.row_residual n a b x i) c known.expert_silent-silent.result
+              (t.number known.expert_repeated-slack.result) (t.number known.expert_repeated-safe1.result)) scale
+        ∙ ap (λ q. s.weight (s.row_residual n a b x i) (s.row_scale n a b x i) q
+              (t.number known.expert_repeated-slack.result) (t.number known.expert_repeated-safe1.result)) silent
+        ∙ ap (λ e. s.weight (s.row_residual n a b x i) (s.row_scale n a b x i) (s.row_silent n a b x i)
+              e (t.number known.expert_repeated-safe1.result)) old.slack
+        ∙ ap (s.weight (s.row_residual n a b x i) (s.row_scale n a b x i) (s.row_silent n a b x i)
+              (s.repeated s.unit_roundoff n)) old.safe in
+    let ratio : t.number known.expert_guarded-guarded.result.0 ≡ s.row_ratio n a b x i =
+      known.expert_guarded-guarded.ensures.ratio
+        ∙ ap (λ r. s.ratio r (t.number known.expert_scale-scale.result) known.expert_silent-silent.result
+              (t.number known.expert_repeated-safe1.result)) residual
+        ∙ ap (λ c. s.ratio (s.row_residual n a b x i) c known.expert_silent-silent.result
+              (t.number known.expert_repeated-safe1.result)) scale
+        ∙ ap (λ q. s.ratio (s.row_residual n a b x i) (s.row_scale n a b x i) q
+              (t.number known.expert_repeated-safe1.result)) silent
+        ∙ ap (s.ratio (s.row_residual n a b x i) (s.row_scale n a b x i) (s.row_silent n a b x i)) old.safe in
+    let residuals = longer-by t.nought (λ k v. t.number v ≡ s.row_residual n a b x k) known.loop-i.residuals
+        known.borrow-push.new known.expert_residual-residual.result i known.i.result known.i.is
+        known.push.ensures.value old.long.0 old.residuals residual in
+    let weights = longer-by t.nought (λ k v. t.number v ≡ s.row_weight n a b x k) known.loop-i.weights
+        known.borrow-push-2.new known.expert_guarded-guarded.result.1 i known.i.result known.i.is
+        known.push-2.ensures.value old.long.1 old.weights weighed in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      slack = old.slack;
+      safe = old.safe;
+      long = (residuals.0, weights.0);
+      residuals = residuals.1;
+      weights = weights.1;
+      done = known.expert_larger-next.ensures.value
+        ∙ ap₂ s.larger old.done (known.as_number.ensures.value ∙ ratio)
+        ∙ sym (ap (s.backward n a b x) next);
+    }
+
+pub solve_expert-loop-j-preserved : goal.solve_expert-loop-j-preserved-goal
+solve_expert-loop-j-preserved known =
+    let matrix = known.args.matrix.now in
+    let target = known.args.target.now in
+    let inverse = known.in_ok-inverse.field-0 in
+    let n = known.rows-n.result in
+    let width = known.cols-width.result in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let b = known.deref.result.now in
+    let found = known.in_ok-part.field-0 in
+    let cells : (i : ℕ) → i < n → t.item b i ≡ t.cell target i j =
+      λ i inside.
+        ap (λ l. t.item l i) known.deref.ensures.value
+          ∙ known.expert_column-b.ensures.cells i inside
+          ∙ ap (λ l. t.item l (i * width + j)) known.data-4.ensures.value
+          ∙ ap (λ w. t.item target.values (i * w + j)) known.cols-width.ensures.value in
+    let diagnosed = known.expert_refine-part.ensures.diagnosed found known.in_ok-part.is in
+    let from-matrix = subst (λ l. s.Diagnosed n l known.data-7.result.now b found.0 found.1 found.2)
+        known.data-6.ensures.value diagnosed in
+    let from-inverse = subst (λ l. s.Diagnosed n matrix.values l b found.0 found.1 found.2)
+        known.data-7.ensures.value from-matrix in
+    let none : s.Part = ([], t.nought, t.nought) in
+    let more = longer-by none
+        (λ k p. (column : List Float)
+            × s.Diagnosed n matrix.values inverse.values column p.0 p.1 p.2
+            × ((i : ℕ) → i < n → t.item column i ≡ t.cell target i k))
+        known.loop-j.parts known.borrow-push.new found j known.j.result known.j.is
+        known.push.ensures.value old.long old.done (b, from-inverse, cells) in
+    record {
+      inside = omega only (known.loop-j-test.is, known.j.is);
+      long = more.0;
+      done = more.1;
+    }
+
+pub solve_expert-returns-clause-solved : goal.solve_expert-returns-clause-solved-goal
+solve_expert-returns-clause-solved known it is =
+    let matrix = known.args.matrix.now in
+    let target = known.args.target.now in
+    let n = known.rows-n.result in
+    let width = known.cols-width.result in
+    let old = known.loop-j.invariant in
+    let parts = known.loop-j.parts in
+    let lu = known.in_ok-factor.field-0 in
+    let identity = known.in_ok-identity.field-0 in
+    let inverse = known.in_ok-inverse.field-0 in
+    let solution = known.in_ok-solution.field-0 in
+    let rcond = known.expert_reciprocal-rcond.result in
+    let warning = known.expert_imprecise-warning.result in
+    let forward = known.expert_forwards-forward.result in
+    let berr = known.expert_backwards-backward.result in
+    let rows : n ≡ matrix.height = known.rows-n.ensures.value in
+    let wide : width ≡ target.width = known.cols-width.ensures.value in
+    let square : matrix.height ≡ matrix.width =
+      sym rows ∙ sym known.if-cols-n.is ∙ known.cols.ensures.value in
+    let paired : target.height ≡ matrix.height =
+      sym known.rows.ensures.value ∙ known.if-rows-n.is ∙ rows in
+    let kept = known.new-solution.ensures.kept solution known.in_ok-solution.is in
+    let whole : known.loop-j.j ≡ width = omega only (known.loop-j-test.is, old.inside) in
+    let count : length parts ≡ target.width = old.long ∙ whole ∙ wide in
+    let forward-long : length forward ≡ target.width =
+      known.expert_forwards-forward.ensures.long ∙ ap length known.deref-3.ensures.value ∙ count in
+    let berr-long : length berr ≡ target.width =
+      known.expert_backwards-backward.ensures.long ∙ ap length known.deref-4.ensures.value ∙ count in
+    let factored = known.new-factor.ensures.factors lu known.in_ok-factor.is in
+    let unit = known.identity-identity.ensures.cells identity known.in_ok-identity.is in
+    let answer = known.solve_matrix_finite-inverse.ensures.solved inverse known.in_ok-inverse.is in
+    let holds = subst (λ m. t.Holds m m (λ value. value) t.unit identity) rows unit in
+    let height : inverse.height ≡ matrix.height = answer.0.0 ∙ factored.0 in
+    let across : inverse.width ≡ matrix.height = answer.0.1 ∙ holds.1 in
+    let long : length inverse.values ≡ matrix.height * matrix.height =
+      known.ranges-value-field-0-3.inverse-invariant.shape ∙ ap₂ (λ h w. h * w) height across in
+    let norm : t.number known.expert_one_norm-norm.result ≡ s.one_norm n matrix.values n =
+      known.expert_one_norm-norm.ensures.value
+        ∙ ap (λ l. s.one_norm n l n) known.data-2.ensures.value in
+    let inverse-norm : t.number known.expert_one_norm-inverse_norm.result ≡ s.one_norm n inverse.values n =
+      known.expert_one_norm-inverse_norm.ensures.value
+        ∙ ap (λ l. s.one_norm n l n) known.data-3.ensures.value in
+    let conditioned : t.number rcond
+        ≡ s.reciprocal matrix.height (s.one_norm matrix.height matrix.values matrix.height)
+            (s.one_norm matrix.height inverse.values matrix.height) =
+      known.expert_reciprocal-rcond.ensures.value
+        ∙ ap₂ (s.reciprocal n) norm inverse-norm
+        ∙ ap (λ m. s.reciprocal m (s.one_norm m matrix.values m) (s.one_norm m inverse.values m)) rows in
+    let matrix-finite = subst checked.Finite known.data.ensures.value
+        (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let target-finite = subst checked.Finite known.data-else-not-finite_plane.ensures.value
+        (known.finite_plane-else-not-finite_plane.ensures.yes known.if-not-finite_plane-else-not-finite_plane.is) in
+    let rcond-finite = sym known.cx_finite-2.ensures.number ∙ known.if-not-cx_finite-2.is in
+    let columns : (j : ℕ) → j < target.width
+        → s.Column matrix target solution inverse.values j (t.item forward j) (t.item berr j) =
+      λ j less.
+        let column : j < width = omega only (less, wide) in
+        let part = old.done j (omega only (column, whole)) in
+        let x = (s.at parts j).0 in
+        let cells : (i : ℕ) → i < matrix.height → t.item part.0 i ≡ t.cell target i j =
+          λ i inside. part.2 i (omega only (inside, rows)) in
+        let placed : (i : ℕ) → i < matrix.height → t.cell solution i j ≡ t.item x i =
+          λ i inside.
+            let row : i < n = omega only (inside, rows) in
+            let at = in-table width n i j row column in
+            ap₂ (λ w l. t.item l (i * w + j)) kept.1 kept.2
+              ∙ known.expert_gather-cells.ensures.value.1 i j column (omega only at)
+              ∙ ap (λ p. s.columns p i j) known.deref-2.ensures.value in
+        let there : j < length known.deref-3.result.now =
+          omega only (less, count, ap length known.deref-3.ensures.value) in
+        let also : j < length known.deref-4.result.now =
+          omega only (less, count, ap length known.deref-4.ensures.value) in
+        let first : t.item forward j ≡ (s.at parts j).1 =
+          known.expert_forwards-forward.ensures.value j there
+            ∙ ap (λ p. (s.at p j).1) known.deref-3.ensures.value in
+        let second : t.item berr j ≡ (s.at parts j).2 =
+          known.expert_backwards-backward.ensures.value j also
+            ∙ ap (λ p. (s.at p j).2) known.deref-4.ensures.value in
+        let forwarded = subst (λ f. s.Diagnosed n matrix.values inverse.values part.0 x f (s.at parts j).2)
+            (sym first) part.1 in
+        let both = subst (λ e. s.Diagnosed n matrix.values inverse.values part.0 x (t.item forward j) e)
+            (sym second) forwarded in
+        let sized = subst (λ m. s.Diagnosed m matrix.values inverse.values part.0 x (t.item forward j) (t.item berr j))
+            rows both in
+        (part.0, x, cells, placed, sized) in
+    let inverted : s.Inverted matrix inverse =
+      (lu.size, lu.cells, lu.order, lu.odd, identity, factored, holds, answer.0, answer.1) in
+    let built : s.Solved matrix target solution rcond warning forward berr =
+      ( square, paired, kept.0 ∙ rows, kept.1 ∙ wide, forward-long, berr-long
+      , known.expert_imprecise-warning.ensures.value
+      , matrix-finite, target-finite, rcond-finite
+      , (inverse, inverted, height, across, (long, conditioned), columns) ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ n ≡ n
+        | Ok z ↦ s.Solved matrix target z.solution z.rcond z.warning z.forward z.backward
+        ]) is built
+
+pub expert_refine-returns-clause-diagnosed : goal.expert_refine-returns-clause-diagnosed-goal
+expert_refine-returns-clause-diagnosed known it is =
+    let a = known.args in
+    let n = a.n in
+    let x = known.loop-pass.x in
+    let w = known.loop-pass.state.1 in
+    let forward = known.expert_bound-forward.result in
+    let berr = known.loop-pass.state.2 in
+    let inv = known.loop-pass.invariant in
+    let size : t.number known.expert_peak-peak.result ≡ s.peak x n =
+        known.expert_peak-peak.ensures.value
+          ∙ ap (λ l. s.peak l (length l)) known.deref-2.ensures.value
+          ∙ ap (s.peak x) inv.long in
+    let estimate : t.number forward ≡ s.bound (s.peak x n) n a.inverse.now w n =
+        known.expert_bound-forward.ensures.value
+          ∙ ap₂ (λ d v. s.bound d n a.inverse.now v n) size known.deref-3.ensures.value in
+    let built : s.Diagnosed n a.a.now a.inverse.now a.b.now x forward berr =
+        (inv.long, inv.assessed.4, (w, inv.assessed.3, estimate)) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ n ≡ n
+        | Ok z ↦ s.Diagnosed n a.a.now a.inverse.now a.b.now z.0 z.1 z.2
+        ]) is built

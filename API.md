@@ -20,6 +20,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
 | Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
+| Unreleased | [Expert solve](#expert-solve) | `solve_expert` |
 | Unreleased | [Complete pivoting](#complete-pivoting) | `FullPivLu` |
 | Unreleased | [Symmetric Toeplitz systems](#symmetric-toeplitz-systems) | `solve_toeplitz` |
 | Unreleased | [Hermitian Cholesky](#hermitian-cholesky) | `ComplexMatrix::cholesky` |
@@ -260,6 +261,60 @@ their original dimensions. See the [forecast example](examples/forecast.rt).
 `determinant(&matrix)` is a shortcut that also gives `0.0` for a singular
 matrix. Rounding can hide that a matrix is singular, so a tiny pivot or a very
 large answer deserves a second look.
+
+## Expert solve
+
+On `main`, `solve_expert(&a, &b)` solves AX = B and reports how far to
+trust the answer.
+
+```rust
+use linear_algebra::{solve_expert, Matrix};
+
+let a = Matrix::new(2, 2, vec![2., 0., 0., 4.]).unwrap();
+let b = Matrix::new(2, 1, vec![4., 4.]).unwrap();
+let found = solve_expert(&a, &b).unwrap();
+assert_eq!(found.solution().data(), &[2., 1.]);
+assert_eq!(found.rcond(), 0.5);
+assert!(!found.warning());
+```
+
+| Call | Result |
+| --- | --- |
+| `solution()` | X, with the shape of B. |
+| `rcond()` | 1 / (‖A‖₁ ‖A⁻¹‖₁), with both norms taken in full from A and the computed inverse. |
+| `warning()` | `rcond()` is below the unit roundoff 2⁻⁵³. The answer is still returned. |
+| `backward_errors()` | For each column, the largest \|b − Ax\|ᵢ / (\|A\|\|x\| + \|b\|)ᵢ, guarded against tiny denominators. |
+| `forward_errors()` | For each column, an estimate of the largest error in x relative to its largest magnitude. |
+
+A is factored once with [`Lu`](#square-systems), without equilibration.
+Each column gets up to five residual corrections, while its backward
+error is above 2⁻⁵³ and at least halves. Residuals use ordinary `f64`
+arithmetic. For each row let d = \|A\|\|x\| + \|b\|, using componentwise
+absolute values. When d is at most (n+1)·2⁻¹⁰²² / 2⁻⁵³, the guard adds
+(n+1)·2⁻¹⁰²² to the numerator and denominator of the backward ratio.
+The same guard is added to the forward weight \|r\| + (n+1)·2⁻⁵³·d.
+A row with only structurally zero terms has zero weight and zero ratio.
+
+The forward estimate takes the largest row sum of the absolute computed
+inverse times those weights. Each contribution is normalized by the largest
+\|x\|ᵢ unless the solution column is zero. This avoids losing the numerator
+when the solution itself is subnormal.
+
+The checked contracts describe how to calculate the diagnostics from
+the returned columns and a shared LU solve against the identity. They
+do not establish convergence, an exact real solution or a bound on the
+true error. A computed inverse of a nearly singular matrix can be far
+from the true one. SciPy's `dgesvx` estimates ‖A⁻¹‖ and its `rcond` can
+differ from the full-norm result.
+
+This costs O(n³ + n² w) operations for w columns and O(n² + n w) extra
+cells. Use `Lu` directly if the diagnostics are not needed.
+
+A matrix that is not square, or a B with another row count, gives
+`Error::Shape`. A computed zero pivot gives `Error::Singular`, even with
+no columns. Non-finite input, and overflow in a norm, the inverse, a
+solution or a diagnostic, give `Error::NonFinite`. The empty square has
+`rcond()` 1 and zero errors. See [the cases](tests/expert_solve.rt).
 
 ## Complete pivoting
 

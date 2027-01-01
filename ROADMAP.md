@@ -12,7 +12,7 @@ under Rosetta on an Apple M4 Pro.
 | Area | Supported today | Limits |
 | --- | --- | --- |
 | Matrices | Dense `f64` matrices, products, sums, trace, norms and [read-only views](API.md#matrix-views) | One thread. Views support vector and matrix products and [single-response fits](examples/fit_view.rt). Reusable QR takes a dense matrix or [blocks of rows](API.md#blocked-qr). |
-| Systems | LU with row swaps and [optional finite result checks](API.md#square-systems), Cholesky, inverse, determinant | LU uses six-column panels. The [production forecast](benches/workload-tuning.md) still runs faster in SciPy. |
+| Systems | LU with row swaps and [optional finite result checks](API.md#square-systems), an [expert solve](API.md#expert-solve) with error estimates, Cholesky, inverse, determinant | LU uses six-column panels. The expert solve forms the full inverse and does not equilibrate. The [production forecast](benches/workload-tuning.md) still runs faster in SciPy. |
 | [General bands](API.md#general-bands) | Reusable pivoted LU for native rows or [SciPy band tables](API.md#import-a-scipy-band-table) with optional whole-table finite checks and multiple target columns | The upper factor reserves room for fill from row swaps. |
 | [Tridiagonal systems](API.md#tridiagonal-systems) | Thomas elimination or [pivoted LU from three slices](API.md#pivoted-tridiagonal-systems) | Pivoting exchanges adjacent rows only. Use a one-column target matrix for a single pivoted solve. |
 | [Triangular systems](docs/README.md#solve-a-triangular-system) | Solve one or more target columns with dense triangles or [compact bands](API.md#triangular-bands) | Every row of a compact table has the same width, with padding at the edges. |
