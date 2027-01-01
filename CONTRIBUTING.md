@@ -62,7 +62,14 @@ The [transpose tests](tests/transpose_solve.rt) check numerical answers
 and the direction of the permutation. The proof does not yet specify
 each entry of a transpose solution.
 
-For each error, the contract also says what was wrong with the input.
+For [complex LU](API.md#complex-lu), `ComplexLu::solve` specifies the
+rounded substitution steps for one column. `ComplexLu::solve_matrix`
+guarantees the output dimensions on success and `Error::Shape` when the
+row count differs from the factor order. The `ComplexMatrix` invariant
+ensures both planes have the same shape and finite entries. The
+[batch tests](tests/complex_many.rt) check column placement, numerical
+answers and rejection of the whole batch on overflow. The batch contract
+does not specify each entry or every cause of failure.
 
 The contracts for [dense](API.md#triangular-systems) and
 [banded](API.md#triangular-bands) triangular solves cover the rounded
@@ -86,7 +93,7 @@ with dense QR and reference coefficients from NumPy.
 
 ### What is not proved
 
-A contract gives the exact rounded result. It does not say how near that is
-to the true answer. That depends on the input, and only the tests look at it.
+Even a contract that gives the exact rounded result leaves open how near
+it is to the true answer. That depends on the input, and only the tests look at it.
 They multiply factors back together and solve for known answers. The proofs do
 not cover speed or memory. They rely on the toolchain and its standard library.

@@ -2,6 +2,7 @@ mod ComplexLu where
 use Rattle.matrices.specs as t
 use Rattle.pivots.specs as p
 from Rattle.matrices.types use Error, Matrix
+from RattleGenerated.Prelude use Err, Result
 from Rattle.matrices.types.Error use Shape, Singular, NonFinite
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.core.specs.Numbers.F64.Plain use greatest, is_finite
@@ -139,3 +140,6 @@ Refused g n order r s error =
     ⊎ ((error ≡ NonFinite) × (r.height ≡ n) × (r.width ≡ 1)
        × (Fault n (λ k. forward g k b)
           ⊎ (Good n n (λ k. forward g k b) × Fault n (λ k. reverse g n k b))))
+
+abbrev pub WrongRows : {A : Type 0} → ℕ → ℕ → Result A Error → Type 0
+WrongRows rows n result = rows ≢ n → result ≡ Err Shape

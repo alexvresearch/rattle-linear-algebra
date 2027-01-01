@@ -8,7 +8,7 @@
 | --- | --- |
 | Complex signal columns to compare (unreleased) | [`ComplexMatrix`](#compare-complex-signals) |
 | Two matrix views and a Threads pool | [Multiply in row tiles](../examples/tiles/README.md) (optional example on `main`) |
-| A square complex system with one or more loads (unreleased) | [`ComplexLu`](#solve-a-complex-network), one column per solve |
+| A square complex system with one or more loads (unreleased) | [`ComplexLu`](#solve-a-complex-network), one or more columns per solve |
 | As many equations as unknowns | `Lu` |
 | Several diagonals on either side or a need for row swaps in a band (`main` after `0.2.1`) | [`BandLu`](../API.md#general-bands) |
 | Three adjacent diagonals where a row exchange may be needed (`main` after `0.2.1`) | [`BandLu::from_tridiagonal`](../API.md#pivoted-tridiagonal-systems) |
@@ -92,6 +92,12 @@ the same admittance matrix for two sets of injected currents. Factor the
 matrix once with `ComplexLu::new(&network)`. For each current column,
 call `lu.solve(&currents)` to get the node voltages. Multiply the voltages
 by the original network matrix to check that they reproduce the currents.
+
+To solve both loads together, put the two current vectors in the columns
+of a 3 × 2 complex matrix and call `lu.solve_matrix(&currents)`. Column j
+of the result gives the voltages for load j. The [batch test](../tests/complex_many.rt)
+checks each real and imaginary component of the voltages and reconstructed
+currents to within 1e-12.
 
 The example also solves a system whose first pivot is purely imaginary.
 Its row order is `[2, 1, 0]`. Other solvers can choose different rows

@@ -103,6 +103,7 @@ shows how to reuse one factor for several inputs.
 | --- | --- |
 | `ComplexLu::new(&a)` | `Result<ComplexLu, Error>` for a square `ComplexMatrix`. A nonsquare input gives `Error::Shape`. |
 | `lu.solve(&b)` | `Result<ComplexMatrix, Error>` for one n × 1 complex column, including 0 × 1 at order zero. Other shapes give `Error::Shape`. A failed solve leaves the factor reusable. |
+| `lu.solve_matrix(&b)` | `Result<ComplexMatrix, Error>` for an n × p target. The result has the same shape, including n × 0 and 0 × p. A row mismatch gives `Error::Shape`. A nonfinite step in any column gives `Error::NonFinite` for the entire batch and leaves the factor reusable. |
 | `lu.permutation()` | A borrowed `&[usize]`. Entry i gives the original row now at factor row i. |
 | `lu.packed_real()`, `lu.packed_imag()` | Borrowed row-major `&[f64]` slices. The strict lower triangle stores L with its unit diagonal implicit. The diagonal and upper triangle store U. |
 
@@ -111,7 +112,7 @@ In each active column, the first remaining row maximizing
 their Euclidean magnitudes differ. A zero maximum gives `Error::Singular`.
 There is no near-zero tolerance. To check the factorization, compare LU
 with A reordered by `permutation()`. Pass the original right-hand side
-to `solve`, which applies the permutation internally.
+to `solve` or `solve_matrix`. Both apply the permutation internally.
 
 Updates round the complex product components before subtracting them.
 Forward substitution visits columns in increasing order and backward

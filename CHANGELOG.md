@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Solve several complex right-hand sides together with
+  [`ComplexLu::solve_matrix`](API.md#complex-lu), reusing one factorization.
+
 - Reuse an existing LU factorization to solve Aᵀx = b or AᵀX = B
   with [`Lu::solve_transpose` and `Lu::solve_transpose_matrix`](tests/transpose_solve.rt).
   Both have checked variants that reject nonfinite results.

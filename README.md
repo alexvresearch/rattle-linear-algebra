@@ -42,9 +42,10 @@ floats in [Rattle](https://github.com/anthropics/rattle).
   when the Schur form is upper triangular with a positive diagonal (unreleased)
 
 Every public function has a [proved contract](CONTRIBUTING.md#proof-coverage).
-It says exactly what the function returns and when it refuses its input.
-Results are rounded to 64 bits, and how near they are to the true answer is
-tested but not proved.
+Coverage varies by function. For example, the single-column complex LU
+contract specifies each rounded solution entry. The multi-column contract
+covers output dimensions and rejection of a wrong row count. Tests check
+numerical accuracy, including [both loads in a three-node network](tests/complex_many.rt).
 
 ## Quick start
 

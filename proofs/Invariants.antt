@@ -207,3 +207,10 @@ impl-ComplexLu-solve = record {
         (clu.rhs now.self.now.order now.target.now.real now.target.now.imag)) now.r now.s;
   };
 }
+
+abbrev pub impl-ComplexLu-solve_matrix : goal.impl-ComplexLu-solve_matrix-given {0}
+impl-ComplexLu-solve_matrix = record {
+  loop-j = λ now. record {
+    inside : now.j ≤ now.width;
+  };
+}

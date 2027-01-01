@@ -580,6 +580,44 @@ impl ComplexLu {
         ensures { result.now ≡ self.now.imag }
     { &self.imag }
 
+    /// Solve all columns with this factor. A failed column rejects the batch.
+    pub fn solve_matrix(&self, target: &ComplexMatrix) -> Result<ComplexMatrix, Error>
+        ensures shape {
+            (it : _) → result ≡ Ok it
+              → (it.real.height ≡ self.now.n) × (it.real.width ≡ target.now.real.width)
+        }
+        ensures wrong_rows {
+            clu.WrongRows target.now.real.height self.now.n result
+        }
+    {
+        let n = self.n;
+        let width = target.real.cols();
+        if target.real.rows() != n { return Err(Error::Shape); }
+        if width == 1 { return self.solve(target); }
+        if n == 0 || width == 0 {
+            return ComplexMatrix::new(Matrix::new(n, width, Vec::new())?, Matrix::new(n, width, Vec::new())?);
+        }
+
+        let real = MatrixView::new(&target.real);
+        let imag = MatrixView::new(&target.imag);
+        let mut r = Vec::with_capacity(target.real.data().len());
+        let mut s = Vec::with_capacity(target.imag.data().len());
+        let mut j = 0usize;
+        while j < width {
+            let a = real.slice(0, j, n, 1)?;
+            let b = imag.slice(0, j, n, 1)?;
+            let column = ComplexMatrix::new(a.to_matrix(), b.to_matrix())?;
+            let x = self.solve(&column)?;
+            r.extend_from_slice(x.real.data());
+            s.extend_from_slice(x.imag.data());
+            j += 1;
+        }
+        // Each solution is contiguous. Restore row-major order on both planes.
+        let rows_r = Matrix::new(width, n, r)?;
+        let rows_s = Matrix::new(width, n, s)?;
+        ComplexMatrix::new(rows_r.transpose(), rows_s.transpose())
+    }
+
     /// Solve one column. Forward updates visit increasing columns, backward
     /// updates decreasing ones. The factor is unchanged on every exit.
     pub fn solve(&self, target: &ComplexMatrix) -> Result<ComplexMatrix, Error>
