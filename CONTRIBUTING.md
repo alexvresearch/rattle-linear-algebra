@@ -35,15 +35,17 @@ The code is plain Rattle. No file uses the Rust dialect.
 Every public function has a proved contract. The proofs also rule out bad
 indices, integer overflow and panics in the library's own code.
 
-The [factors](factors/proofs/Invariants.antt),
+The [public library](proofs/Invariants.antt) and its eight production crates
+require termination proofs for every function. The public library includes
+matrix views, complex arithmetic and solves. The other proofs cover
+[factors](factors/proofs/Invariants.antt),
 [matrices](matrices/proofs/Invariants.antt),
 [pivots](pivots/proofs/Invariants.antt),
 [rotations](rotations/proofs/Invariants.antt),
 [squares](squares/proofs/Invariants.antt),
 [spectra](spectra/proofs/Invariants.antt),
 [singular](singular/proofs/Invariants.antt) and
-[single](single/proofs/Invariants.antt) crates require termination proofs
-for every function. Forward loops count the rows, columns or cells left
+[single](single/proofs/Invariants.antt). Forward loops count the rows, columns or cells left
 to process. Back substitution uses the descending row counter itself.
 A solve can still return an error, for example on a singular system.
 

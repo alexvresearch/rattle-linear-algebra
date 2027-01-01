@@ -18,11 +18,13 @@ from std.Bool use true
 
 abbrev pub impl-MatrixView-a-to_matrix : goal.impl-MatrixView-a-to_matrix-given {0}
 impl-MatrixView-a-to_matrix = record {
+  loop-i-measure = λ now. now.self.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.self.now.height;
     done : Filled now.self.now.width (λ value. value)
       (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left) now.i 0 now.out;
   };
+  loop-j-measure = λ now. now.self.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.self.now.width;
     done : Filled now.self.now.width (λ value. value)
@@ -32,6 +34,7 @@ impl-MatrixView-a-to_matrix = record {
 
 abbrev pub impl-MatrixView-a-row_product : goal.impl-MatrixView-a-row_product-given {0}
 impl-MatrixView-a-row_product = record {
+  loop-k-measure = λ now. now.self.width - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.self.now.width;
     done : now.sum ≡ tables.dotted (specs.grid now.self.now.matrix.now now.self.now.flipped now.self.now.top now.self.now.left now.i)
@@ -41,6 +44,7 @@ impl-MatrixView-a-row_product = record {
 
 abbrev pub impl-MatrixView-a-apply : goal.impl-MatrixView-a-apply-given {0}
 impl-MatrixView-a-apply = record {
+  loop-i-measure = λ now. now.self.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.self.now.height;
     long : length now.out ≡ now.i;
@@ -52,6 +56,7 @@ impl-MatrixView-a-apply = record {
 
 abbrev pub impl-MatrixView-a-product_cell : goal.impl-MatrixView-a-product_cell-given {0}
 impl-MatrixView-a-product_cell = record {
+  loop-k-measure = λ now. now.self.width - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.self.now.width;
     done : now.sum ≡ tables.product
@@ -63,6 +68,7 @@ impl-MatrixView-a-product_cell = record {
 
 abbrev pub impl-MatrixView-a-multiply : goal.impl-MatrixView-a-multiply-given {0}
 impl-MatrixView-a-multiply = record {
+  loop-i-measure = λ now. now.self.height - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.self.now.height;
     done : Filled now.other.now.width tables.number
@@ -71,6 +77,7 @@ impl-MatrixView-a-multiply = record {
         (specs.grid now.other.now.matrix.now now.other.now.flipped now.other.now.top now.other.now.left)
         now.self.now.width) now.i 0 now.out;
   };
+  loop-j-measure = λ now. now.other.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.other.now.width;
     done : Filled now.other.now.width tables.number
@@ -83,6 +90,7 @@ impl-MatrixView-a-multiply = record {
 
 abbrev pub impl-MatrixView-a-load_fit : goal.impl-MatrixView-a-load_fit-given {0}
 impl-MatrixView-a-load_fit = record {
+  loop-j-measure = λ now. now.self.width - now.j;
   loop-j = λ now. record {
     long : length now.line.old ≡ now.self.now.width + 1;
     inside : now.j ≤ now.self.now.width;
@@ -93,6 +101,7 @@ impl-MatrixView-a-load_fit = record {
 
 abbrev pub impl-MatrixView-a-least_squares : goal.impl-MatrixView-a-least_squares-given {0}
 impl-MatrixView-a-least_squares = record {
+  loop-i-measure = λ now. now.self.height - now.i;
   loop-i = λ now. record {
     size : now.upper.size ≡ now.self.now.width;
     line : length now.line ≡ now.self.now.width + 1;
@@ -107,6 +116,7 @@ impl-MatrixView-a-least_squares = record {
 
 abbrev pub finite_plane : goal.finite_plane-given {0}
 finite_plane = record {
+  loop-k-measure = λ now. length now.cells - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ length now.cells.now;
     done : (k : ℕ) → k < now.k → is_finite (tables.item now.cells.now k) ≡ true;
@@ -115,6 +125,7 @@ finite_plane = record {
 
 abbrev pub cx_pivot : goal.cx_pivot-given {0}
 cx_pivot = record {
+  loop-i-measure = λ now. now.n - now.i;
   loop-i = λ now. record {
     inside : (now.k ≤ now.i) × (now.i ≤ now.n);
     valid : (now.k ≤ now.best) × (now.best < now.n);
@@ -124,6 +135,7 @@ cx_pivot = record {
 
 abbrev pub cx_exchange : goal.cx_exchange-given {0}
 cx_exchange = record {
+  loop-j-measure = λ now. now.n - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.n;
     long : length now.cells.old ≡ now.n * now.n;
@@ -135,12 +147,14 @@ cx_exchange = record {
 
 abbrev pub cx_clear : goal.cx_clear-given {0}
 cx_clear = record {
+  loop-i-measure = λ now. now.n - now.i;
   loop-i = λ now. record {
     inside : (now.k < now.i) × (now.i ≤ now.n);
     long : (length now.r.old ≡ now.n * now.n) × (length now.s.old ≡ now.n * now.n);
     done : (i j : ℕ) → i < now.n → j < now.n →
       clu.cells now.n now.r.old now.s.old i j ≡ clu.reduced (clu.cells now.n now.args.r.old now.args.s.old) now.k now.i i j;
   };
+  loop-j-measure = λ now. now.n - now.j;
   loop-j = λ now. record {
     inside : (now.k < now.j) × (now.j ≤ now.n);
     long : (length now.r.old ≡ now.n * now.n) × (length now.s.old ≡ now.n * now.n);
@@ -153,11 +167,13 @@ cx_clear = record {
 
 abbrev pub impl-ComplexLu-new : goal.impl-ComplexLu-new-given {0}
 impl-ComplexLu-new = record {
+  loop-i-measure = λ now. now.n - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.n;
     long : length now.order ≡ now.i;
     done : (i : ℕ) → i < now.i → perm.place now.order i ≡ i;
   };
+  loop-k-measure = λ now. now.n - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.n;
     long : (length now.r ≡ now.n * now.n) × (length now.s ≡ now.n * now.n);
@@ -171,6 +187,7 @@ impl-ComplexLu-new = record {
 
 abbrev pub impl-ComplexLu-update : goal.impl-ComplexLu-update-given {0}
 impl-ComplexLu-update = record {
+  loop-i-measure = λ now. now.end - now.i;
   loop-i = λ now. record {
     inside : (now.start ≤ now.i) × (now.i ≤ now.end);
     long : (length now.r.old ≡ now.self.now.n) × (length now.s.old ≡ now.self.now.n);
@@ -182,12 +199,14 @@ impl-ComplexLu-update = record {
 
 abbrev pub impl-ComplexLu-solve : goal.impl-ComplexLu-solve-given {0}
 impl-ComplexLu-solve = record {
+  loop-i-measure = λ now. now.n - now.i;
   loop-i = λ now. record {
     inside : now.i ≤ now.n;
     long : (length now.r ≡ now.i) × (length now.s ≡ now.i);
     done : clu.Agrees now.i (clu.rhs now.self.now.order now.target.now.real now.target.now.imag) now.r now.s;
     finite : checked.Finite now.r × checked.Finite now.s;
   };
+  loop-k-measure = λ now. now.n - now.k;
   loop-k = λ now. record {
     inside : now.k ≤ now.n;
     long : (length now.r ≡ now.n) × (length now.s ≡ now.n);
@@ -197,6 +216,7 @@ impl-ComplexLu-solve = record {
     done : clu.Agrees now.n (clu.forward (clu.cells now.n now.self.now.real now.self.now.imag) now.k
         (clu.rhs now.self.now.order now.target.now.real now.target.now.imag)) now.r now.s;
   };
+  loop-left-measure = λ now. now.left;
   loop-left = λ now. record {
     inside : now.left ≤ now.n;
     long : (length now.r ≡ now.n) × (length now.s ≡ now.n);
@@ -210,6 +230,7 @@ impl-ComplexLu-solve = record {
 
 abbrev pub impl-ComplexLu-solve_matrix : goal.impl-ComplexLu-solve_matrix-given {0}
 impl-ComplexLu-solve_matrix = record {
+  loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.width;
   };
