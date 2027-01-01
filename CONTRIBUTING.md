@@ -38,7 +38,8 @@ indices, integer overflow and panics in the library's own code.
 The [matrices](matrices/proofs/Invariants.antt),
 [pivots](pivots/proofs/Invariants.antt),
 [rotations](rotations/proofs/Invariants.antt),
-[squares](squares/proofs/Invariants.antt) and
+[squares](squares/proofs/Invariants.antt),
+[spectra](spectra/proofs/Invariants.antt) and
 [single](single/proofs/Invariants.antt) crates require termination proofs
 for every function. Forward loops count the rows, columns or cells left
 to process. Back substitution uses the descending row counter itself.
