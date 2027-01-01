@@ -1,0 +1,120 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Sylvester {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.Sylvester as s
+use Rattle.matrices.specs as t
+use Rattle.linear_algebra.specs.FullPivot as full
+use Rattle.factors.specs as checked
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read, longer-by
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Err, Ok
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleIeee.Float use binary64
+from RattleIeee.Arithmetic use add, div
+from native.List use length, length-append
+from std.List use List, []
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-append)
+
+pub sylvester_pick-returns-then-keep : goal.sylvester_pick-returns-then-keep-goal
+sylvester_pick-returns-then-keep known =
+    sym (ap (λ flag. s.pick flag known.args.x) known.if-keep.is)
+
+pub sylvester_pick-returns : goal.sylvester_pick-returns-goal
+sylvester_pick-returns known =
+    sym (ap (λ flag. s.pick flag known.args.x) known.if-keep.is)
+
+pub sylvester_coefficient-returns : goal.sylvester_coefficient-returns-goal
+sylvester_coefficient-returns known =
+    known.plain.ensures.value
+      ∙ ap₂ (add binary64)
+          (ap₂ (div binary64)
+            (known.as_number-left.ensures.value ∙ ap t.number known.sylvester_pick-first.ensures.value)
+            known.as_number-divisor.ensures.value)
+          (ap₂ (div binary64)
+            (known.as_number-right.ensures.value ∙ ap t.number known.sylvester_pick-second.ensures.value)
+            known.as_number-divisor.ensures.value)
+
+pub sylvester_divided-loop-k-preserved : goal.sylvester_divided-loop-k-preserved-goal
+sylvester_divided-loop-k-preserved known =
+    let a = known.args in
+    let cells = a.cells.now in
+    let k = known.loop-k.k in
+    let old = known.loop-k.invariant in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let cell = sym (read cells k known.element-cells.value t.nought known.element-cells.is) in
+    let value = known.full_quotient-divided.ensures.value
+        ∙ ap (λ x. full.ratio (t.number x) (t.number a.scale)) cell in
+    let more = longer-by t.nought (λ l x. t.number x ≡ full.ratio (t.number (t.item cells l)) (t.number a.scale)) known.loop-k.out
+        known.borrow-push.new known.full_quotient-divided.result k known.k.result known.k.is
+        known.push.ensures.value old.long old.done value in
+    record { inside = omega; long = more.0; done = more.1; }
+
+pub sylvester_line-loop-k-preserved : goal.sylvester_line-loop-k-preserved-goal
+sylvester_line-loop-k-preserved known =
+    let a = known.args in
+    let cells = a.cells.now in
+    let k = known.loop-k.k in
+    let old = known.loop-k.invariant in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let value = sym (read cells (a.i * a.n + k) known.element-cells.value t.nought known.element-cells.is) in
+    let more = longer-by t.nought (λ l x. x ≡ t.item cells (a.i * a.n + l)) known.loop-k.out
+        known.borrow-push.new known.element-cells.value k known.k.result known.k.is
+        known.push.ensures.value old.long old.done value in
+    record { inside = omega only (known.loop-k-test.is, next); long = more.0; done = more.1; }
+
+pub sylvester_turn-returns-clause-turned : goal.sylvester_turn-returns-clause-turned-goal
+sylvester_turn-returns-clause-turned known it is =
+    let left = known.args.left.now in
+    let middle = known.args.middle.now in
+    let right = known.args.right.now in
+    let half = known.in_ok-half.field-0 in
+    let out = known.in_ok-out.field-0 in
+    let built : s.Turned left middle right out =
+        ( half
+        , known.multiply-half.ensures.cells half known.in_ok-half.is
+        , known.multiply-out.ensures.cells out known.in_ok-out.is ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ half ≡ half
+        | Ok z ↦ s.Turned left middle right z
+        ]) is built
+
+pub sylvester_checked-returns-clause-solved : goal.sylvester_checked-returns-clause-solved-goal
+sylvester_checked-returns-clause-solved known it is =
+    let x = known.args.x in
+    let m = known.args.m in
+    let n = known.args.n in
+    let height : known.rows-height.result ≡ x.height = known.rows-height.ensures.value in
+    let width : known.cols-width.result ≡ x.width = known.cols-width.ensures.value in
+    let finite = subst checked.Finite known.data-cells.ensures.value
+        (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let built : s.Bounded m n x =
+        ( omega only (known.if-height-m.is, height)
+        , omega only (known.if-width-n.is, width)
+        , finite ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ m ≡ m
+        | Ok z ↦ s.Bounded m n z
+        ]) is built
+
+pub solve_sylvester-returns-clause-solved : goal.solve_sylvester-returns-clause-solved-goal
+solve_sylvester-returns-clause-solved known it is =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let c = known.args.c.now in
+    let ar : known.rows-ar.result ≡ a.height = known.rows-ar.ensures.value in
+    let ac : known.cols-ac.result ≡ a.width = known.cols-ac.ensures.value in
+    let br : known.rows-br.result ≡ b.height = known.rows-br.ensures.value in
+    let bc : known.cols-bc.result ≡ b.width = known.cols-bc.ensures.value in
+    let cr : known.rows-cr.result ≡ c.height = known.rows-cr.ensures.value in
+    let cc : known.cols-cc.result ≡ c.width = known.cols-cc.ensures.value in
+    let shape = known.sylvester_shapes-shaped.ensures.yes known.if-not-shaped.is in
+    let answer = known.sylvester_checked-done.ensures.solved it is in
+    ( omega only (shape.0, ar, ac)
+    , omega only (shape.1, br, bc)
+    , omega only (shape.2, cr, ar)
+    , omega only (shape.3, shape.1, cc, br, bc)
+    , omega only (answer.0, shape.2, cr)
+    , omega only (answer.1, shape.3, cc)
+    , answer.2 )

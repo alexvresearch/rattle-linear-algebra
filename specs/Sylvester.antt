@@ -1,0 +1,31 @@
+-- The scaled block solver for A X + X B = C. Every operation is the rounded
+-- 64-bit one. Nothing here says how near a computed solution is to the real one.
+mod Sylvester where
+use Rattle.matrices.specs as t
+use Rattle.factors.specs as checked
+from Rattle.matrices.types use Matrix
+from Prim.Native.Nat use ℕ
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Arithmetic use add, div
+from std.Bool use Bool, cond
+from std.Path use ◌≡◌
+
+abbrev pub pick : Bool → Float → Float
+pick keep x = cond keep x t.nought
+
+-- Divide each part by the scale, then add.
+abbrev pub coefficient : Float → Float → Bool → Bool → Float → Float
+coefficient across down same_column same_row scale =
+    add binary64
+      (div binary64 (t.number (pick same_column across)) scale)
+      (div binary64 (t.number (pick same_row down)) scale)
+
+-- The product (left middle) right, with the intermediate matrix.
+abbrev pub Turned : Matrix → Matrix → Matrix → Matrix → Type 0
+Turned left middle right out =
+    (half : Matrix)
+      × t.Holds left.height middle.width t.number (t.product (t.cell left) (t.cell middle) left.width) half
+      × t.Holds half.height right.width t.number (t.product (t.cell half) (t.cell right) half.width) out
+
+abbrev pub Bounded : ℕ → ℕ → Matrix → Type 0
+Bounded m n out = (out.height ≡ m) × (out.width ≡ n) × checked.Finite out.values

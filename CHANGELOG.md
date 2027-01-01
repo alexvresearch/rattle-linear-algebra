@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Solve a [real Sylvester equation](API.md#real-sylvester-equation)
+  in Schur blocks with up to four unknowns per local solve.
+
 - Factor a real matrix of any shape with [column-pivoted QR](API.md#column-pivoted-qr)
   to look at its numerical rank.
 

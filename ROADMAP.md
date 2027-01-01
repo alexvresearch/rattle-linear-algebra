@@ -21,6 +21,7 @@ under Rosetta on an Apple M4 Pro.
 | Singular values | [Values and rank without vectors](API.md#singular-values), or full factors for condition number and pseudo-inverse | The [500 × 500 comparison](benches/README.md) took 4.0 times as long as NumPy. The [rectangular speedup](benches/rectangular.md) applies to some tall and wide inputs. |
 | [Hessenberg reduction](API.md#hessenberg-reduction) | Upper Hessenberg form and the orthogonal change of basis for any real square matrix | Stores both factors as dense matrices. |
 | [Bounded nonsymmetric eigenvalues](API.md#bounded-nonsymmetric-eigenvalues) | Real and complex roots by single- or double-shift QR with a caller-supplied sweep cap | Single shifts can stall. |
+| [Real Sylvester equation](API.md#real-sylvester-equation) | Solve `A X + X B = C` for rectangular X using real Schur blocks | Near cancellation can amplify rounding. No complex input or condition estimate yet. |
 | [Real Schur form](API.md#real-schur-form) | `A ≈ Z T Zᵀ` for a real square matrix, with an orthogonal basis and standard 2 × 2 blocks | No reordering and no eigenvectors yet. |
 | [Isolated Hessenberg blocks](API.md#isolated-hessenberg-blocks) | Real or complex eigenvalues of arbitrary isolated 1 × 1 and 2 × 2 blocks | Larger active blocks return `NoConvergence`. |
 | [Real Schur eigenvalues](API.md#real-schur-eigenvalues) | Real values and conjugate pairs in block order | Requires a matrix already in standard real Schur form. |

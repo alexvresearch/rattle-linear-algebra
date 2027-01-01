@@ -53,6 +53,7 @@ case "${1-example}" in
         compile tests/full_pivot.rt "$1"
         compile tests/expert_solve.rt "$1"
         compile tests/pivoted_qr.rt "$1"
+        compile tests/sylvester.rt "$1"
         compile tests/toeplitz.rt "$1"
         compile tests/hermitian.rt "$1"
         compile pivots/tests/exponential.rt "$1"

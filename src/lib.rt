@@ -27,6 +27,7 @@ ghost { use Rattle.linear_algebra.specs.Toeplitz as toe };
 ghost { use Rattle.linear_algebra.specs.FullPivot as full };
 ghost { use Rattle.linear_algebra.specs.Expert as expert };
 ghost { use Rattle.linear_algebra.specs.PivotedQr as cpqr };
+ghost { use Rattle.linear_algebra.specs.Sylvester as syl };
 ghost { from Rattle.matrices.specs.Cells use Filled };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { use Rattle.pivots.specs as perm };
@@ -2046,4 +2047,332 @@ impl ComplexLu {
             i += 1;
         }
     }
+}
+
+/// Solve `A X + X B = C` for real square `A` and `B`. If `A` is `m` by `m` and
+/// `B` is `n` by `n`, then `C` and `X` are `m` by `n`.
+///
+/// Both coefficients are reduced with `Schur::new`, each with at most `budget`
+/// sweeps. The transformed equation is solved block by block, from the bottom
+/// row up and from the left column right. Each block has at most four unknowns.
+/// Each local system is scaled by its largest coefficient before LU.
+/// If a sum overflows, scale the individual terms first instead.
+///
+/// Incompatible shapes give `Error::Shape`. A non-finite input, or an overflow
+/// in a transform, a right side or a solution, gives `Error::NonFinite`. A
+/// local system with no nonzero coefficient or a computed zero pivot gives
+/// `Error::Singular`. Only an exact zero counts, so an equation in which an
+/// eigenvalue of `A` nearly cancels one of `B` can return an inaccurate answer.
+/// `Error::NoConvergence` from either Schur reduction is passed on.
+pub fn solve_sylvester(a: &Matrix, b: &Matrix, c: &Matrix, budget: usize) -> Result<Matrix, Error>
+    ensures solved {
+        (it : _) → result ≡ Ok it
+          → (a.now.height ≡ a.now.width) × (b.now.height ≡ b.now.width)
+            × (c.now.height ≡ a.now.height) × (c.now.width ≡ b.now.height)
+            × (it.height ≡ c.now.height) × (it.width ≡ c.now.width)
+            × checked.Finite it.values
+    }
+{
+    let ar = a.rows();
+    let ac = a.cols();
+    let br = b.rows();
+    let bc = b.cols();
+    let cr = c.rows();
+    let cc = c.cols();
+    let shaped = sylvester_shapes(ar, ac, br, bc, cr, cc);
+    if !shaped {
+        return Err(Error::Shape);
+    }
+    if !finite_plane(c.data()) {
+        return Err(Error::NonFinite);
+    }
+    let left = Schur::new(a, budget)?;
+    let right = Schur::new(b, budget)?;
+    let undo = left.z().transpose();
+    let target = sylvester_turn(&undo, c, right.z())?;
+    let y = sylvester_sweep(left.t(), right.t(), &target)?;
+    let back = right.z().transpose();
+    let x = sylvester_turn(left.z(), &y, &back)?;
+    let done = sylvester_checked(x, ar, bc);
+    done
+}
+
+/// Both coefficients are square and the right side matches them.
+fn sylvester_shapes(ar: usize, ac: usize, br: usize, bc: usize, cr: usize, cc: usize) -> bool
+    ensures yes { result ≡ true → (ar ≡ ac) × (br ≡ bc) × (cr ≡ ar) × (cc ≡ bc) }
+{
+    if ar != ac {
+        return false;
+    }
+    if br != bc {
+        return false;
+    }
+    if cr != ar {
+        return false;
+    }
+    if cc != bc {
+        return false;
+    }
+    true
+}
+
+/// Accept a finite answer of the expected size.
+fn sylvester_checked(x: Matrix, m: usize, n: usize) -> Result<Matrix, Error>
+    ensures solved { (it : _) → result ≡ Ok it → syl.Bounded m n it }
+{
+    let height = x.rows();
+    if height != m {
+        return Err(Error::Shape);
+    }
+    let width = x.cols();
+    if width != n {
+        return Err(Error::Shape);
+    }
+    let cells = x.data();
+    if !finite_plane(cells) {
+        return Err(Error::NonFinite);
+    }
+    Ok(x)
+}
+
+/// The product `(left middle) right`, used for both changes of basis.
+fn sylvester_turn(left: &Matrix, middle: &Matrix, right: &Matrix) -> Result<Matrix, Error>
+    ensures turned { (it : _) → result ≡ Ok it → syl.Turned left.now middle.now right.now it }
+{
+    let half = left.multiply(middle)?;
+    let out = half.multiply(right)?;
+    Ok(out)
+}
+
+/// Solve `T Y + Y S = F` for upper quasi-triangular `T` and `S`. Cells of `Y`
+/// that are still unknown hold zero, so each right side can use whole rows and
+/// columns.
+fn sylvester_sweep(t: &Matrix, s: &Matrix, f: &Matrix) -> Result<Matrix, Error> {
+    let m = f.rows();
+    let n = f.cols();
+    if t.rows() != m {
+        return Err(Error::Shape);
+    }
+    if t.cols() != m {
+        return Err(Error::Shape);
+    }
+    if s.rows() != n {
+        return Err(Error::Shape);
+    }
+    if s.cols() != n {
+        return Err(Error::Shape);
+    }
+    if !finite_plane(f.data()) {
+        return Err(Error::NonFinite);
+    }
+    // Row `j` of the transpose is column `j` of `S`.
+    let st = s.transpose();
+    let zeros = f.scale(0.0);
+    let mut y = zeros.data().to_vec();
+    let r = t.data();
+    let columns = st.data();
+    let target = f.data();
+
+    let mut done = 0usize;
+    while done < m {
+        let i = m - 1 - done;
+        // The lower row of a pair is solved together with the upper one.
+        let mut lower = false;
+        if i > 0 {
+            lower = cpqr_cell(r, m, m, i, i - 1) != 0.0;
+        }
+        if !lower {
+            let mut i_end = i + 1;
+            if i_end < m {
+                if cpqr_cell(r, m, m, i_end, i) != 0.0 {
+                    i_end += 1;
+                }
+            }
+            let mut j = 0usize;
+            while j < n {
+                let mut second = false;
+                if j > 0 {
+                    second = cpqr_cell(columns, n, n, j - 1, j) != 0.0;
+                }
+                if !second {
+                    let mut j_end = j + 1;
+                    if j_end < n {
+                        if cpqr_cell(columns, n, n, j, j_end) != 0.0 {
+                            j_end += 1;
+                        }
+                    }
+                    let answer = sylvester_block(target, r, columns, &y, m, n, i, i_end, j, j_end)?;
+                    let mut k = 0usize;
+                    let mut u = i;
+                    while u < i_end {
+                        let mut w = j;
+                        while w < j_end {
+                            if k >= answer.len() {
+                                return Err(Error::Shape);
+                            }
+                            cpqr_put(&mut y, m, n, u, w, answer[k]);
+                            k += 1;
+                            w += 1;
+                        }
+                        u += 1;
+                    }
+                }
+                j += 1;
+            }
+        }
+        done += 1;
+    }
+    Matrix::new(m, n, y)
+}
+
+/// Solve the block in rows `i..i_end` and columns `j..j_end`. Unknowns and
+/// equations are both numbered row by row within the block.
+fn sylvester_block(
+    f: &[f64], r: &[f64], st: &[f64], y: &[f64], m: usize, n: usize, i: usize, i_end: usize, j: usize, j_end: usize,
+) -> Result<Vec<f64>, Error>
+    requires table {
+        (length f.now ≡ m * n) × (length r.now ≡ m * m) × (length st.now ≡ n * n) × (length y.now ≡ m * n)
+    }
+    requires inside { (i_end ≤ m) × (j_end ≤ n) }
+{
+    // Keep a fallback scale for sums that overflow before normalization.
+    let mut entries = Vec::new();
+    let mut u = i;
+    while u < i_end {
+        let mut v = i;
+        while v < i_end {
+            entries.push(cpqr_cell(r, m, m, u, v));
+            v += 1;
+        }
+        u += 1;
+    }
+    let mut w = j;
+    while w < j_end {
+        let mut z = j;
+        while z < j_end {
+            entries.push(cpqr_cell(st, n, n, w, z));
+            z += 1;
+        }
+        w += 1;
+    }
+    let mut scale = expert_peak(&entries);
+    if !full_nonzero(scale) {
+        return Err(Error::Singular);
+    }
+
+    let mut coefficients = Vec::new();
+    let mut unscaled = Vec::new();
+    let mut rhs = Vec::new();
+    let mut u = i;
+    while u < i_end {
+        let mut w = j;
+        while w < j_end {
+            let value = sylvester_rhs(f, r, st, y, m, n, u, w);
+            rhs.push(value);
+            let mut v = i;
+            while v < i_end {
+                let mut z = j;
+                while z < j_end {
+                    let across = cpqr_cell(r, m, m, u, v);
+                    let down = cpqr_cell(st, n, n, w, z);
+                    unscaled.push(sylvester_coefficient(across, down, w == z, u == v, 1.0));
+                    coefficients.push(sylvester_coefficient(across, down, w == z, u == v, scale));
+                    z += 1;
+                }
+                v += 1;
+            }
+            w += 1;
+        }
+        u += 1;
+    }
+    // Preserve cancellation in T[u,u] + S[w,w]. Dividing first can lose
+    // the difference, even when the local system is well conditioned.
+    if finite_plane(&unscaled) {
+        scale = expert_peak(&unscaled);
+        if !full_nonzero(scale) {
+            return Err(Error::Singular);
+        }
+        coefficients = sylvester_divided(&unscaled, scale);
+    }
+    let rhs = sylvester_divided(&rhs, scale);
+    if !finite_plane(&rhs) {
+        return Err(Error::NonFinite);
+    }
+    let size = rhs.len();
+    let local = Matrix::new(size, size, coefficients)?;
+    let factor = Lu::new(&local)?;
+    factor.solve_finite(&rhs)
+}
+
+fn sylvester_divided(cells: &[f64], scale: f64) -> Vec<f64>
+    ensures long { length result ≡ length cells.now }
+    ensures values {
+        (k : ℕ) → k < length cells.now → tables.number (tables.item result k)
+          ≡ full.ratio (tables.number (tables.item cells.now k)) (tables.number scale)
+    }
+{
+    let mut out = Vec::with_capacity(cells.len());
+    let mut k = 0usize;
+    while k < cells.len() {
+        let divided = full_quotient(cells[k], scale);
+        out.push(divided);
+        k += 1;
+    }
+    out
+}
+
+fn sylvester_pick(x: f64, keep: bool) -> f64
+    ensures { result ≡ syl.pick keep x }
+{
+    if keep {
+        return x;
+    }
+    0.0
+}
+
+/// One scaled coefficient. `across` is the entry of `T`, which counts when the
+/// columns agree. `down` is the entry of `S`, which counts when the rows agree.
+/// A unit scale gives the raw sum. The fallback scale bounds both terms.
+fn sylvester_coefficient(across: f64, down: f64, same_column: bool, same_row: bool, scale: f64) -> f64
+    ensures {
+        tables.number result
+          ≡ syl.coefficient across down same_column same_row (tables.number scale)
+    }
+{
+    let first = sylvester_pick(across, same_column);
+    let second = sylvester_pick(down, same_row);
+    let left = as_number(first);
+    let right = as_number(second);
+    let divisor = as_number(scale);
+    plain(left / divisor + right / divisor)
+}
+
+/// Row `i` of a table with `n` columns.
+fn sylvester_line(cells: &[f64], m: usize, n: usize, i: usize) -> Vec<f64>
+    requires table { length cells.now ≡ m * n }
+    requires inside { i < m }
+    ensures long { length result ≡ n }
+    ensures cells { (k : ℕ) → k < n → tables.item result k ≡ tables.item cells.now (i * n + k) }
+{
+    let mut out = Vec::with_capacity(n);
+    let mut k = 0usize;
+    while k < n {
+        out.push(cells[i * n + k]);
+        k += 1;
+    }
+    out
+}
+
+/// `F[u,w]` less row `u` of `T Y`, then less row `u` of `Y S`.
+fn sylvester_rhs(f: &[f64], r: &[f64], st: &[f64], y: &[f64], m: usize, n: usize, u: usize, w: usize) -> f64
+    requires table {
+        (length f.now ≡ m * n) × (length r.now ≡ m * m) × (length st.now ≡ n * n) × (length y.now ≡ m * n)
+    }
+    requires inside { (u < m) × (w < n) }
+{
+    let column = expert_column(y, m, n, w);
+    let line = sylvester_line(y, m, n, u);
+    let start = cpqr_cell(f, m, n, u, w);
+    let above = expert_residual(r, &column, m, u, start);
+    expert_residual(st, &line, n, w, above)
 }

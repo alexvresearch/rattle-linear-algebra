@@ -33,6 +33,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
 | main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
 | main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
+| Unreleased | [Real Sylvester equation](#real-sylvester-equation) | `solve_sylvester` |
 | Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form), [order two](#square-root-at-order-two) and [order three](#square-root-at-order-three) | `Schur` |
 | Unreleased | [Logarithm near the identity](#logarithm-near-the-identity) | `Schur` |
 | Unreleased | [Two-state logarithm](#two-state-logarithm) | `Schur::log_2x2` |
@@ -1125,6 +1126,43 @@ subdiagonal entries give `NoConvergence`, even if one is very small.
 A nonfinite computed root gives `NonFinite`. No partial result is returned.
 The check takes O(n²) time with O(n) output space. It performs no QR
 steps and cannot split larger active blocks.
+
+## Real Sylvester equation
+
+Use `solve_sylvester(&a, &b, &c, budget)` to solve `A X + X B = C` over the
+reals. If A and B are square of orders m and n, C and X have m rows and
+n columns. The sweep limit applies independently to each Schur reduction.
+A zero budget works when the factors already have standard Schur form.
+
+```rust
+use linear_algebra::{solve_sylvester, Matrix};
+
+let a = Matrix::new(2, 2, vec![1., 0., 0., 2.]).unwrap();
+let b = Matrix::new(1, 1, vec![3.]).unwrap();
+let c = Matrix::new(2, 1, vec![8., 15.]).unwrap();
+let x = solve_sylvester(&a, &b, &c, 0).unwrap();
+assert_eq!(x.data(), &[2., 3.]);
+```
+
+The solver transforms C into the two Schur bases. It visits block rows
+from bottom to top and block columns from left to right. Each local LU
+solve has at most four unknowns. The sweep costs O(mn(m + n)) arithmetic
+operations and avoids forming a matrix of order mn. The two Schur
+reductions have separate costs.
+
+Each block adds the diagonal terms before scaling to preserve cancellation.
+If a sum overflows, the solver scales the terms first. Other operations,
+including the changes of basis, can still overflow. Shape errors precede
+value checks. Nonfinite values, failure of a Schur iteration and a zero
+local pivot can return `NonFinite`, `NoConvergence` or `Singular`.
+
+A unique solution requires that no eigenvalue of A cancels an eigenvalue
+of B. Nearly cancelling eigenvalues can amplify roundoff. Check the
+residual against the original matrices. The result contract guarantees
+compatible dimensions and finite entries on success. Local contracts
+describe rounded arithmetic. The [tests](tests/sylvester.rt) exercise
+numerical recovery, scaling, singularity and nonconvergence. Accuracy
+and conditioning remain numerical checks.
 
 ## Real Schur eigenvalues
 

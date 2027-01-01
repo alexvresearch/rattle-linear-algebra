@@ -615,6 +615,108 @@ solve_expert = record {
   };
 }
 
+-- The table y keeps its m by n length through all four loops. Row and column
+-- block ends stay within the table.
+abbrev pub sylvester_sweep : goal.sylvester_sweep-given {0}
+sylvester_sweep = record {
+  loop-done-measure = λ now. now.m - now.done;
+  loop-done = λ now. record {
+    inside : now.done ≤ now.m;
+    long : length now.y ≡ now.m * now.n;
+  };
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    long : length now.y ≡ now.m * now.n;
+    row : now.i < now.m;
+    rows : now.i_end ≤ now.m;
+  };
+  loop-u-measure = λ now. now.i_end - now.u;
+  loop-u = λ now. record {
+    begun : now.i ≤ now.u;
+    long : length now.y ≡ now.m * now.n;
+    rows : now.i_end ≤ now.m;
+    columns : now.j_end ≤ now.n;
+  };
+  loop-w-measure = λ now. now.j_end - now.w;
+  loop-w = λ now. record {
+    begun : now.j ≤ now.w;
+    long : length now.y ≡ now.m * now.n;
+    row : now.u < now.m;
+    rows : now.i_end ≤ now.m;
+    columns : now.j_end ≤ now.n;
+  };
+}
+
+-- The first four loops gather the diagonal blocks. The last four build the
+-- local system. A start may lie past its end, so only lower bounds are kept
+-- for the running coordinate of each loop.
+abbrev pub sylvester_block : goal.sylvester_block-given {0}
+sylvester_block = record {
+  loop-u-measure = λ now. now.i_end - now.u;
+  loop-u = λ now. record {
+    begun : now.i ≤ now.u;
+  };
+  loop-v-measure = λ now. now.i_end - now.v;
+  loop-v = λ now. record {
+    begun : now.i ≤ now.v;
+    row : now.u < now.m;
+  };
+  loop-w-measure = λ now. now.j_end - now.w;
+  loop-w = λ now. record {
+    begun : now.j ≤ now.w;
+  };
+  loop-z-measure = λ now. now.j_end - now.z;
+  loop-z = λ now. record {
+    begun : now.j ≤ now.z;
+    column : now.w < now.n;
+  };
+  loop-u-2-measure = λ now. now.i_end - now.u;
+  loop-u-2 = λ now. record {
+    begun : now.i ≤ now.u;
+  };
+  loop-w-2-measure = λ now. now.j_end - now.w;
+  loop-w-2 = λ now. record {
+    begun : now.j ≤ now.w;
+    row : now.u < now.m;
+  };
+  loop-v-2-measure = λ now. now.i_end - now.v;
+  loop-v-2 = λ now. record {
+    begun : now.i ≤ now.v;
+    row : now.u < now.m;
+    column : now.w < now.n;
+  };
+  loop-z-2-measure = λ now. now.j_end - now.z;
+  loop-z-2 = λ now. record {
+    begun : now.j ≤ now.z;
+    row : now.u < now.m;
+    column : now.w < now.n;
+    across : now.v < now.m;
+  };
+}
+
+abbrev pub sylvester_divided : goal.sylvester_divided-given {0}
+sylvester_divided = record {
+  loop-k-measure = λ now. length now.cells - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.cells.now;
+    long : length now.out ≡ now.k;
+    done : (l : ℕ) → l < now.k → tables.number (tables.item now.out l)
+      ≡ full.ratio (tables.number (tables.item now.cells.now l)) (tables.number now.scale);
+  };
+}
+
+abbrev pub sylvester_line : goal.sylvester_line-given {0}
+sylvester_line = record {
+  loop-k-measure = λ now. now.n - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    long : length now.out ≡ now.k;
+    done : (l : ℕ) → l < now.k
+      → tables.item now.out l ≡ tables.item now.cells.now (now.i * now.n + l);
+  };
+}
+
 abbrev pub cx_rest : goal.cx_rest-given {0}
 cx_rest = record {
   loop-k-measure = λ now. now.j - now.k;
