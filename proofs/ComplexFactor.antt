@@ -32,7 +32,7 @@ read list i x default at =
 pub seen : {A : Type 0} (list now : List A) (i : ℕ) (x default : A) → now ≡ list → get_elem? now i ≡ Some x → get_or list i default ≡ x
 seen list now i x default same at = read list i x default (ap (λ it. get_elem? it i) (sym same) ∙ at)
 
-last-or : (k i : ℕ) → k < suc i → (k < i) ⊎ (k ≡ i)
+pub last-or : (k i : ℕ) → k < suc i → (k < i) ⊎ (k ≡ i)
 last-or k i less = omega only less
 
 pub same-or : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
@@ -44,10 +44,10 @@ same-or a b = elim (order-of a b) [
       ]
   ]
 
-yes : {A : Type 0} (test : Bool) (a b : A) → test ≡ true → cond test a b ≡ a
+pub yes : {A : Type 0} (test : Bool) (a b : A) → test ≡ true → cond test a b ≡ a
 yes test a b is = ap (λ it. cond it a b) is
 
-no : {A : Type 0} (test : Bool) (a b : A) → test ≡ false → cond test a b ≡ b
+pub no : {A : Type 0} (test : Bool) (a b : A) → test ≡ false → cond test a b ≡ b
 no test a b is = ap (λ it. cond it a b) is
 
 is-same : (a b : ℕ) → a ≡ b → eqb a b ≡ true
@@ -56,7 +56,7 @@ is-same a b same = (eqb-eq-true_iff a b).1 same
 not-same : (a b : ℕ) → a ≢ b → eqb a b ≡ false
 not-same a b differ = (eqb-eq-false_iff a b).1 differ
 
-finite-number : (x : Float) → is_finite (number x) ≡ is_finite x
+pub finite-number : (x : Float) → is_finite (number x) ≡ is_finite x
 finite-number (fin _ _ _) = refl
 finite-number (inf _) = refl
 finite-number (nan _ _ _) = refl
@@ -64,7 +64,7 @@ finite-number (nan _ _ _) = refl
 next-row : (k w : ℕ) → suc k * w ≡ k * w + w
 next-row k w = grind
 
-longer-by : {A : Type 0} (default : A) (Is : ℕ → A → Type 0) (list new : List A) (x : A) (k k-new : ℕ) → k-new ≡ k + 1 → new ≡ list ++ x ∷ []
+pub longer-by : {A : Type 0} (default : A) (Is : ℕ → A → Type 0) (list new : List A) (x : A) (k k-new : ℕ) → k-new ≡ k + 1 → new ≡ list ++ x ∷ []
     → length list ≡ k → ((i : ℕ) → i < k → Is i (get_or list i default)) → Is k x
     → (length new ≡ k-new) × ((i : ℕ) → i < k-new → Is i (get_or new i default))
 longer-by default Is list new x k k-new next push long known-before now =
@@ -83,24 +83,24 @@ longer-by default Is list new x k k-new next push long known-before now =
     joined = length-append list (x ∷ [])
 
 -- Where a row comes from after rows `a` and `b` are swapped.
-swap-at-a : (a b : ℕ) → swapped a b a ≡ b
+pub swap-at-a : (a b : ℕ) → swapped a b a ≡ b
 swap-at-a a b = yes (eqb a a) b (cond (eqb a b) a a) (is-same a a refl)
 
-swap-at-b : (a b : ℕ) → a ≢ b → swapped a b b ≡ a
+pub swap-at-b :(a b : ℕ) → a ≢ b → swapped a b b ≡ a
 swap-at-b a b differ =
     no (eqb b a) b (cond (eqb b b) a b) (not-same b a (λ same. differ (sym same))) ∙ yes (eqb b b) a b (is-same b b refl)
 
-swap-away : (a b i : ℕ) → i ≢ a → i ≢ b → swapped a b i ≡ i
+pub swap-away : (a b i : ℕ) → i ≢ a → i ≢ b → swapped a b i ≡ i
 swap-away a b i not-a not-b =
     no (eqb i a) b (cond (eqb i b) a i) (not-same i a not-a) ∙ no (eqb i b) a i (not-same i b not-b)
 
-swap-none : (a i : ℕ) → swapped a a i ≡ i
+pub swap-none : (a i : ℕ) → swapped a a i ≡ i
 swap-none a i = elim (same-or i a) [
   | inl same ↦ ap (swapped a a) same ∙ swap-at-a a a ∙ sym same
   | inr differ ↦ swap-away a a i differ differ
   ]
 
-swapped-inside : (size a b i : ℕ) → a < size → b < size → i < size → swapped a b i < size
+pub swapped-inside : (size a b i : ℕ) → a < size → b < size → i < size → swapped a b i < size
 swapped-inside size a b i a-in b-in i-in = elim (same-or i a) [
   | inl at-a ↦ subst (λ it. it < size) (sym (ap (swapped a b) at-a ∙ swap-at-a a b)) b-in
   | inr not-a ↦ elim (same-or i b) [
@@ -110,7 +110,7 @@ swapped-inside size a b i a-in b-in i-in = elim (same-or i a) [
   ]
 
 -- The row and the column of a place.
-locate : (width height at : ℕ) → at < height * width → (i : ℕ) × (j : ℕ) × (i < height) × (j < width) × (i * width + j ≡ at)
+pub locate : (width height at : ℕ) → at < height * width → (i : ℕ) × (j : ℕ) × (i < height) × (j < width) × (i * width + j ≡ at)
 locate width zero at less = absurd (omega only less)
 locate width (suc height) at less = elim (split) [
   | inl under ↦

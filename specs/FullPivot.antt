@@ -1,0 +1,122 @@
+-- Elimination with row and column exchanges, over the numbers of a flat
+-- square table. Every operation is the rounded 64-bit one, in this order.
+mod FullPivot where
+use Rattle.matrices.specs as t
+use Rattle.pivots.specs as p
+use Rattle.factors.specs as checked
+from Rattle.matrices.types use Error, Matrix
+from Rattle.matrices.types.Error use Shape, Singular, NonFinite
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from RattleIeee.Arithmetic use sub, mul, div
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, ltb
+from native.List use length
+from std.List use List
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub Grid : Type 0
+Grid = ℕ → ℕ → Float
+-- A row and a column.
+abbrev pub Place : Type 0
+Place = ℕ × ℕ
+-- The table, then the source row of each row and the source column of each
+-- column.
+abbrev pub State : Type 0
+State = Grid × (ℕ → ℕ) × (ℕ → ℕ)
+
+abbrev pub values : ℕ → List Float → Grid
+values n list i j = t.number (t.cells n list i j)
+abbrev pub source : Matrix → Grid
+source matrix i j = t.number (t.cell matrix i j)
+
+abbrev pub larger : Float → Float → Bool
+larger a b = lt (abs a) (abs b)
+abbrev pub nonzero : Float → Bool
+nonzero a = lt t.nought (abs a)
+abbrev pub ratio : Float → Float → Float
+ratio x d = div binary64 x d
+abbrev pub less : Float → Float → Float → Float
+less x a b = sub binary64 x (mul binary64 a b)
+
+abbrev pub Inside : ℕ → Place → Type 0
+Inside n at = (at.0 < n) × (at.1 < n)
+
+-- The first `count` cells of row `i` from column `k` on. A later cell wins only
+-- if its magnitude is strictly larger.
+abbrev pub across : Grid → ℕ → ℕ → ℕ → Place → Place
+across g i k zero start = start
+across g i k (suc count) start =
+    let best = across g i k count start in
+    cond (larger (g best.0 best.1) (g i (k + count))) (i, k + count) best
+
+-- The first `count` rows of the trailing block, in order. So ties go to the
+-- first cell in row-major order.
+abbrev pub down : Grid → ℕ → ℕ → ℕ → Place
+down g n k zero = (k, k)
+down g n k (suc count) = across g (k + count) k (n - k) (down g n k count)
+
+abbrev pub choice : ℕ → ℕ → Grid → Place
+choice n k g = down g n k (n - k)
+
+abbrev pub exchanged : ℕ → Place → Grid → Grid
+exchanged k at g i j = g (p.swapped k at.0 i) (p.swapped k at.1 j)
+
+abbrev pub row : Grid → ℕ → ℕ → ℕ → Float
+row g k i j =
+    let m = ratio (g i k) (g k k) in
+    cond (ltb j k) (g i j) (cond (eqb j k) m (less (g i j) m (g k j)))
+abbrev pub reduced : Grid → ℕ → ℕ → Grid
+reduced g k end i j = cond (ltb k i && ltb i end) (row g k i j) (g i j)
+
+abbrev pub stage : ℕ → ℕ → Grid → State
+stage n zero g = (g, (λ i. i), (λ j. j))
+stage n (suc k) g =
+    let before = stage n k g in
+    let at = choice n k before.0 in
+    ( reduced (exchanged k at before.0) k n
+    , (λ i. before.1 (p.swapped k at.0 i))
+    , (λ j. before.2 (p.swapped k at.1 j)) )
+
+abbrev pub positive : ℕ → ℕ → Grid → Bool
+positive n k g =
+    let a = (stage n k g).0 in
+    let at = choice n k a in
+    nonzero (a at.0 at.1)
+
+-- Each of the first `end` rounds had a nonzero pivot and a finite result.
+abbrev pub Progress : ℕ → ℕ → Grid → Type 0
+Progress n end g = (k : ℕ) → k < end → (positive n k g ≡ true)
+    × ((i j : ℕ) → i < n → j < n → is_finite ((stage n (suc k) g).0 i j) ≡ true)
+
+-- The stored table is that of the state, and so are the source row of each row
+-- and the source column of each column.
+abbrev pub Packed : ℕ → State → List Float → List ℕ → List ℕ → Type 0
+Packed n state list rows columns =
+    ((i j : ℕ) → i < n → j < n → values n list i j ≡ state.0 i j)
+    × ((i : ℕ) → i < n → p.place rows i ≡ state.1 i)
+    × ((j : ℕ) → j < n → p.place columns j ≡ state.2 j)
+
+-- The list is a permutation of 0..n. It has `n` entries, and `back` is a
+-- two-sided inverse of the lookup on that range.
+abbrev pub Permutation : ℕ → List ℕ → Type 0
+Permutation n list =
+    (length list ≡ n) × ((back : ℕ → ℕ) × ((i : ℕ) → i < n →
+        (p.place list i < n) × (back i < n)
+        × (back (p.place list i) ≡ i) × (p.place list (back i) ≡ i)))
+
+-- Not square, a non-finite input, or the first round that cannot go on.
+abbrev pub Failed : Matrix → Error → Type 0
+Failed matrix error =
+    let n = matrix.height in
+    let g = source matrix in
+    ((error ≡ Shape) × (n ≢ matrix.width))
+    ⊎ (((error ≡ NonFinite) × (n ≡ matrix.width) × checked.Broken matrix.values)
+    ⊎ ((n ≡ matrix.width) × ((k : ℕ) × (k < n) × Progress n k g
+        × (((error ≡ Singular) × (positive n k g ≡ false))
+        ⊎ ((error ≡ NonFinite) × (positive n k g ≡ true)
+          × ((i : ℕ) × (j : ℕ) × (i < n) × (j < n) × (is_finite ((stage n (suc k) g).0 i j) ≡ false)))))))

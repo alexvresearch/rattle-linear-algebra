@@ -20,6 +20,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
 | Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
+| Unreleased | [Complete pivoting](#complete-pivoting) | `FullPivLu` |
 | Unreleased | [Symmetric Toeplitz systems](#symmetric-toeplitz-systems) | `solve_toeplitz` |
 | Unreleased | [Hermitian Cholesky](#hermitian-cholesky) | `ComplexMatrix::cholesky` |
 | Unreleased | [Complex square systems](#complex-lu) | `ComplexLu` |
@@ -259,6 +260,35 @@ their original dimensions. See the [forecast example](examples/forecast.rt).
 `determinant(&matrix)` is a shortcut that also gives `0.0` for a singular
 matrix. Rounding can hide that a matrix is singular, so a tiny pivot or a very
 large answer deserves a second look.
+
+## Complete pivoting
+
+Use `FullPivLu::new(&matrix)` on `main` when the pivot search needs to
+consider every entry in the trailing square. Each step moves the entry
+of largest absolute value into the pivot position. Ties go to the first
+entry in the current row-major order.
+
+```rust
+use linear_algebra::{FullPivLu, Matrix};
+
+let a = Matrix::new(2, 2, vec![1., 9., 2., 3.]).unwrap();
+let f = FullPivLu::new(&a).unwrap();
+assert_eq!(f.data()[0], 9.);
+assert_eq!(f.column_order(), &[1, 0]);
+```
+
+For order `n = f.size()`, read the packed factors in row-major order.
+The strict lower triangle stores L below its unit diagonal. The upper
+triangle, including the diagonal, stores U. To [check the factorization](tests/full_pivot.rt),
+compare entry `(i, j)` of LU with the original matrix at
+`(f.row_order()[i], f.column_order()[j])`. This accounts for both
+permutations in PAQ = LU. Arithmetic is rounded at every step.
+
+The empty square has empty factors. A nonsquare matrix gives
+`Error::Shape`, a computed zero pivot gives `Error::Singular` and
+nonfinite input or arithmetic gives `Error::NonFinite`. This factorization
+uses no numerical rank threshold. For solving systems with partial
+pivoting, see [`Lu`](#square-systems).
 
 ## Symmetric Toeplitz systems
 

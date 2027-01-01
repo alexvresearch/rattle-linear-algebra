@@ -50,6 +50,7 @@ case "${1-example}" in
         compile spectra/tests/mixed_log.rt "$1"
         compile tests/transpose_solve.rt "$1"
         compile tests/complex_many.rt "$1"
+        compile tests/full_pivot.rt "$1"
         compile tests/toeplitz.rt "$1"
         compile tests/hermitian.rt "$1"
         compile pivots/tests/exponential.rt "$1"

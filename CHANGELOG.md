@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Factor a real square matrix with [complete pivoting](API.md#complete-pivoting)
+  and inspect both permutations.
+
 - Solve a real symmetric Toeplitz system from its first column with
   [`solve_toeplitz`](API.md#symmetric-toeplitz-systems).
 

@@ -60,7 +60,7 @@ cx_pivot-loop-i-preserved known =
     }
 
 -- A flat write changes precisely one grid position.
-write : (n i j u v : ℕ) (xs : List Float) (x : Float)
+pub write : (n i j u v : ℕ) (xs : List Float) (x : Float)
     → j < n → v < n → i * n + j < length xs
     → t.cells n (set xs (i * n + j) x) u v
       ≡ cond (eqb u i && eqb v j) x (t.cells n xs u v)
@@ -84,7 +84,7 @@ write n i j u v xs x col inside room = elim (same-or i u) [
            ((eqb-eq-false_iff u i).1 (λ e. diff (sym e))))
   ]
 
-past : (j i next : ℕ) → i ≢ j → next ≡ i + 1 → ltb j i ≡ ltb j next
+pub past : (j i next : ℕ) → i ≢ j → next ≡ i + 1 → ltb j i ≡ ltb j next
 past j i next diff step = elim (order-of j i) [
   | inl less ↦ (ltb-eq-true_iff j i).1 less ∙ sym ((ltb-eq-true_iff j next).1 (omega only (less, step)))
   | inr rest ↦ elim rest [
@@ -94,7 +94,7 @@ past j i next diff step = elim (order-of j i) [
       ]
   ]
 
-and-no : (b : Bool) → (b && false) ≡ false
+pub and-no : (b : Bool) → (b && false) ≡ false
 and-no false = refl
 and-no true = refl
 

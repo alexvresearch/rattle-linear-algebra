@@ -24,6 +24,7 @@ ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<
 ghost { use Rattle.linear_algebra.specs.ComplexLu as clu };
 ghost { use Rattle.linear_algebra.specs.Hermitian as herm };
 ghost { use Rattle.linear_algebra.specs.Toeplitz as toe };
+ghost { use Rattle.linear_algebra.specs.FullPivot as full };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { use Rattle.pivots.specs as perm };
 ghost { from Rattle.matrices.specs use cell_at, needs };
@@ -514,6 +515,238 @@ fn toeplitz_correct(x: &[f64], gain: f64, predictor: &[f64], k: usize, end: usiz
         j += 1;
     }
     out
+}
+
+/// LU factors of a real square matrix `A`, found with row and column
+/// exchanges so that `P A Q = L U`.
+///
+/// Row `i` of `P A Q` is row `row_order()[i]` of `A`, and column `j` is column
+/// `column_order()[j]`. The unit diagonal of `L` is not stored. `data()` holds
+/// the rest of `L` below the diagonal and `U` on and above it, row by row.
+///
+/// Each round takes the largest magnitude of the whole trailing block as its
+/// pivot. Of equal magnitudes it takes the first in row-major order of the
+/// block as it stands after earlier exchanges.
+#[derive(Clone, Debug, Drop)]
+pub struct FullPivLu {
+    n: usize,
+    cells: Vec<f64>,
+    row_order: Vec<usize>,
+    column_order: Vec<usize>,
+    ghost square: { length cells ≡ n * n },
+    ghost rows_placed: { (length row_order ≡ n) × ((i : ℕ) → i < n → perm.place row_order i < n) },
+    ghost columns_placed: { (length column_order ≡ n) × ((i : ℕ) → i < n → perm.place column_order i < n) },
+    ghost finite: { checked.Finite cells },
+}
+
+impl FullPivLu {
+    /// Factor a square matrix. A matrix that is not square gives
+    /// `Error::Shape`. A non-finite input, or a non-finite result of a round,
+    /// gives `Error::NonFinite`. A trailing block of zeros gives
+    /// `Error::Singular`. Only an exact zero counts, so a nearly singular
+    /// matrix can factor. The empty matrix has empty factors.
+    pub fn new(matrix: &Matrix) -> Result<Self, Error>
+        ensures packed {
+            (it : _) → result ≡ Ok it → (it.n ≡ matrix.now.height)
+              × (it.n ≡ matrix.now.width)
+              × full.Progress it.n it.n (full.source matrix.now)
+              × full.Packed it.n (full.stage it.n it.n (full.source matrix.now)) it.cells it.row_order it.column_order
+        }
+        ensures sound {
+            (it : _) → result ≡ Ok it → checked.Finite matrix.now.values
+              × full.Permutation it.n it.row_order
+              × full.Permutation it.n it.column_order
+        }
+        ensures told { (error : _) → result ≡ Err error → full.Failed matrix.now error }
+    {
+        let n = matrix.rows();
+        if matrix.cols() != n { return Err(Error::Shape); }
+        let input = matrix.data();
+        if !full_input(input) { return Err(Error::NonFinite); }
+        let mut r = matrix.data().to_vec();
+        let mut row_order = full_identity(n);
+        let mut column_order = full_identity(n);
+        let mut k = 0usize;
+        while k < n {
+            let p = full_pivot(&r, n, k);
+            let index = p.0 * n + p.1;
+            if !full_nonzero(r[index]) {
+                return Err(Error::Singular);
+            }
+            // An exchange of a row or column with itself changes nothing.
+            cx_exchange(&mut r, n, k, p.0);
+            full_exchange(&mut r, n, k, p.1);
+            full_order(&mut row_order, k, p.0);
+            full_order(&mut column_order, k, p.1);
+            full_clear(&mut r, n, k);
+            if !finite_plane(&r) {
+                return Err(Error::NonFinite);
+            }
+            k += 1;
+        }
+        Ok(Self { n, cells: r, row_order, column_order })
+    }
+
+    /// The packed factors, row by row.
+    pub fn data(&self) -> &[f64]
+        ensures { result.now ≡ self.now.cells }
+    { &self.cells }
+
+    /// The number of rows, which is also the number of columns.
+    pub fn size(&self) -> usize
+        ensures { result ≡ self.now.n }
+    { self.n }
+
+    /// Source row of each factor row.
+    pub fn row_order(&self) -> &[usize]
+        ensures { result.now ≡ self.now.row_order }
+    { &self.row_order }
+
+    /// Source column of each factor column.
+    pub fn column_order(&self) -> &[usize]
+        ensures { result.now ≡ self.now.column_order }
+    { &self.column_order }
+}
+
+type Place = (usize, usize);
+
+fn full_input(cells: &[f64]) -> bool
+    ensures yes { result ≡ true → checked.Finite cells.now }
+    ensures no { result ≡ false → checked.Broken cells.now }
+{
+    finite_plane(cells)
+}
+
+fn full_identity(n: usize) -> Vec<usize>
+    ensures long { length result ≡ n }
+    ensures same { (i : ℕ) → i < n → perm.place result i ≡ i }
+{
+    let mut out = Vec::with_capacity(n);
+    let mut i = 0usize;
+    while i < n {
+        out.push(i);
+        i += 1;
+    }
+    out
+}
+
+fn full_larger(a: f64, b: f64) -> bool
+    ensures { result ≡ full.larger (tables.number a) (tables.number b) }
+{
+    as_number(a).abs() < as_number(b).abs()
+}
+
+fn full_nonzero(x: f64) -> bool
+    ensures { result ≡ full.nonzero (tables.number x) }
+{
+    as_number(0.0) < as_number(x).abs()
+}
+
+/// Continue the search through row `i`, from column `k` on.
+fn full_across(cells: &[f64], n: usize, i: usize, k: usize, start: Place) -> Place
+    requires square { length cells.now ≡ n * n }
+    requires inside { (i < n) × (k < n) }
+    requires held { (start.0 < n) × (start.1 < n) }
+    ensures inside { (result.0 < n) × (result.1 < n) }
+    ensures chosen { result ≡ full.across (full.values n cells.now) i k (n - k) start }
+{
+    let mut best = start;
+    let mut j = k;
+    while j < n {
+        let old = best.0 * n + best.1;
+        let next = i * n + j;
+        if full_larger(cells[old], cells[next]) {
+            best = (i, j);
+        }
+        j += 1;
+    }
+    best
+}
+
+/// The row and column of the next pivot.
+fn full_pivot(cells: &[f64], n: usize, k: usize) -> Place
+    requires square { length cells.now ≡ n * n }
+    requires inside { k < n }
+    ensures inside { (result.0 < n) × (result.1 < n) }
+    ensures chosen { result ≡ full.choice n k (full.values n cells.now) }
+{
+    let mut best = (k, k);
+    let mut i = k;
+    while i < n {
+        let next = full_across(cells, n, i, k, best);
+        best = next;
+        i += 1;
+    }
+    best
+}
+
+/// Swap two columns.
+fn full_exchange(cells: &mut [f64], n: usize, k: usize, q: usize)
+    requires square { length cells.old ≡ n * n }
+    requires inside { (k < n) × (q < n) }
+    ensures square { length cells.new ≡ n * n }
+    ensures moved {
+        (i j : ℕ) → i < n → j < n
+        → tables.cells n cells.new i j ≡ tables.cells n cells.old i (perm.swapped k q j)
+    }
+{
+    let mut i = 0usize;
+    while i < n {
+        let x = cells[i * n + k];
+        cells[i * n + k] = cells[i * n + q];
+        cells[i * n + q] = x;
+        i += 1;
+    }
+}
+
+fn full_order(order: &mut [usize], k: usize, p: usize)
+    requires inside { (k < length order.old) × (p < length order.old) }
+    ensures long { length order.new ≡ length order.old }
+    ensures moved { (i : ℕ) → perm.place order.new i ≡ perm.place order.old (perm.swapped k p i) }
+{
+    let x = order[k];
+    order[k] = order[p];
+    order[p] = x;
+}
+
+fn full_quotient(x: f64, d: f64) -> f64
+    ensures { tables.number result ≡ full.ratio (tables.number x) (tables.number d) }
+{
+    plain(as_number(x) / as_number(d))
+}
+
+fn full_minus(x: f64, a: f64, b: f64) -> f64
+    ensures { tables.number result ≡ full.less (tables.number x) (tables.number a) (tables.number b) }
+{
+    plain(as_number(x) - as_number(a) * as_number(b))
+}
+
+/// Store the multipliers of round `k` and update the block after it.
+fn full_clear(cells: &mut [f64], n: usize, k: usize)
+    requires square { length cells.old ≡ n * n }
+    requires inside { k < n }
+    ensures square { length cells.new ≡ n * n }
+    ensures reduced {
+        (i j : ℕ) → i < n → j < n
+          → full.values n cells.new i j ≡ full.reduced (full.values n cells.old) k n i j
+    }
+{
+    let diag = cells[k * n + k];
+    let mut i = k + 1;
+    while i < n {
+        let base = i * n;
+        let by = full_quotient(cells[base + k], diag);
+        cells[base + k] = by;
+        let mut j = k + 1;
+        while j < n {
+            let t = base + j;
+            let u = k * n + j;
+            let value = full_minus(cells[t], by, cells[u]);
+            cells[t] = value;
+            j += 1;
+        }
+        i += 1;
+    }
 }
 
 /// A finite complex matrix with one real and one imaginary plane.

@@ -9,6 +9,7 @@ from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 use Rattle.linear_algebra.specs.ComplexLu as clu
 use Rattle.linear_algebra.specs.Hermitian as herm
 use Rattle.linear_algebra.specs.Toeplitz as toe
+use Rattle.linear_algebra.specs.FullPivot as full
 use Rattle.pivots.specs as perm
 use Rattle.factors.specs as checked
 from std.Bool use cond, ◌&&◌
@@ -280,6 +281,84 @@ impl-ComplexLu-solve_matrix = record {
   loop-j-measure = λ now. now.width - now.j;
   loop-j = λ now. record {
     inside : now.j ≤ now.width;
+  };
+}
+
+abbrev pub full_identity : goal.full_identity-given {0}
+full_identity = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    long : length now.out ≡ now.i;
+    done : (i : ℕ) → i < now.i → perm.place now.out i ≡ i;
+  };
+}
+
+abbrev pub full_across : goal.full_across-given {0}
+full_across = record {
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : (now.k ≤ now.j) × (now.j ≤ now.n);
+    held : (now.best.0 < now.n) × (now.best.1 < now.n);
+    winner : now.best ≡ full.across (full.values now.n now.cells.now) now.i now.k (now.j - now.k) now.start;
+  };
+}
+
+abbrev pub full_pivot : goal.full_pivot-given {0}
+full_pivot = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : (now.k ≤ now.i) × (now.i ≤ now.n);
+    held : (now.best.0 < now.n) × (now.best.1 < now.n);
+    winner : now.best ≡ full.down (full.values now.n now.cells.now) now.n now.k (now.i - now.k);
+  };
+}
+
+abbrev pub full_exchange : goal.full_exchange-given {0}
+full_exchange = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    long : length now.cells.old ≡ now.n * now.n;
+    done : (i j : ℕ) → i < now.n → j < now.n
+      → tables.cells now.n now.cells.old i j ≡ tables.cells now.n now.args.cells.old
+          i (cond (ltb i now.i) (perm.swapped now.k now.q j) j);
+  };
+}
+
+abbrev pub full_clear : goal.full_clear-given {0}
+full_clear = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : (now.k < now.i) × (now.i ≤ now.n);
+    long : length now.cells.old ≡ now.n * now.n;
+    done : (i j : ℕ) → i < now.n → j < now.n →
+      full.values now.n now.cells.old i j ≡ full.reduced (full.values now.n now.args.cells.old) now.k now.i i j;
+  };
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : (now.k < now.j) × (now.j ≤ now.n);
+    long : length now.cells.old ≡ now.n * now.n;
+    done : (i j : ℕ) → i < now.n → j < now.n →
+      let g = full.values now.n now.args.cells.old in
+      full.values now.n now.cells.old i j ≡
+        cond (eqb i now.i && ltb j now.j) (full.row g now.k now.i j) (full.reduced g now.k now.i i j);
+  };
+}
+
+abbrev pub impl-FullPivLu-new : goal.impl-FullPivLu-new-given {0}
+impl-FullPivLu-new = record {
+  loop-k-measure = λ now. now.n - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    long : length now.r ≡ now.n * now.n;
+    rows_long : length now.row_order ≡ now.n;
+    columns_long : length now.column_order ≡ now.n;
+    rows_placed : (i : ℕ) → i < now.n → perm.place now.row_order i < now.n;
+    columns_placed : (i : ℕ) → i < now.n → perm.place now.column_order i < now.n;
+    finite : checked.Finite now.r;
+    progress : full.Progress now.n now.k (full.source now.matrix.now);
+    done : full.Packed now.n (full.stage now.n now.k (full.source now.matrix.now)) now.r now.row_order now.column_order;
   };
 }
 

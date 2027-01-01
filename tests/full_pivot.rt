@@ -1,0 +1,99 @@
+use linear_algebra::{Error, FullPivLu, Matrix};
+
+fn matrix(rows: usize, cols: usize, cells: &[f64]) -> Matrix {
+    Matrix::new(rows, cols, cells.to_vec()).unwrap()
+}
+
+// Check the orders and cells, then rebuild P A Q from the two factors.
+fn factors(n: usize, cells: &[f64], rows: &[usize], columns: &[usize], packed: &[f64]) {
+    let lu = FullPivLu::new(&matrix(n, n, cells)).unwrap();
+    assert_eq!(lu.size(), n);
+    assert_eq!(lu.row_order().len(), n);
+    assert_eq!(lu.column_order().len(), n);
+    assert_eq!(lu.data().len(), n * n);
+    for i in 0..n {
+        assert_eq!(lu.row_order()[i], rows[i]);
+        assert_eq!(lu.column_order()[i], columns[i]);
+    }
+    for at in 0..n * n {
+        assert!((lu.data()[at] - packed[at]).abs() < 1e-12);
+    }
+    rebuilds(n, cells, &lu);
+}
+
+fn rebuilds(n: usize, cells: &[f64], lu: &FullPivLu) {
+    for i in 0..n {
+        for j in 0..n {
+            let mut sum = 0.0;
+            for k in 0..n {
+                if k <= i && k <= j {
+                    let lower = if k == i { 1.0 } else { lu.data()[i * n + k] };
+                    sum += lower * lu.data()[k * n + j];
+                }
+            }
+            let source = lu.row_order()[i] * n + lu.column_order()[j];
+            assert!((sum - cells[source]).abs() < 1e-12);
+        }
+    }
+}
+
+fn fails(rows: usize, cols: usize, cells: &[f64], error: Error) {
+    assert_eq!(FullPivLu::new(&matrix(rows, cols, cells)).unwrap_err(), error);
+}
+
+fn main() {
+    lapack_cases();
+    factors(0, &[], &[], &[], &[]);
+    factors(1, &[-4.], &[0], &[0], &[-4.]);
+    // The first pivot is 9, which needs a column swap only.
+    factors(2, &[1., 9., 2., 3.], &[0, 1], &[1, 0], &[9., 1., 1. / 3., 5. / 3.]);
+    // A row swap only.
+    factors(2, &[1., 2., 8., 3.], &[1, 0], &[0, 1], &[8., 3., 0.125, 1.625]);
+    // Both, with a negative pivot.
+    factors(2, &[1., 2., 3., -8.], &[1, 0], &[1, 0], &[-8., 3., -0.25, 1.75]);
+    // Equal magnitudes go to the first cell in row-major order.
+    factors(2, &[2., -2., 2., 1.], &[0, 1], &[0, 1], &[2., -2., 1., 3.]);
+    factors(2, &[1., -3., 3., 1.], &[0, 1], &[1, 0], &[-3., 1., -1. / 3., 10. / 3.]);
+
+    // A later round swaps rows and columns of its trailing block.
+    factors(
+        3,
+        &[8., 0., 0., 0., 1., 2., 0., 3., 4.],
+        &[0, 2, 1],
+        &[0, 2, 1],
+        &[8., 0., 0., 0., 4., 3., 0., 0.5, -0.5],
+    );
+    let dense = [2., -1., 3., 4., 7., -2., -5., 6., 1.];
+    let lu = FullPivLu::new(&matrix(3, 3, &dense)).unwrap();
+    rebuilds(3, &dense, &lu);
+
+    // Shape is checked before values.
+    fails(0, 3, &[], Error::Shape);
+    fails(3, 0, &[], Error::Shape);
+    fails(1, 2, &[f64::NAN, 0.], Error::Shape);
+
+    fails(1, 1, &[f64::NAN], Error::NonFinite);
+    fails(1, 1, &[f64::INFINITY], Error::NonFinite);
+    fails(2, 2, &[0., 0., 0., f64::NEG_INFINITY], Error::NonFinite);
+
+    fails(1, 1, &[0.], Error::Singular);
+    fails(1, 1, &[-0.0], Error::Singular);
+    fails(2, 2, &[0., 0., 0., 0.], Error::Singular);
+    fails(2, 2, &[1., 2., 2., 4.], Error::Singular);
+    fails(3, 3, &[1., 0., 0., 0., 0., 0., 0., 0., 1.], Error::Singular);
+
+    // A finite input whose first update overflows.
+    fails(2, 2, &[1e308, 1e308, -1e308, 1e308], Error::NonFinite);
+}
+
+// Independent complete-pivoting results from LAPACK DGETC2, with no pivot ties.
+fn lapack_cases() {
+    factors(3, &[2.,1.,5., 3.,6.,2., -10.,0.,7.], &[2,0,1], &[0,2,1],
+        &[-10.,7.,0., -0.2,6.4,1., -0.3,0.640625,5.359375]);
+    factors(4, &[1.,2.,4.,6., -1.,3.,5.,7., 8.,9.,4.,2., 4.,-12.,1.,8.],
+        &[3,2,1,0], &[1,0,3,2],
+        &[-12.,4.,8.,1., -0.75,11.,8.,4.75, -0.25,0.,9.,5.25,
+          -1. / 6.,0.1515151515151515,0.6801346801346801,-0.1237373737373737]);
+    factors(1, &[-2.], &[0], &[0], &[-2.]);
+    factors(2, &[0.,1.,-7.,0.], &[1,0], &[0,1], &[-7.,0.,0.,1.]);
+}

@@ -1,0 +1,689 @@
+from RattleGenerated.Prelude use ThisTarget
+mod FullPivot {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.FullPivot as full
+use Rattle.factors.specs as checked
+use Rattle.matrices.specs as t
+use Rattle.pivots.specs as p
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use same-or, read, seen, yes, no, finite-number, longer-by, last-or, swap-at-a, swap-at-b, swap-away, swap-none, swapped-inside, locate
+from Rattle.linear_algebra.crate.proofs.ComplexKernels {𝓁} use write, past, and-no
+from Rattle.matrices.specs.Cells use in-table
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from RattleGenerated.Prelude use Err, Ok, Some
+from RattleIeee.Arithmetic use sub, mul, div
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use get_elem?, get_or, get_or-set-ne, get_or-set_same, length, length-set, set
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, subst, sym
+
+pub ruleset default_tactic = (auto, length-set)
+
+-- Both scans see the same numbers, so they stop at the same place.
+abbrev Same : ℕ → full.Grid → full.Grid → Type 0
+Same n a b = (i j : ℕ) → i < n → j < n → a i j ≡ b i j
+
+bounded : (n : ℕ) (flag : Bool) (x y : full.Place) → full.Inside n x → full.Inside n y → full.Inside n (cond flag x y)
+bounded n true x y first _ = first
+bounded n false x y _ second = second
+
+across-same : (n i k count : ℕ) (a b : full.Grid) (start : full.Place)
+    → i < n → k + count ≤ n → full.Inside n start → Same n a b
+    → (full.across a i k count start ≡ full.across b i k count start) × full.Inside n (full.across a i k count start)
+across-same n i k zero a b start _ _ held _ = (refl, held)
+across-same n i k (suc count) a b start inside bound held same =
+    let old = across-same n i k count a b start inside (omega only bound) held same in
+    let best = full.across a i k count start in
+    let here : full.Place = (i, k + count) in
+    let test = full.larger (a best.0 best.1) (a i (k + count)) in
+    let changed = ap₂ full.larger
+      (same best.0 best.1 old.1.0 old.1.1 ∙ ap (λ q. b q.0 q.1) old.0)
+      (same i (k + count) inside (omega only bound)) in
+    ( ap₂ (λ flag at. cond flag here at) changed old.0
+    , bounded n test here best (inside, omega only bound) old.1 )
+
+down-same : (n k count : ℕ) (a b : full.Grid) → k < n → k + count ≤ n → Same n a b
+    → (full.down a n k count ≡ full.down b n k count) × full.Inside n (full.down a n k count)
+down-same n k zero a b inside _ _ = (refl, (inside, inside))
+down-same n k (suc count) a b inside bound same =
+    let old = down-same n k count a b inside (omega only bound) same in
+    let row = across-same n (k + count) k (n - k) a b (full.down a n k count)
+      (omega only bound) (omega only inside) old.1 same in
+    (row.0 ∙ ap (full.across b (k + count) k (n - k)) old.0, row.1)
+
+pub full_identity-loop-i-preserved : goal.full_identity-loop-i-preserved-goal
+full_identity-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let more = longer-by 0 (λ k x. x ≡ k) known.loop-i.out known.borrow-push.new i
+      i known.i.result known.i.is known.push.ensures.value old.long old.done refl in
+    record {
+      inside = omega only (known.loop-i-test.is, known.i.is);
+      long = more.0;
+      done = more.1;
+    }
+
+abbrev place-of : ℕ → ℕ → full.Place
+place-of i j = (i, j)
+
+pub full_across-loop-j-preserved : goal.full_across-loop-j-preserved-goal
+full_across-loop-j-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let i = a.i in
+    let k = a.k in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let test = known.loop-j-test.is in
+    let next = known.j.is in
+    let grid = full.values n a.cells.now in
+    let start = old.inside in
+    let row = known.requires.inside.0 in
+    let count : known.j.result - k ≡ suc (j - k) = omega only (start, next) in
+    let spot : j ≡ k + (j - k) = omega only start in
+    let prior = full.across grid i k (j - k) a.start in
+    let first = ap t.number
+        (sym (read a.cells.now known.old.result known.element-cells.value t.nought known.element-cells.is)
+          ∙ ap (t.item a.cells.now) known.old.is)
+      ∙ ap (λ q. grid q.0 q.1) old.winner in
+    let second = ap t.number
+        (sym (read a.cells.now known.next.result known.element-cells-2.value t.nought known.element-cells-2.is)
+          ∙ ap (t.item a.cells.now) known.next.is)
+      ∙ ap (grid i) spot in
+    let here : full.Place = (i, k + (j - k)) in
+    let select : Bool → full.Place = λ flag. cond flag here prior in
+    let compared = known.full_larger.ensures.value ∙ ap₂ full.larger first second in
+    let step = ap (λ c. full.across grid i k c a.start) count in
+    let held = old.held in
+    record {
+      inside = (omega only (start, next), omega only (test, next));
+      held = elim known.if-full_larger.branch [
+        | inl way ↦ subst (λ q. full.Inside n q)
+            (sym (ap₂ place-of way.best-field-0-is way.best-field-1-is)) (row, test)
+        | inr way ↦ subst (λ q. full.Inside n q)
+            (sym (ap₂ place-of way.best-field-0-is way.best-field-1-is)) held
+        ];
+      winner = elim known.if-full_larger.branch [
+        | inl way ↦ ap₂ place-of way.best-field-0-is way.best-field-1-is ∙ ap (λ c. (i, c)) spot
+            ∙ sym (step ∙ ap select (sym compared ∙ way.if-full_larger.is))
+        | inr way ↦ ap₂ place-of way.best-field-0-is way.best-field-1-is ∙ old.winner
+            ∙ sym (step ∙ ap select (sym compared ∙ way.if-full_larger.is))
+        ];
+    }
+
+pub full_pivot-loop-i-preserved : goal.full_pivot-loop-i-preserved-goal
+full_pivot-loop-i-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = a.k in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let test = known.loop-i-test.is in
+    let next = known.i.is in
+    let grid = full.values n a.cells.now in
+    let start = old.inside in
+    let count : known.i.result - k ≡ suc (i - k) = omega only (start, next) in
+    let spot : i ≡ k + (i - k) = omega only start in
+    record {
+      inside = (omega only (start, next), omega only (test, next));
+      held = known.full_across-next.ensures.inside;
+      winner = known.full_across-next.ensures.chosen
+        ∙ ap₂ (λ row q. full.across grid row k (n - k) q) spot old.winner
+        ∙ sym (ap (full.down grid n k) count);
+    }
+
+-- A swap of `k` and `q` takes `q` back to `k`.
+swap-second : (k q : ℕ) → p.swapped k q q ≡ k
+swap-second k q = elim (same-or k q) [
+  | inl same ↦ ap (p.swapped k q) (sym same) ∙ swap-at-a k q ∙ sym same
+  | inr differ ↦ swap-at-b k q differ
+  ]
+
+pub full_exchange-loop-i-preserved : goal.full_exchange-loop-i-preserved-goal
+full_exchange-loop-i-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = a.k in
+    let q = a.q in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let xs = known.loop-i.cells in
+    let x = known.element-cells.value in
+    let y = known.element-cells-2.value in
+    let ys = set xs (i * n + k) y in
+    let room = at_bound xs (i * n + k) known.element-cells.is in
+    let more = at_bound ys (i * n + q) known.element-cells-3.is in
+    let test = known.loop-i-test.is in
+    let next = known.i.is in
+    let bounds = known.requires.inside in
+    let before-k = (ltb-eq-false_iff i i).1 (omega only) in
+    let first : x ≡ t.cells n a.cells.old i k =
+      sym (read xs (i * n + k) x t.nought known.element-cells.is)
+        ∙ old.done i k test bounds.0
+        ∙ ap (λ flag. t.cells n a.cells.old i (cond flag (p.swapped k q k) k)) before-k in
+    let second : y ≡ t.cells n a.cells.old i q =
+      sym (read xs (i * n + q) y t.nought known.element-cells-2.is)
+        ∙ old.done i q test bounds.1
+        ∙ ap (λ flag. t.cells n a.cells.old i (cond flag (p.swapped k q q) q)) before-k in
+    record {
+      inside = omega only (test, next);
+      long = length-set ys (i * n + q) x ∙ length-set xs (i * n + k) y ∙ old.long;
+      done = λ u v row col.
+        let put = write n i q u v ys x bounds.1 col more
+          ∙ ap (λ rest. cond (eqb u i && eqb v q) x rest) (write n i k u v xs y bounds.0 col room) in
+        let prior = old.done u v row col in
+        put ∙ elim (same-or u i) [
+          | inl hit ↦
+              let on-row = (eqb-eq-true_iff u i).1 hit in
+              let now-past = (ltb-eq-true_iff u known.i.result).1 (omega only (hit, next)) in
+              let target = ap (λ flag. t.cells n a.cells.old u (cond flag (p.swapped k q v) v)) now-past in
+              elim (same-or v q) [
+                | inl at-q ↦
+                    let flag = ap₂ (λ c d. c && d) on-row ((eqb-eq-true_iff v q).1 at-q) in
+                    yes (eqb u i && eqb v q) x (cond (eqb u i && eqb v k) y (t.cells n xs u v)) flag
+                      ∙ first
+                      ∙ ap (λ h. t.cells n a.cells.old h k) (sym hit)
+                      ∙ ap (t.cells n a.cells.old u) (sym (ap (p.swapped k q) at-q ∙ swap-second k q))
+                      ∙ sym target
+                | inr not-q ↦
+                    let off = ap (λ d. eqb u i && d) ((eqb-eq-false_iff v q).1 not-q) ∙ and-no (eqb u i) in
+                    no (eqb u i && eqb v q) x (cond (eqb u i && eqb v k) y (t.cells n xs u v)) off
+                      ∙ elim (same-or v k) [
+                        | inl at-k ↦
+                            let flag = ap₂ (λ c d. c && d) on-row ((eqb-eq-true_iff v k).1 at-k) in
+                            yes (eqb u i && eqb v k) y (t.cells n xs u v) flag
+                              ∙ second
+                              ∙ ap (λ h. t.cells n a.cells.old h q) (sym hit)
+                              ∙ ap (t.cells n a.cells.old u) (sym (ap (p.swapped k q) at-k ∙ swap-at-a k q))
+                              ∙ sym target
+                        | inr not-k ↦
+                            let skip = ap (λ d. eqb u i && d) ((eqb-eq-false_iff v k).1 not-k) ∙ and-no (eqb u i) in
+                            let behind = (ltb-eq-false_iff u i).1 (omega only hit) in
+                            no (eqb u i && eqb v k) y (t.cells n xs u v) skip
+                              ∙ prior
+                              ∙ ap (λ flag. t.cells n a.cells.old u (cond flag (p.swapped k q v) v)) behind
+                              ∙ ap (t.cells n a.cells.old u) (sym (swap-away k q v not-k not-q))
+                              ∙ sym target
+                        ]
+                ]
+          | inr other ↦
+              let off-row = (eqb-eq-false_iff u i).1 other in
+              let off = ap (λ c. c && eqb v q) off-row in
+              let skip = ap (λ c. c && eqb v k) off-row in
+              let equal = past u i known.i.result (λ e. other (sym e)) next in
+              no (eqb u i && eqb v q) x (cond (eqb u i && eqb v k) y (t.cells n xs u v)) off
+                ∙ no (eqb u i && eqb v k) y (t.cells n xs u v) skip
+                ∙ prior
+                ∙ ap (λ flag. t.cells n a.cells.old u (cond flag (p.swapped k q v) v)) equal
+          ];
+    }
+
+-- Exchange two entries of an order array.
+reordered : (o : List ℕ) (k q x y i : ℕ) → k < length o → q < length o → p.place o k ≡ x → p.place o q ≡ y
+    → p.place (set (set o k y) q x) i ≡ p.place o (p.swapped k q i)
+reordered o k q x y i first-in second-in first second = elim (same-or i q) [
+  | inl at-q ↦
+      let long = length-set o k y in
+      ap (p.place (set (set o k y) q x)) at-q
+        ∙ get_or-set_same (set o k y) q x 0 (omega only (second-in, long)) ∙ sym first
+        ∙ ap (p.place o) (sym (ap (p.swapped k q) at-q ∙ swap-second k q))
+  | inr not-q ↦
+      get_or-set-ne (set o k y) q i x 0 (λ clash. not-q (sym clash))
+        ∙ elim (same-or i k) [
+          | inl at-k ↦ ap (p.place (set o k y)) at-k ∙ get_or-set_same o k y 0 first-in ∙ sym second
+              ∙ ap (p.place o) (sym (ap (p.swapped k q) at-k ∙ swap-at-a k q))
+          | inr not-k ↦ get_or-set-ne o k i y 0 (λ clash. not-k (sym clash))
+              ∙ ap (p.place o) (sym (swap-away k q i not-k not-q))
+          ]
+  ]
+
+pub full_order-returns-clause-moved : goal.full_order-returns-clause-moved-goal
+full_order-returns-clause-moved known i =
+    let o = known.args.order.old in
+    let k = known.args.k in
+    let q = known.args.p in
+    let x = known.element-order.value in
+    let y = known.element-order-2.value in
+    let bounds = known.requires.inside in
+    let first = read o k x 0 known.element-order.is in
+    let second = read o q y 0 known.element-order-2.is in
+    ap (λ h. p.place h i) known.end-order ∙ reordered o k q x y i bounds.0 bounds.1 first second
+
+-- A stored number after one flat write.
+cond-number : (flag : Bool) (a b : Float) → t.number (cond flag a b) ≡ cond flag (t.number a) (t.number b)
+cond-number false a b = refl
+cond-number true a b = refl
+
+write-value : (n i j u v pos : ℕ) (xs : List Float) (x : Float)
+    → j < n → v < n → pos ≡ i * n + j → pos < length xs
+    → full.values n (set xs pos x) u v
+      ≡ cond (eqb u i && eqb v j) (t.number x) (full.values n xs u v)
+write-value n i j u v pos xs x col inside index room =
+    ap (λ h. full.values n (set xs h x) u v) index
+      ∙ ap t.number (write n i j u v xs x col inside (omega only (index, room)))
+      ∙ cond-number (eqb u i && eqb v j) x (t.cells n xs u v)
+
+-- The dividend and pivot still have their original values on entry to
+-- each row.
+multiplier : (g : full.Grid) (n i k pos : ℕ) (xs : List Float) (x d by : Float)
+    → pos ≡ i * n + k → get_elem? xs pos ≡ Some x
+    → full.values n xs i k ≡ full.reduced g k i i k
+    → t.number d ≡ g k k
+    → t.number by ≡ full.ratio (t.number x) (t.number d)
+    → t.number by ≡ full.ratio (g i k) (g k k)
+multiplier g n i k pos xs x d by index found at diag value =
+    let same : full.reduced g k i i k ≡ g i k =
+      ap (λ flag. cond (ltb k i && flag) (full.row g k i k) (g i k)) ((ltb-eq-false_iff i i).1 (omega only))
+        ∙ ap (λ flag. cond flag (full.row g k i k) (g i k)) (and-no (ltb k i)) in
+    let dividend : t.number x ≡ g i k =
+      ap t.number (sym (read xs pos x t.nought found) ∙ ap (t.item xs) index) ∙ at ∙ same in
+    value ∙ ap₂ full.ratio dividend diag
+
+pub full_clear-loop-j-init : goal.full_clear-loop-j-init-goal
+full_clear-loop-j-init known =
+    let a = known.args in
+    let n = a.n in
+    let k = a.k in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let xs = known.loop-i.cells in
+    let g = full.values n a.cells.old in
+    let test = known.loop-i-test.is in
+    let col = known.requires.inside in
+    let start = known.j.is in
+    let pos = known.base.result + k in
+    let index = ap (λ h. h + k) known.base.is in
+    let by = known.full_quotient-by.result in
+    let diag = ap t.number
+      (sym (read a.cells.old (k * n + k) known.element-cells.value t.nought known.element-cells.is)) in
+    let fact = multiplier g n i k pos xs known.element-cells-2.value known.element-cells.value by
+      index known.element-cells-2.is (old.done i k test col) diag known.full_quotient-by.ensures.value in
+    record {
+      inside = (omega only start, omega only (start, col));
+      long = length-set xs pos by ∙ old.long;
+      done = λ u v row inside.
+        let put = write-value n i k u v pos xs by col inside index (at_bound xs pos known.element-cells-2.is) in
+        let prev = old.done u v row inside in
+        let moved = ap₂ (λ x y. cond (eqb u i && eqb v k) x y) fact prev in
+        put ∙ moved ∙ (elim (same-or u i) [
+          | inr diff ↦ let skip = (eqb-eq-false_iff u i).1 diff in grind auto
+          | inl hit ↦
+              let yes-row = (eqb-eq-true_iff u i).1 hit in
+              let no-row = (ltb-eq-false_iff i i).1 (omega only) in
+              let same = and-no (ltb k i) in
+              elim (same-or k v) [
+                | inl at ↦ let here = (eqb-eq-true_iff v k).1 (sym at) in
+                    let under = (ltb-eq-true_iff k known.j.result).1 (omega only start) in
+                    let not-before = (ltb-eq-false_iff k k).1 (omega only) in grind auto
+                | inr away ↦
+                    let skip = (eqb-eq-false_iff v k).1 (λ e. away (sym e)) in
+                    let unchanged = past v k known.j.result away start in grind auto
+                ]
+          ]);
+    }
+
+pub full_clear-loop-j-preserved : goal.full_clear-loop-j-preserved-goal
+full_clear-loop-j-preserved known =
+    let a = known.args in
+    let n = a.n in
+    let k = a.k in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let old = known.loop-j.invariant in
+    let xs = known.loop-j.cells in
+    let g = full.values n a.cells.old in
+    let row = known.loop-i-test.is in
+    let col = known.requires.inside in
+    let test = known.loop-j-test.is in
+    let next = known.j-2.is in
+    let after = old.inside in
+    let below = known.loop-i.invariant.inside in
+    let pos = known.t.result in
+    let index = known.t.is ∙ ap (λ h. h + j) known.base.is in
+    let by = known.full_quotient-by.result in
+    let diag = ap t.number
+      (sym (read a.cells.old (k * n + k) known.element-cells.value t.nought known.element-cells.is)) in
+    let fact = multiplier g n i k (known.base.result + k) known.loop-i.cells
+      known.element-cells-2.value known.element-cells.value by
+      (ap (λ h. h + k) known.base.is) known.element-cells-2.is
+      (known.loop-i.invariant.done i k row col) diag known.full_quotient-by.ensures.value in
+    let stop = (ltb-eq-false_iff j j).1 (omega only) in
+    let off = (ltb-eq-false_iff i i).1 (omega only) in
+    let pivot = (ltb-eq-false_iff k k).1 (omega only) in
+    let off-i = and-no (ltb k i) in
+    let off-j = and-no (eqb i i) in
+    let off-k = and-no (eqb k i) in
+    let x : t.number known.element-cells-3.value ≡ g i j =
+      ap t.number (sym (read xs pos known.element-cells-3.value t.nought known.element-cells-3.is) ∙ ap (t.item xs) index)
+        ∙ old.done i j row test ∙ (grind auto) in
+    let y : t.number known.element-cells-4.value ≡ g k j =
+      ap t.number
+        (sym (read xs known.u.result known.element-cells-4.value t.nought known.element-cells-4.is) ∙ ap (t.item xs) known.u.is)
+        ∙ old.done k j col test ∙ (grind auto) in
+    let z = known.full_minus-value.result in
+    let value = known.full_minus-value.ensures.value
+      ∙ ap₂ (λ h m. full.less h m (t.number known.element-cells-4.value)) x fact
+      ∙ ap (full.less (g i j) (full.ratio (g i k) (g k k))) y in
+    record {
+      inside = (omega only (next, after), omega only (next, test));
+      long = length-set xs pos z ∙ old.long;
+      done = λ u v hi hj.
+        let put = write-value n i j u v pos xs z test hj index (at_bound xs pos known.element-cells-3.is) in
+        let prev = old.done u v hi hj in
+        let moved = ap₂ (λ x y. cond (eqb u i && eqb v j) x y) value prev in
+        put ∙ moved ∙ (elim (same-or u i) [
+          | inr diff ↦ let skip = (eqb-eq-false_iff u i).1 diff in grind auto
+          | inl hit ↦ let yes-row = (eqb-eq-true_iff u i).1 hit in
+              elim (same-or j v) [
+                | inl at ↦ let here = (eqb-eq-true_iff v j).1 (sym at) in
+                    let under = (ltb-eq-true_iff j known.j-2.result).1 (omega only next) in
+                    let not-before = (ltb-eq-false_iff j k).1 (omega only after) in
+                    let not-at = (eqb-eq-false_iff j k).1 (omega only after) in grind auto
+                | inr away ↦
+                    let skip = (eqb-eq-false_iff v j).1 (λ e. away (sym e)) in
+                    let unchanged = past v j known.j-2.result away next in grind auto
+                ]
+          ]);
+    }
+
+reduced-same : (n k : ℕ) (a b : full.Grid) → k < n → Same n a b
+    → Same n (full.reduced a k n) (full.reduced b k n)
+reduced-same n k a b inside same i j row col =
+    let m = ap₂ full.ratio (same i k row inside) (same k k inside inside) in
+    let x = same i j row col in
+    let tail = ap₂ (λ v u. full.less v u (a k j)) x m
+      ∙ ap (full.less (b i j) (full.ratio (b i k) (b k k))) (same k j inside col) in
+    let changed = ap₂ (λ v w. cond (ltb j k) v w) x (ap₂ (λ v w. cond (eqb j k) v w) m tail) in
+    ap₂ (λ v w. cond (ltb k i && ltb i n) v w) changed x
+
+abbrev Rows : (n k q : ℕ) → List Float → List Float → Type 0
+Rows n k q old new = (i j : ℕ) → i < n → j < n → t.cells n new i j ≡ t.cells n old (p.swapped k q i) j
+
+abbrev Columns : (n k q : ℕ) → List Float → List Float → Type 0
+Columns n k q old new = (i j : ℕ) → i < n → j < n → t.cells n new i j ≡ t.cells n old i (p.swapped k q j)
+
+-- The row exchange, then the column exchange, through the borrows between them.
+both-moved : (n k : ℕ) (at : full.Place) (g : full.Grid)
+    (old first-old first-new middle second-old second-new last : List Float)
+    → k < n → full.Inside n at → Same n (full.values n old) g
+    → first-old ≡ old → first-new ≡ middle → Rows n k at.0 first-old first-new
+    → second-old ≡ middle → second-new ≡ last → Columns n k at.1 second-old second-new
+    → Same n (full.values n last) (full.exchanged k at g)
+both-moved n k at g old first-old first-new middle second-old second-new last
+    inside bound agree start between rows resume finish columns i j row col =
+    let i-from = p.swapped k at.0 i in
+    let j-from = p.swapped k at.1 j in
+    let row-from = swapped-inside n k at.0 i inside bound.0 row in
+    let col-from = swapped-inside n k at.1 j inside bound.1 col in
+    ap (λ h. full.values n h i j) (sym finish)
+      ∙ ap t.number (columns i j row col)
+      ∙ ap (λ h. full.values n h i j-from) (resume ∙ sym between)
+      ∙ ap t.number (rows i j-from row col-from)
+      ∙ ap (λ h. full.values n h i-from j-from) start
+      ∙ agree i-from j-from row-from col-from
+
+advance : (n k : ℕ) (g : full.Grid) (xs : List Float)
+    → full.Progress n k g → full.positive n k g ≡ true
+    → length xs ≡ n * n → checked.Finite xs
+    → Same n (full.values n xs) (full.stage n (suc k) g).0 → full.Progress n (suc k) g
+advance n k g xs old good long fine agree step under = elim (last-or step k under) [
+  | inl less ↦ old step less
+  | inr same ↦ subst (λ m. (full.positive n m g ≡ true) ×
+      ((i j : ℕ) → i < n → j < n → is_finite ((full.stage n (suc m) g).0 i j) ≡ true)) (sym same)
+      (good, λ i j row col.
+        let at = in-table n n i j row col in
+        subst (λ v. is_finite v ≡ true) (agree i j row col)
+          (finite-number (t.cells n xs i j) ∙ fine (i * n + j) (omega only (at, long))))
+  ]
+
+pub impl-FullPivLu-new-returns-then-not-full_input-clause-told : goal.impl-FullPivLu-new-returns-then-not-full_input-clause-told-goal
+impl-FullPivLu-new-returns-then-not-full_input-clause-told known error is =
+    let square = sym known.rows-n.ensures.value ∙ sym known.if-cols-n.is ∙ known.cols.ensures.value in
+    let bad = subst checked.Broken known.data-input.ensures.value
+      (known.full_input.ensures.no known.if-not-full_input.is) in
+    inr (inl (grind only is, square, bad))
+
+pub impl-FullPivLu-new-returns-then-not-full_nonzero-clause-told : goal.impl-FullPivLu-new-returns-then-not-full_nonzero-clause-told-goal
+impl-FullPivLu-new-returns-then-not-full_nonzero-clause-told known error is =
+    let matrix = known.args.matrix.now in
+    let n = known.rows-n.result in
+    let k = known.loop-k.k in
+    let r = known.loop-k.r in
+    let old = known.loop-k.invariant in
+    let inside = known.loop-k-test.is in
+    let g = full.source matrix in
+    let state = full.stage n k g in
+    let at = known.full_pivot-p.result in
+    let bound = known.full_pivot-p.ensures.inside in
+    let choice : at ≡ full.choice n k state.0 =
+      known.full_pivot-p.ensures.chosen
+        ∙ ap (λ h. full.choice n k (full.values n h)) known.deref.ensures.value
+        ∙ (down-same n k (n - k) (full.values n r) state.0 inside (omega only inside) old.done.0).0 in
+    let found = seen r known.deref-2.result.now known.index.result known.element-value.value t.nought
+      known.deref-2.ensures.value known.element-value.is in
+    let score = ap t.number (sym found ∙ ap (t.item r) known.index.is)
+      ∙ old.done.0 at.0 at.1 bound.0 bound.1 ∙ ap (λ q. state.0 q.0 q.1) choice in
+    let good : full.positive n k g ≡ false =
+      sym (known.full_nonzero.ensures.value ∙ ap full.nonzero score) ∙ known.if-not-full_nonzero.is in
+    let tall = known.rows-n.ensures.value in
+    let square = sym tall ∙ sym known.if-cols-n.is ∙ known.cols.ensures.value in
+    inr (inr (square, (k, omega only (inside, tall), subst (λ m. full.Progress m k g) tall old.progress,
+      inl (grind only is, subst (λ m. full.positive m k g ≡ false) tall good))))
+
+-- The permutation facts follow from the recurrence alone. `back` finds the
+-- position that holds each source index.
+abbrev Inverse : ℕ → (ℕ → ℕ) → Type 0
+Inverse n order = (back : ℕ → ℕ) × ((i : ℕ) → i < n →
+    (order i < n) × (back i < n) × (back (order i) ≡ i) × (order (back i) ≡ i))
+
+swap-twice : (k q i : ℕ) → p.swapped k q (p.swapped k q i) ≡ i
+swap-twice k q i = elim (same-or i k) [
+  | inl at-k ↦ ap (λ h. p.swapped k q (p.swapped k q h)) at-k
+      ∙ ap (p.swapped k q) (swap-at-a k q) ∙ swap-second k q ∙ sym at-k
+  | inr not-k ↦ elim (same-or i q) [
+      | inl at-q ↦ ap (λ h. p.swapped k q (p.swapped k q h)) at-q
+          ∙ ap (p.swapped k q) (swap-second k q) ∙ swap-at-a k q ∙ sym at-q
+      | inr not-q ↦ ap (p.swapped k q) (swap-away k q i not-k not-q) ∙ swap-away k q i not-k not-q
+      ]
+  ]
+
+swap-order : (n k q : ℕ) (order : ℕ → ℕ) → k < n → q < n → Inverse n order
+    → Inverse n (λ i. order (p.swapped k q i))
+swap-order n k q order first second old =
+    ( (λ i. p.swapped k q (old.0 i))
+    , λ i inside.
+        let from = p.swapped k q i in
+        let moved = swapped-inside n k q i first second inside in
+        let there = old.1 from moved in
+        let here = old.1 i inside in
+        ( there.0
+        , swapped-inside n k q (old.0 i) first second here.1
+        , ap (p.swapped k q) there.2 ∙ swap-twice k q i
+        , ap order (swap-twice k q (old.0 i)) ∙ here.3 ) )
+
+identity-order : (n : ℕ) → Inverse n (λ i. i)
+identity-order n = ((λ i. i), λ i inside. (inside, inside, refl, refl))
+
+stage-orders : (n : ℕ) (g : full.Grid) (k : ℕ) → k ≤ n
+    → Inverse n (full.stage n k g).1 × Inverse n (full.stage n k g).2
+stage-orders n g zero _ = (identity-order n, identity-order n)
+stage-orders n g (suc k) bound =
+    let old = stage-orders n g k (omega only bound) in
+    let inside : k < n = omega only bound in
+    let state = full.stage n k g in
+    let at = (down-same n k (n - k) state.0 state.0 inside (omega only inside) (λ i j row col. refl)).1 in
+    ( swap-order n k (full.choice n k state.0).0 state.1 inside at.0 old.0
+    , swap-order n k (full.choice n k state.0).1 state.2 inside at.1 old.1 )
+
+permutation : (n : ℕ) (list : List ℕ) (order : ℕ → ℕ) → length list ≡ n
+    → ((i : ℕ) → i < n → p.place list i ≡ order i) → Inverse n order → full.Permutation n list
+permutation n list order long same old =
+    (long, (old.0, λ i inside.
+        let here = old.1 i inside in
+        ( subst (λ v. v < n) (sym (same i inside)) here.0
+        , here.1
+        , ap old.0 (same i inside) ∙ here.2
+        , same (old.0 i) here.1 ∙ here.3 )))
+
+pub impl-FullPivLu-new-returns-clause-sound : goal.impl-FullPivLu-new-returns-clause-sound-goal
+impl-FullPivLu-new-returns-clause-sound known it is =
+    let matrix = known.args.matrix.now in
+    let n = known.rows-n.result in
+    let k = known.loop-k.k in
+    let old = known.loop-k.invariant in
+    let g = full.source matrix in
+    let state = full.stage n k g in
+    let orders = stage-orders n g k old.inside in
+    let fine = subst checked.Finite known.data-input.ensures.value
+      (known.full_input.ensures.yes known.if-not-full_input.is) in
+    let rows = permutation n known.loop-k.row_order state.1 old.rows_long old.done.1 orders.0 in
+    let columns = permutation n known.loop-k.column_order state.2 old.columns_long old.done.2 orders.1 in
+    let built : checked.Finite matrix.values × full.Permutation n known.loop-k.row_order
+          × full.Permutation n known.loop-k.column_order =
+      (fine, rows, columns) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ n ≡ n
+        | Ok z ↦ checked.Finite matrix.values × full.Permutation z.n z.row_order
+              × full.Permutation z.n z.column_order
+        ]) is built
+
+abbrev BadCell : ℕ → full.Grid → Type 0
+BadCell n grid = (i : ℕ) × (j : ℕ) × (i < n) × (j < n) × (is_finite (grid i j) ≡ false)
+
+broken-cell : (n : ℕ) (xs : List Float) (grid : full.Grid)
+    → length xs ≡ n * n → Same n (full.values n xs) grid → checked.Broken xs → BadCell n grid
+broken-cell n xs grid long agree bad =
+    let at = locate n n bad.0 (omega only (bad.1, long)) in
+    (at.0, at.1, at.2, at.3, subst (λ v. is_finite v ≡ false) (agree at.0 at.1 at.2 at.3)
+      (finite-number (t.cells n xs at.0 at.1) ∙ ap (λ m. is_finite (t.item xs m)) at.4 ∙ bad.2))
+
+pub impl-FullPivLu-new-returns-then-not-finite_plane-clause-told : goal.impl-FullPivLu-new-returns-then-not-finite_plane-clause-told-goal
+impl-FullPivLu-new-returns-then-not-finite_plane-clause-told known error is =
+    let matrix = known.args.matrix.now in
+    let n = known.rows-n.result in
+    let k = known.loop-k.k in
+    let r = known.loop-k.r in
+    let old = known.loop-k.invariant in
+    let inside = known.loop-k-test.is in
+    let g = full.source matrix in
+    let state = full.stage n k g in
+    let at = known.full_pivot-p.result in
+    let bound = known.full_pivot-p.ensures.inside in
+    let choice : at ≡ full.choice n k state.0 =
+      known.full_pivot-p.ensures.chosen
+        ∙ ap (λ h. full.choice n k (full.values n h)) known.deref.ensures.value
+        ∙ (down-same n k (n - k) (full.values n r) state.0 inside (omega only inside) old.done.0).0 in
+    let found = seen r known.deref-2.result.now known.index.result known.element-value.value t.nought
+      known.deref-2.ensures.value known.element-value.is in
+    let score = ap t.number (sym found ∙ ap (t.item r) known.index.is)
+      ∙ old.done.0 at.0 at.1 bound.0 bound.1 ∙ ap (λ q. state.0 q.0 q.1) choice in
+    let good : full.positive n k g ≡ true =
+      sym (known.full_nonzero.ensures.value ∙ ap full.nonzero score) ∙ known.if-not-full_nonzero.is in
+    let moved = both-moved n k at state.0 r
+      known.deref_mut.result.old known.deref_mut.result.new known.borrow-deref_mut.new
+      known.deref_mut-2.result.old known.deref_mut-2.result.new known.borrow-deref_mut-2.new
+      inside bound old.done.0
+      known.deref_mut.ensures.before known.deref_mut.ensures.after known.cx_exchange.ensures.moved
+      known.deref_mut-2.ensures.before known.deref_mut-2.ensures.after known.full_exchange.ensures.moved in
+    let entered : Same n (full.values n known.deref_mut-5.result.old)
+        (full.exchanged k (full.choice n k state.0) state.0) = λ i j row col.
+      ap (λ h. full.values n h i j) known.deref_mut-5.ensures.before
+        ∙ moved i j row col
+        ∙ ap (λ q. full.exchanged k q state.0 i j) choice in
+    let u = known.borrow-deref_mut-5.new in
+    let long = ap length (sym known.deref_mut-5.ensures.after) ∙ known.full_clear.ensures.square in
+    let after : Same n (full.values n u) (full.stage n (suc k) g).0 = λ i j row col.
+      ap (λ h. full.values n h i j) (sym known.deref_mut-5.ensures.after)
+        ∙ known.full_clear.ensures.reduced i j row col
+        ∙ reduced-same n k (full.values n known.deref_mut-5.result.old)
+          (full.exchanged k (full.choice n k state.0) state.0) inside entered i j row col in
+    let bad = subst checked.Broken known.deref-3.ensures.value
+      (known.finite_plane.ensures.no known.if-not-finite_plane.is) in
+    let failed = broken-cell n u (full.stage n (suc k) g).0 long after bad in
+    let tall = known.rows-n.ensures.value in
+    let square = sym tall ∙ sym known.if-cols-n.is ∙ known.cols.ensures.value in
+    inr (inr (square, (k, omega only (inside, tall), subst (λ m. full.Progress m k g) tall old.progress,
+      inr (grind only is, subst (λ m. full.positive m k g ≡ true) tall good,
+        subst (λ m. BadCell m (full.stage m (suc k) g).0) tall failed))))
+
+pub impl-FullPivLu-new-loop-k-preserved : goal.impl-FullPivLu-new-loop-k-preserved-goal
+impl-FullPivLu-new-loop-k-preserved known =
+    let matrix = known.args.matrix.now in
+    let n = known.rows-n.result in
+    let k = known.loop-k.k in
+    let r = known.loop-k.r in
+    let old = known.loop-k.invariant in
+    let inside = known.loop-k-test.is in
+    let g = full.source matrix in
+    let state = full.stage n k g in
+    let at = known.full_pivot-p.result in
+    let bound = known.full_pivot-p.ensures.inside in
+    let choice : at ≡ full.choice n k state.0 =
+      known.full_pivot-p.ensures.chosen
+        ∙ ap (λ h. full.choice n k (full.values n h)) known.deref.ensures.value
+        ∙ (down-same n k (n - k) (full.values n r) state.0 inside (omega only inside) old.done.0).0 in
+    let found = seen r known.deref-2.result.now known.index.result known.element-value.value t.nought
+      known.deref-2.ensures.value known.element-value.is in
+    let score = ap t.number (sym found ∙ ap (t.item r) known.index.is)
+      ∙ old.done.0 at.0 at.1 bound.0 bound.1 ∙ ap (λ q. state.0 q.0 q.1) choice in
+    let good : full.positive n k g ≡ true =
+      sym (known.full_nonzero.ensures.value ∙ ap full.nonzero score) ∙ known.if-not-full_nonzero.is in
+    let moved = both-moved n k at state.0 r
+      known.deref_mut.result.old known.deref_mut.result.new known.borrow-deref_mut.new
+      known.deref_mut-2.result.old known.deref_mut-2.result.new known.borrow-deref_mut-2.new
+      inside bound old.done.0
+      known.deref_mut.ensures.before known.deref_mut.ensures.after known.cx_exchange.ensures.moved
+      known.deref_mut-2.ensures.before known.deref_mut-2.ensures.after known.full_exchange.ensures.moved in
+    let entered : Same n (full.values n known.deref_mut-5.result.old)
+        (full.exchanged k (full.choice n k state.0) state.0) = λ i j row col.
+      ap (λ h. full.values n h i j) known.deref_mut-5.ensures.before
+        ∙ moved i j row col
+        ∙ ap (λ q. full.exchanged k q state.0 i j) choice in
+    let u = known.borrow-deref_mut-5.new in
+    let long = ap length (sym known.deref_mut-5.ensures.after) ∙ known.full_clear.ensures.square in
+    let after : Same n (full.values n u) (full.stage n (suc k) g).0 = λ i j row col.
+      ap (λ h. full.values n h i j) (sym known.deref_mut-5.ensures.after)
+        ∙ known.full_clear.ensures.reduced i j row col
+        ∙ reduced-same n k (full.values n known.deref_mut-5.result.old)
+          (full.exchanged k (full.choice n k state.0) state.0) inside entered i j row col in
+    let fine = subst checked.Finite known.deref-3.ensures.value
+      (known.finite_plane.ensures.yes known.if-not-finite_plane.is) in
+    let rows = known.loop-k.row_order in
+    let next-rows = known.borrow-deref_mut-3.new in
+    let rows-moved : (i : ℕ) → p.place next-rows i ≡ p.place rows (p.swapped k at.0 i) = λ i.
+      ap (λ o. p.place o i) (sym known.deref_mut-3.ensures.after)
+        ∙ known.full_order.ensures.moved i
+        ∙ ap (λ o. p.place o (p.swapped k at.0 i)) known.deref_mut-3.ensures.before in
+    let columns = known.loop-k.column_order in
+    let next-columns = known.borrow-deref_mut-4.new in
+    let columns-moved : (i : ℕ) → p.place next-columns i ≡ p.place columns (p.swapped k at.1 i) = λ i.
+      ap (λ o. p.place o i) (sym known.deref_mut-4.ensures.after)
+        ∙ known.full_order-2.ensures.moved i
+        ∙ ap (λ o. p.place o (p.swapped k at.1 i)) known.deref_mut-4.ensures.before in
+    let packed : full.Packed n (full.stage n (suc k) g) u next-rows next-columns =
+      ( after
+      , (λ i row. rows-moved i ∙ old.done.1 (p.swapped k at.0 i) (swapped-inside n k at.0 i inside bound.0 row)
+          ∙ ap (λ q. state.1 (p.swapped k q.0 i)) choice)
+      , (λ i col. columns-moved i ∙ old.done.2 (p.swapped k at.1 i) (swapped-inside n k at.1 i inside bound.1 col)
+          ∙ ap (λ q. state.2 (p.swapped k q.1 i)) choice) ) in
+    let step : suc k ≡ known.k.result = omega only known.k.is in
+    record {
+      inside = omega only (inside, step);
+      long = long;
+      rows_long = ap length (sym known.deref_mut-3.ensures.after) ∙ known.full_order.ensures.long
+        ∙ ap length known.deref_mut-3.ensures.before ∙ old.rows_long;
+      columns_long = ap length (sym known.deref_mut-4.ensures.after) ∙ known.full_order-2.ensures.long
+        ∙ ap length known.deref_mut-4.ensures.before ∙ old.columns_long;
+      rows_placed = λ i row. subst (λ j. j < n) (sym (rows-moved i))
+        (old.rows_placed (p.swapped k at.0 i) (swapped-inside n k at.0 i inside bound.0 row));
+      columns_placed = λ i col. subst (λ j. j < n) (sym (columns-moved i))
+        (old.columns_placed (p.swapped k at.1 i) (swapped-inside n k at.1 i inside bound.1 col));
+      finite = fine;
+      progress = subst (λ m. full.Progress n m g) step (advance n k g u old.progress good long fine after);
+      done = subst (λ m. full.Packed n (full.stage n m g) u next-rows next-columns) step packed;
+    }
