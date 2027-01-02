@@ -1,0 +1,57 @@
+//! Principal angles in radians, with both row-major inputs for comparison.
+use linear_algebra::{Error, Matrix, subspace_angles};
+
+fn data(a: &Matrix) {
+    for k in 0..a.data().len() { print!(" {:e}", a.data()[k]); }
+}
+
+fn check(label: &str, a: &Matrix, b: &Matrix, expected: &[f64]) {
+    let out = subspace_angles(a, b).unwrap();
+    assert_eq!(out.len(), expected.len());
+    print!("angles {} {} {} {} {}", label, a.rows(), a.cols(), b.cols(), out.len());
+    data(a);
+    data(b);
+    for k in 0..out.len() {
+        assert!(0.0 <= out[k] && out[k] <= 1.5707963267948966);
+        if k > 0 { assert!(out[k] <= out[k - 1]); }
+        assert!((out[k] - expected[k]).abs() < 1e-13);
+        print!(" {:e}", out[k]);
+    }
+    println!("");
+}
+
+fn main() {
+    let x = Matrix::new(3, 1, vec![1., 0., 0.]).unwrap();
+    let close = Matrix::new(3, 1, vec![1., 0., 1e-10]).unwrap();
+    check("near_parallel", &x, &close, &[1e-10]);
+
+    let right = 1.5707963267948966;
+    let quarter = 0.7853981633974483;
+    let plane = Matrix::new(3, 2, vec![1., 0., 0., 1., 0., 0.]).unwrap();
+    let diag = Matrix::new(3, 1, vec![0., 1., 1.]).unwrap();
+    check("unequal", &plane, &diag, &[quarter]);
+    check("swapped", &diag, &plane, &[quarter]);
+    check("orthogonal", &x, &diag, &[right]);
+    check("equal", &plane, &Matrix::new(3, 2, vec![2., 1., 1., 2., 0., 0.]).unwrap(), &[0., 0.]);
+    let repeated = Matrix::new(3, 2, vec![0., 0., 1., -2., 1., -2.]).unwrap();
+    check("deficient", &plane, &repeated, &[quarter]);
+    check("zero", &plane, &Matrix::new(3, 1, vec![0.; 3]).unwrap(), &[]);
+    let a = Matrix::new(4, 2, vec![1., 0., 0., 1., 0., 0., 0., 0.]).unwrap();
+    let b = Matrix::new(4, 2, vec![1., 0., 0., 3., 2., 0., 0., 1.]).unwrap();
+    check("full", &a, &b, &[1.1071487177940904, 0.3217505543966422]);
+    let adjacent = Matrix::new(4, 2, vec![1., 0., 0., 1., 0.02954, 0., 0., 0.029540000000000004]).unwrap();
+    check("adjacent", &a, &adjacent, &[0.02953141218029579, 0.029531412180295785]);
+    let mixed = Matrix::new(4, 2, vec![1., 0., 0., 0., 1e-10, 0., 0., 1.]).unwrap();
+    check("mixed", &a, &mixed, &[right, 1e-10]);
+    assert_eq!(subspace_angles(&x, &a).unwrap_err(), Error::Shape);
+    print!("reject mismatch Shape {} {} {} {}", x.rows(), x.cols(), a.rows(), a.cols());
+    data(&x);
+    data(&a);
+    println!("");
+    let empty = Matrix::new(3, 0, vec![]).unwrap();
+    assert_eq!(subspace_angles(&empty, &x).unwrap().len(), 0);
+    let bad = Matrix::new(3, 1, vec![0., f64::NAN, 1.]).unwrap();
+    assert_eq!(subspace_angles(&bad, &x).unwrap_err(), Error::NonFinite);
+    assert_eq!(subspace_angles(&empty, &bad).unwrap_err(), Error::NonFinite);
+    println!("ok subspace angles");
+}

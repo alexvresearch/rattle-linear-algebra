@@ -1,0 +1,43 @@
+-- Ordered pairs of projection and residual singular values. These contracts
+-- name the binary64 computation, without a real-arithmetic error bound.
+mod Angles where
+use Rattle.matrices.specs as t
+use Rattle.singular.specs as sv
+use Rattle.spectra.specs as spectral
+from Rattle.matrices.types use Matrix
+from Rattle.singular.types use Svd
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from RattleIeee.Float use Float
+from native.List use length
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub Range : Matrix → Matrix → Type 0
+Range a p =
+    (f : Svd) × sv.Found a f.values f.left f.right
+      × (t.number f.cutoff ≡ sv.usual (sv.longer a) f.values)
+      × (p.width ≡ sv.rank f)
+      × sv.Directions f.left (sv.rank f) (sv.rank f) 0 p
+
+abbrev pub angle : List Float → List Float → ℕ → Float
+angle c s k =
+    spectral.pair_angle (t.number (t.item c (length c - 1 - k))) (t.number (t.item s k))
+
+abbrev pub Spectrum : Matrix → Matrix → List Float → Type 0
+Spectrum p q out =
+    (across cross projected residual : Matrix) × (c s : List Float)
+      × t.Holds p.width p.height (λ x. x) (λ i j. t.cell p j i) across
+      × sv.Times across q cross × sv.Times p cross projected
+      × t.Holds q.height q.width t.number (λ i j. t.minus (t.cell q i j) (t.cell projected i j)) residual
+      × sv.Values cross c × sv.Values residual s
+      × (length c ≡ q.width) × (length s ≡ q.width)
+      × ((raw : List Float) × (length raw ≡ length c)
+         × ((k : ℕ) → k < length c → t.number (t.item raw k) ≡ angle c s k)
+         × sv.Descending raw out)
+
+abbrev pub Computed : Matrix → Matrix → List Float → Type 0
+Computed a b out =
+    (p q : Matrix) × Range a p × Range b q
+      × (((p.width < q.width) × Spectrum q p out)
+         ⊎ ((q.width ≤ p.width) × Spectrum p q out))

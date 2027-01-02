@@ -1,0 +1,105 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Angles {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.Angles as a
+use Rattle.matrices.specs as t
+use Rattle.singular.specs as sv
+use Rattle.spectra.specs as spectral
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read, longer-by
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Err, Ok
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use length, length-append
+from std.Logic use inl, inr
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, subst, sym
+
+pub ruleset default_tactic = (auto, length-append)
+
+pub angle_at-returns : goal.angle_at-returns-goal
+angle_at-returns known =
+    let c = known.args.c.now in
+    let s = known.args.s.now in
+    let k = known.args.k in
+    let j = known.angle_reverse-j.result in
+    let index = known.angle_reverse-j.ensures.value
+         ∙ ap (λ n. n - 1 - k) known.len.ensures.value in
+    let cosine = known.as_number-cosine.ensures.value
+         ∙ ap t.number (sym (read c j known.element-c.value t.nought known.element-c.is)
+                        ∙ ap (t.item c) index) in
+    let sine = known.as_number-sine.ensures.value
+         ∙ ap t.number (sym (read s k known.element-s.value t.nought known.element-s.is)) in
+    known.plain.ensures.value ∙ known.pair_angle.ensures.value ∙ ap₂ spectral.pair_angle cosine sine
+
+pub angle_list-loop-k-preserved : goal.angle_list-loop-k-preserved-goal
+angle_list-loop-k-preserved known =
+    let c = known.args.c.now in
+    let s = known.args.s.now in
+    let k = known.loop-k.k in
+    let old = known.loop-k.invariant in
+    let more = longer-by t.nought (λ l x. t.number x ≡ a.angle c s l) known.loop-k.out
+        known.borrow-push.new known.angle_at-value.result k known.k.result known.k.is
+        known.push.ensures.value old.long old.done known.angle_at-value.ensures.value in
+    record { inside = omega; long = more.0; done = more.1; }
+
+pub angle_basis-returns-clause-basis : goal.angle_basis-returns-clause-basis-goal
+angle_basis-returns-clause-basis known it is =
+    let f = known.in_ok-factor.field-0 in
+    ( f
+    , known.new-factor.ensures.found f known.in_ok-factor.is
+    , known.new-factor.ensures.cutoff f known.in_ok-factor.is
+    , (known.orth-basis.ensures.shape it is).1
+    , known.orth-basis.ensures.basis it is )
+
+pub angle_spectrum-returns-clause-computed : goal.angle_spectrum-returns-clause-computed-goal
+angle_spectrum-returns-clause-computed known it is =
+    let p = known.args.p.now in
+    let q = known.args.q.now in
+    let across = known.transpose-across.result in
+    let cross = known.in_ok-cross.field-0 in
+    let projected = known.in_ok-projected.field-0 in
+    let residual = known.in_ok-residual.field-0 in
+    let cosines = known.in_ok-cosines.field-0 in
+    let sines = known.in_ok-sines.field-0 in
+    let c = known.values-c.result.now in
+    let s = known.values-s.result.now in
+    let raw = known.angle_list-raw.result in
+    let out = known.descending-out.result in
+    let computed : a.Spectrum p q out =
+        ( across, cross, projected, residual, c, s
+        , known.transpose-across.ensures.value
+        , known.multiply-cross.ensures.cells cross known.in_ok-cross.is
+        , known.multiply-projected.ensures.cells projected known.in_ok-projected.is
+        , known.subtract-residual.ensures.cells residual known.in_ok-residual.is
+        , subst (sv.Values cross) (sym known.values-c.ensures.value)
+            (known.new-cosines.ensures.found cosines known.in_ok-cosines.is)
+        , subst (sv.Values residual) (sym known.values-s.ensures.value)
+            (known.new-sines.ensures.found sines known.in_ok-sines.is)
+        , omega only (known.len-nc.ensures.value, known.if-nc-width.is, known.cols-width.ensures.value)
+        , omega only (known.len-ns.ensures.value, known.if-ns-width.is, known.cols-width.ensures.value)
+        , ( raw, known.angle_list-raw.ensures.long, known.angle_list-raw.ensures.values
+          , subst (λ xs. sv.Descending xs out) known.deref-2.ensures.value
+              known.descending-out.ensures.value ) ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ p ≡ p
+        | Ok z ↦ a.Spectrum p q z
+        ]) is computed
+
+pub subspace_angles-returns-then-m-n-clause-computed : goal.subspace_angles-returns-then-m-n-clause-computed-goal
+subspace_angles-returns-then-m-n-clause-computed known it is =
+    let p = known.in_ok-p.field-0 in
+    let q = known.in_ok-q.field-0 in
+    let less : p.width < q.width = omega only (known.cols-m.ensures.value, known.cols-n.ensures.value, known.if-m-n.is) in
+    ( p, q
+    , known.angle_basis-p.ensures.basis p known.in_ok-p.is
+    , known.angle_basis-q.ensures.basis q known.in_ok-q.is
+    , inl (less, known.angle_spectrum-flipped.ensures.computed it is) )
+
+pub subspace_angles-returns-clause-computed : goal.subspace_angles-returns-clause-computed-goal
+subspace_angles-returns-clause-computed known it is =
+    let p = known.in_ok-p.field-0 in
+    let q = known.in_ok-q.field-0 in
+    let order : q.width ≤ p.width = omega only (known.cols-m.ensures.value, known.cols-n.ensures.value, known.if-m-n.is) in
+    ( p, q
+    , known.angle_basis-p.ensures.basis p known.in_ok-p.is
+    , known.angle_basis-q.ensures.basis q known.in_ok-q.is
+    , inr (order, known.angle_spectrum-direct.ensures.computed it is) )

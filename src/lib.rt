@@ -33,6 +33,7 @@ ghost { use Rattle.linear_algebra.specs.Expert as expert };
 ghost { use Rattle.linear_algebra.specs.PivotedQr as cpqr };
 ghost { use Rattle.linear_algebra.specs.Sylvester as syl };
 ghost { use Rattle.linear_algebra.specs.Eigenvectors as vectors };
+ghost { use Rattle.linear_algebra.specs.Angles as angles };
 ghost { use Rattle.spectra.specs as spectral };
 ghost { from Rattle.matrices.specs.Cells use Filled };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
@@ -3109,4 +3110,101 @@ fn eigen_checked(v: ComplexMatrix, n: usize) -> Result<ComplexMatrix, Error>
     let valid = eigen_units(r, s, n);
     if !valid { return Err(Error::NoConvergence); }
     Ok(v)
+}
+
+/// Principal angles between real column spaces, largest first in radians.
+/// Both inputs use the default SVD rank cutoff. A zero rank gives no angles.
+/// The row counts must match, even for empty spaces.
+pub fn subspace_angles(a: &Matrix, b: &Matrix) -> Result<Vec<f64>, Error>
+    ensures shape { (it : _) → result ≡ Ok it → a.now.height ≡ b.now.height }
+    ensures computed { (it : _) → result ≡ Ok it → angles.Computed a.now b.now it }
+{
+    if a.rows() != b.rows() {
+        return Err(Error::Shape);
+    }
+    let p = angle_basis(a)?;
+    let q = angle_basis(b)?;
+    let m = p.cols();
+    let n = q.cols();
+    if m < n {
+        let flipped = angle_spectrum(&q, &p);
+        return flipped;
+    }
+    let direct = angle_spectrum(&p, &q);
+    direct
+}
+
+fn angle_basis(a: &Matrix) -> Result<Matrix, Error>
+    ensures basis { (it : _) → result ≡ Ok it → angles.Range a.now it }
+{
+    let factor = Svd::new(a)?;
+    let basis = factor.orth();
+    basis
+}
+
+// For the smaller basis Q, the singular values of PᵀQ are cosines,
+// and those of Q − P(PᵀQ) are sines. The two orders are opposite.
+fn angle_spectrum(p: &Matrix, q: &Matrix) -> Result<Vec<f64>, Error>
+    ensures computed { (it : _) → result ≡ Ok it → angles.Spectrum p.now q.now it }
+{
+    let across = p.transpose();
+    let cross = across.multiply(q)?;
+    let projected = p.multiply(&cross)?;
+    let residual = q.subtract(&projected)?;
+    let cosines = SingularValues::new(&cross)?;
+    let sines = SingularValues::new(&residual)?;
+    let c = cosines.values();
+    let s = sines.values();
+    let width = q.cols();
+    let nc = c.len();
+    let ns = s.len();
+    if nc != width {
+        return Err(Error::Shape);
+    }
+    if ns != width {
+        return Err(Error::Shape);
+    }
+    let raw = angle_list(c, s);
+    if !finite_plane(&raw) {
+        return Err(Error::NonFinite);
+    }
+    // Rounding in the arctangent can reverse nearly equal neighbours.
+    let out = singular::descending(&raw);
+    Ok(out)
+}
+
+fn angle_list(c: &[f64], s: &[f64]) -> Vec<f64>
+    requires same { length c.now ≡ length s.now }
+    ensures long { length result ≡ length c.now }
+    ensures values {
+        (k : ℕ) → k < length c.now → tables.number (tables.item result k)
+          ≡ angles.angle c.now s.now k
+    }
+{
+    let mut out = Vec::with_capacity(c.len());
+    let mut k = 0usize;
+    while k < c.len() {
+        let value = angle_at(c, s, k);
+        out.push(value);
+        k += 1;
+    }
+    out
+}
+
+fn angle_at(c: &[f64], s: &[f64], k: usize) -> f64
+    requires inside { k < length c.now }
+    requires other { k < length s.now }
+    ensures { tables.number result ≡ angles.angle c.now s.now k }
+{
+    let j = angle_reverse(c.len(), k);
+    let cosine = as_number(c[j]);
+    let sine = as_number(s[k]);
+    plain(spectra::pair_angle(cosine, sine))
+}
+
+fn angle_reverse(n: usize, k: usize) -> usize
+    requires inside { k < n }
+    ensures { result ≡ n - 1 - k }
+{
+    n - 1 - k
 }

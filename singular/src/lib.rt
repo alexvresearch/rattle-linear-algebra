@@ -929,3 +929,13 @@ impl Svd {
         Ok(out)
     }
 }
+
+/// Copy finite values in descending order, preserving each rounded value.
+pub fn descending(cells: &[f64]) -> Vec<f64>
+    requires finite { (k : ℕ) → k < length cells.now → is_finite (tables.item cells.now k) ≡ true }
+    ensures { specs.Descending cells.now result }
+{
+    let order = arranged(cells);
+    let out = ranked(cells, &order);
+    out
+}

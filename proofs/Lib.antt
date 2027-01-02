@@ -10,6 +10,7 @@ pub mod Expert
 pub mod PivotedQr
 pub mod Sylvester
 pub mod Eigenvectors
+pub mod Angles
 pub mod Structure
 use Rattle.linear_algebra.crate.needs {𝓁} as goal
 use Rattle.linear_algebra.specs as specs

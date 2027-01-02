@@ -1242,3 +1242,23 @@ directions-returns-clause-basis known it is =
     let good : specs.Orthonormal size width (λ j k. tables.number (tables.item lines (j * width + k))) = grind auto in
     let back : tables.Holds part.width part.height (λ value. value) (λ i j. tables.cell part j i) it = grind auto in
     ( across, lines, part, flipped, grind auto, same, good, grind auto, grind auto, grind auto, back )
+
+pub descending-returns : goal.descending-returns-goal
+descending-returns known =
+    let cells = known.args.cells.now in
+    let n = length cells in
+    let order = known.arranged-order.result in
+    let arranged = known.arranged-order.ensures.value in
+    let out = known.ranked-out.result in
+    let long = known.ranked-out.ensures.long in
+    let at : (j : ℕ) → j < n → tables.item out j ≡ tables.item cells (specs.back order n j) =
+        λ j less. known.ranked-out.ensures.cells j less
+          ∙ ap (λ perm. tables.item cells (specs.back perm n j)) known.deref.ensures.value in
+    ( long
+    , λ k less. ap is_finite (at k (omega only (long, less)))
+        ∙ known.requires.finite (specs.back order n k) (arranged.1 (n - 1 - k) (omega only (long, less)))
+    , λ j k before less.
+        ap₂ lt (at j (omega only (long, before, less))) (at k (omega only (long, less)))
+          ∙ arranged.3 (n - 1 - k) (n - 1 - j)
+              (omega only (long, before, less)) (omega only (long, before, less))
+    , (order, arranged, at) )

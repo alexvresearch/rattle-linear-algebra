@@ -922,6 +922,40 @@ overflows, and `NoConvergence` if the rounds of rotations do not settle. Both
 `solve` and `pseudo_inverse` return `NonFinite` if the answer has an
 infinite or NaN entry.
 
+## Principal angles
+
+On `main`, `subspace_angles(&a, &b)?` returns a `Vec<f64>` of angles between
+the real column spaces in descending order, in radians from zero to π/2.
+The number of angles is the smaller numerical rank under the default
+`Svd::new` cutoffs. A zero rank gives an empty vector. The inputs may have
+different widths but unequal row counts give `Error::Shape`.
+
+For example, a line through (1, 0, 1) meets the xy-plane at π/4.
+
+```rust
+use linear_algebra::{Matrix, subspace_angles};
+
+let plane = Matrix::new(3, 2, vec![1., 0., 0., 1., 0., 0.]).unwrap();
+let line = Matrix::new(3, 1, vec![1., 0., 1.]).unwrap();
+let angles = subspace_angles(&plane, &line).unwrap();
+assert!((angles[0] - 0.7853981633974483).abs() < 1e-13);
+```
+
+Let P and Q be the orthonormal range bases with Q the narrower one.
+The singular values of PᵀQ give the cosines in reverse angle order.
+Those of Q − P(PᵀQ) give the sines in angle order. Pairing them with
+a two-argument arctangent retains small angles even when a cosine
+rounds to one. In the mixed case in [the angle tests](tests/angles.rt),
+the angles are π/2 and approximately 1e-10 radians. SciPy 1.18.1 reports
+zero for the smaller angle there. We sort the rounded angles because
+arctangent rounding can reverse two nearly equal neighbours.
+
+Rounding in the bases and projection can still dominate
+tiny angles. Near a rank cutoff even the number of angles can change.
+The contracts specify the rounded computation and finite output without
+a bound on angular error. Nonfinite data or results give `NonFinite`.
+The SVD and basis checks can return `NoConvergence`.
+
 ## Hessenberg reduction
 
 Available on `main` after `0.2.1`. The [tank example](examples/hessenberg.rt)

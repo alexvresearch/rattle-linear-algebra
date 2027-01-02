@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compute [principal angles](API.md#principal-angles) between real column
+  spaces, including rank-deficient inputs.
+
 - Compute [left and right eigenvectors](API.md#nonsymmetric-eigenvectors)
   of real nonsymmetric matrices with separated roots, including complex
   conjugate pairs.

@@ -5,6 +5,7 @@ use Rattle.linear_algebra.specs as specs
 use Rattle.linear_algebra.specs.Fourier as fourier
 use Rattle.linear_algebra.specs.Structure as structure
 use Rattle.linear_algebra.specs.Eigenvectors as vectors
+use Rattle.linear_algebra.specs.Angles as angles
 use Rattle.matrices.specs as tables
 from Rattle.matrices.specs.Cells use Filled
 use Rattle.squares.specs as fits
@@ -881,5 +882,16 @@ eigen_units = record {
   loop-j = λ now. record {
     inside : now.j ≤ now.n;
     done : now.valid ≡ vectors.units now.r.now now.s.now now.n now.j;
+  };
+}
+
+abbrev pub angle_list : goal.angle_list-given {0}
+angle_list = record {
+  loop-k-measure = λ now. length now.c - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ length now.c.now;
+    long : length now.out ≡ now.k;
+    done : (l : ℕ) → l < now.k → tables.number (tables.item now.out l)
+      ≡ angles.angle now.c.now now.s.now l;
   };
 }

@@ -340,3 +340,12 @@ Directions side kept size skip out =
 
 abbrev pub NoDirections : Error → Type 0
 NoDirections error = (error ≡ Shape) ⊎ (error ≡ NoConvergence)
+
+-- Reuse the ascending permutation in reverse, without changing any value.
+abbrev pub Descending : List Float → List Float → Type 0
+Descending cells out =
+    (length out ≡ length cells)
+      × ((k : ℕ) → k < length out → is_finite (item out k) ≡ true)
+      × ((j k : ℕ) → j < k → k < length out → lt (item out j) (item out k) ≡ false)
+      × ((order : List ℕ) × Arranged (length cells) (item cells) order
+         × ((j : ℕ) → j < length cells → item out j ≡ item cells (back order (length cells) j)))

@@ -252,7 +252,7 @@ fn atan_unit(z: Float) -> Float
     float(4.) * t * odd_series(float(0.) - t * t)
 }
 
-fn pair_angle(a: Float, w: Float) -> Float
+pub fn pair_angle(a: Float, w: Float) -> Float
     ensures { result ≡ specs.pair_angle a w }
 {
     let pi = float(3.141592653589793);

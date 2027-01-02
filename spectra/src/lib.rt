@@ -10,7 +10,7 @@
 
 mod basis;
 
-pub use basis::Schur;
+pub use basis::{Schur, pair_angle};
 
 use matrices::{Error, Matrix, plain};
 use rotations::{arranged, cosine, largest, tangent, turn};
