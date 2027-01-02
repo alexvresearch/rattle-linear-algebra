@@ -18,8 +18,8 @@
 **rattle-linear-algebra** works on dense and banded matrices of 64-bit
 floats in [Rattle](https://github.com/anthropics/rattle).
 
-- **Hermitian Cholesky** with [`ComplexMatrix::cholesky`](API.md#hermitian-cholesky) (unreleased)
-- **Complex products and adjoints** with [`ComplexMatrix`](docs/README.md#compare-complex-signals) (unreleased)
+- **Hermitian Cholesky** with [`ComplexMatrix::cholesky`](API.md#hermitian-cholesky)
+- **Complex products and adjoints** with [`ComplexMatrix`](docs/README.md#compare-complex-signals)
 - **Square systems** with `Lu`, plus inverses and determinants
 - **Banded systems** with row swaps and multiple targets using [`BandLu`](API.md#general-bands) on `main`
 - **Complete pivoting** with [`FullPivLu`](API.md#complete-pivoting) on `main`
@@ -42,7 +42,7 @@ floats in [Rattle](https://github.com/anthropics/rattle).
   [`symmetric_sqrt`](API.md#symmetric-square-root) on `main`
 - **Principal square roots** with
   [`Schur::triangular_sqrt`](docs/README.md#split-a-linear-update-into-two-steps)
-  when the Schur form is upper triangular with a positive diagonal (unreleased)
+  when the Schur form is upper triangular with a positive diagonal
 
 Every public function has a [proved contract](CONTRIBUTING.md#proof-coverage).
 Coverage varies by function. For example, the single-column complex LU
@@ -50,13 +50,15 @@ contract specifies each rounded solution entry. The multi-column contract
 covers output dimensions and rejection of a wrong row count. Tests check
 numerical accuracy, including [both loads in a three-node network](tests/complex_many.rt).
 
+[Version 0.3.0](CHANGELOG.md) includes the features marked as available on main.
+
 ## Quick start
 
 You need Docker with Linux x86-64 and AVX2. On Apple silicon it runs under
 translation. You can also [use a compiler that you built](docs/install.md#use-a-compiler-that-you-built).
 
 ```sh
-git clone --branch v0.2.1 https://github.com/alexvresearch/rattle-linear-algebra.git
+git clone --branch v0.3.0 https://github.com/alexvresearch/rattle-linear-algebra.git
 cd rattle-linear-algebra
 ./run
 ```
@@ -107,7 +109,7 @@ To use it in a project, [add the Bazel module](docs/install.md#import-the-bazel-
 | Average selected sensor readings without copying the table (main) | [Matrix views](examples/window.rt) |
 | Fit two sensor trends to the same times (main) | [Two probes](examples/qr.rt) |
 | Fit data when two columns say the same thing | [Overlap](examples/overlap.rt) |
-| Recover a rate matrix from hourly exchange (unreleased) | [Half-hour exchange](examples/half_step.rt) |
+| Recover a rate matrix from hourly exchange | [Half-hour exchange](examples/half_step.rt) |
 | See whether a circulating flow settles (main) | [Real Schur form](examples/basis.rt) |
 | Track water between three tanks in a new basis (main) | [Hessenberg reduction](examples/hessenberg.rt) |
 | Find how weights on springs swing | [Axes](examples/axes.rt) |

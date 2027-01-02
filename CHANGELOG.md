@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Solve all three [symmetric definite eigenproblems](API.md#symmetric-definite-eigenproblems)
   with `DefiniteEigen`, including metric-normalized columns.

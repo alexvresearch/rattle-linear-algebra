@@ -3,8 +3,7 @@
 See [the export table](../API.md#choose-a-version) for the differences
 between v0.2.1 and main and [the error guide](../API.md#errors) for the
 checks each caller needs. A local path override uses the files on disk.
-Both revisions declare version `0.2.1`, so the Bazel version alone cannot
-tell you which exports you have.
+Version 0.3.0 includes the exports marked as available on main.
 
 ## Try a program with Docker
 
@@ -12,7 +11,7 @@ Use Git, tar and Docker with Linux x86-64 and AVX2 support. On Apple silicon
 the Linux container runs under translation. The community macOS port is untested.
 
 ```sh
-git clone --branch v0.2.1 https://github.com/alexvresearch/rattle-linear-algebra.git
+git clone --branch v0.3.0 https://github.com/alexvresearch/rattle-linear-algebra.git
 cd rattle-linear-algebra
 ./run examples/quickstart.rt
 ```
@@ -91,7 +90,7 @@ In `sample/MODULE.bazel`, declare the local library.
 module(name = "sample")
 
 bazel_dep(name = "rattle")
-bazel_dep(name = "rattle_linear_algebra", version = "0.2.1")
+bazel_dep(name = "rattle_linear_algebra", version = "0.3.0")
 local_path_override(
     module_name = "rattle_linear_algebra",
     path = "../rattle-linear-algebra",
@@ -143,7 +142,7 @@ described above. Take the application from main. The v0.2.1 tag contains
 the library it consumes, but predates this example.
 
 ```sh
-git clone https://github.com/alexvresearch/rattle-linear-algebra.git source
+git clone --branch v0.3.0 https://github.com/alexvresearch/rattle-linear-algebra.git source
 cp -R source/examples/circuit .
 git -C source worktree add --detach ../rattle-linear-algebra v0.2.1
 cd circuit
