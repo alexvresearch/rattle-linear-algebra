@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Construct [Hadamard, full or reduced Helmert and forward Fourier matrices](API.md#transform-matrices)
+  with three choices of Fourier normalization.
+
 - Compute [orthonormal bases](API.md#singular-values) for the numerical
   range and right null space from an existing SVD. The current rank cutoff
   determines how many directions each method returns.

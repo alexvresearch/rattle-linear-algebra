@@ -1,0 +1,33 @@
+mod Fourier where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌
+from Rattle.linear_algebra.types use DftScale
+from Rattle.linear_algebra.types.DftScale use Unscaled, SqrtN, N
+from Rattle.matrices.specs use Grid, Holds, number, one
+from Rattle.matrices.specs.Transforms use real
+from Rattle.matrices.types use Matrix
+use Rattle.core.specs.Numbers.Elementary.Models.Trig as trig
+from RattleIeee.Arithmetic use div, mul, sqrt
+from RattleIeee.Bits use of_bits
+from RattleIeee.Float use Float, binary64, neg
+from std.Bool use Bool, cond, false, true
+
+abbrev pub denominator : ℕ → DftScale → Float
+denominator n scale = elim scale [
+  | Unscaled ↦ one
+  | SqrtN ↦ sqrt binary64 (real n)
+  | N ↦ real n
+  ]
+
+abbrev pub angle : ℕ → Grid
+angle n i j = div binary64
+    (mul binary64 (number (of_bits binary64 0x401921fb54442d18)) (real ((i * j) % n))) (real n)
+
+abbrev pub grid : ℕ → Float → Bool → Grid
+grid n by imag i j =
+    let x = angle n i j in
+    div binary64 (cond imag (number (neg (trig.sin x))) (trig.cos x)) by
+
+abbrev pub Planes : ℕ → DftScale → Matrix → Matrix → Type 0
+Planes n scale r s =
+    Holds n n number (grid n (denominator n scale) false) r
+      × Holds n n number (grid n (denominator n scale) true) s

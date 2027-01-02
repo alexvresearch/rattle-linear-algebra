@@ -13,6 +13,9 @@ pub use matrices::{dot, norm, Error, Matrix};
 
 use matrices::plain;
 use std::num::MaybeNan;
+use std::num::casts::FloatCast;
+
+ghost { use Rattle.linear_algebra.specs.Fourier as fourier };
 
 ghost { use Rattle.squares.specs as fits };
 ghost { use Rattle.factors.specs as checked };
@@ -20,7 +23,7 @@ ghost { use Rattle.linear_algebra.specs.Complex as complex };
 ghost { use Rattle.matrices.types as dense };
 ghost { use Rattle.matrices.specs as tables };
 ghost { from native.List use length };
-ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌ };
+ghost { from Prim.Native.Nat use ℕ, ◌^◌, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌ };
 ghost { use Rattle.linear_algebra.specs.ComplexLu as clu };
 ghost { use Rattle.linear_algebra.specs.Hermitian as herm };
 ghost { use Rattle.linear_algebra.specs.Toeplitz as toe };
@@ -2375,4 +2378,85 @@ fn sylvester_rhs(f: &[f64], r: &[f64], st: &[f64], y: &[f64], m: usize, n: usize
     let start = cpqr_cell(f, m, n, u, w);
     let above = expert_residual(r, &column, m, u, start);
     expert_residual(st, &line, n, w, above)
+}
+
+/// Divide each forward Fourier coefficient by one, the square root of n, or n.
+#[derive(Clone, Copy, Debug, Drop, PartialEq, Eq)]
+pub enum DftScale {
+    Unscaled,
+    SqrtN,
+    N,
+}
+
+fn dft_denominator(n: usize, scale: DftScale) -> MaybeNan<f64>
+    ensures { result ≡ fourier.denominator n scale }
+{
+    let size: MaybeNan<f64> = FloatCast::cast(n);
+    match scale {
+        DftScale::Unscaled => as_number(1.0),
+        DftScale::SqrtN => size.sqrt(),
+        DftScale::N => size,
+    }
+}
+
+// The scalar trig model sees all NaN bits, while arithmetic sees one NaN.
+fn dft_angle(value: f64) -> f64
+    ensures { result ≡ tables.number value }
+{
+    if value.is_nan() { return f64::from_bits(0x7ff8000000000000); }
+    value
+}
+
+// Reduce the product in integer arithmetic before rounding the angle.
+fn dft_entry(n: usize, by: MaybeNan<f64>, imag: bool, i: usize, j: usize) -> f64
+    requires inside { (i < n) × (j < n) }
+    requires room { n * n < 2 ^ 64 }
+    ensures { tables.number result ≡ fourier.grid n by imag i j }
+{
+    let phase: MaybeNan<f64> = FloatCast::cast((i * j) % n);
+    let size: MaybeNan<f64> = FloatCast::cast(n);
+    let angle = dft_angle(plain(as_number(6.283185307179586) * phase / size));
+    if imag { return plain(-as_number(angle.sin()) / by); }
+    plain(as_number(angle.cos()) / by)
+}
+
+fn dft_plane(n: usize, by: MaybeNan<f64>, imag: bool) -> Result<Matrix, Error>
+    ensures cells {
+        (it : _) → result ≡ Ok it → tables.Holds n n tables.number (fourier.grid n by imag) it
+    }
+    ensures told { (error : _) → result ≡ Err error → tables.size_fault n n ≡ Some error }
+{
+    let Some(cells) = n.checked_mul(n) else { return Err(Error::Shape); };
+    let mut out = Vec::with_capacity(cells);
+    let mut i = 0usize;
+    while i < n {
+        let mut j = 0usize;
+        while j < n {
+            out.push(dft_entry(n, by, imag, i, j));
+            j += 1;
+        }
+        i += 1;
+    }
+    Matrix::new(n, n, out)
+}
+
+impl ComplexMatrix {
+    /// Dense forward DFT. Order zero returns two empty planes.
+    pub fn dft(n: usize, scale: DftScale) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it → (n < 1073741824)
+              × fourier.Planes n scale it.real it.imag
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → (needs (ltb n 1073741824) ≡ Some error) ⊎ ((tables.size_fault n n ≡ Some error)
+                ⊎ ((r s : dense.Matrix) × fourier.Planes n scale r s × complex.Invalid r s error))
+        }
+    {
+        if n >= 1073741824 { return Err(Error::Shape); }
+        let by = dft_denominator(n, scale);
+        let real = dft_plane(n, by, false)?;
+        let imag = dft_plane(n, by, true)?;
+        Self::new(real, imag)
+    }
 }

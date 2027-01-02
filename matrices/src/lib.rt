@@ -8,8 +8,14 @@
 #![total]
 
 use std::num::MaybeNan;
+use std::num::casts::FloatCast;
 
-ghost { from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌ };
+ghost { use Rattle.matrices.specs.Transforms as transforms };
+ghost { from native.Bool use ltb };
+ghost { from std.Bool use cond, true, ◌&&◌ };
+ghost { from std.Logic use ◌⊎◌ };
+
+ghost { from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌, ◌+◌, ◌*◌, ◌<◌ };
 ghost { from RattleGenerated.Prelude use Err, None, Ok, Some };
 ghost { from native.List use drop, get_elem?, length, take };
 ghost { from std.Path use ◌≡◌ };
@@ -398,4 +404,86 @@ impl Matrix {
     pub fn norm(&self) -> f64
         ensures { specs.number result ≡ specs.norm (specs.item self.now.values) (length self.now.values) }
     { norm(&self.values) }
+}
+
+/// Sylvester signs are the parity of the bits shared by the two indices.
+fn transform_entry(signs: bool, n: usize, skip: usize, i: usize, j: usize) -> f64
+    requires row { i + skip < n }
+    requires fits { n < 1073741824 }
+    ensures { specs.number result ≡ transforms.grid usize_bits signs n skip i j }
+{
+    let one = MaybeNan::new(1.0);
+    let zero = MaybeNan::new(0.0);
+    if signs {
+        if (i & j).count_ones() % 2 == 0 { return 1.0; }
+        return plain(zero - one);
+    }
+    let k = i + skip;
+    if k == 0 {
+        let size: MaybeNan<f64> = FloatCast::cast(n);
+        return plain(one / size.sqrt());
+    }
+    if j > k { return 0.0; }
+    let a: MaybeNan<f64> = FloatCast::cast(k);
+    let b: MaybeNan<f64> = FloatCast::cast(k + 1);
+    let weight = (a * b).sqrt();
+    if j < k { return plain(one / weight); }
+    plain((zero - a) / weight)
+}
+
+impl Matrix {
+    fn transform(signs: bool, n: usize, skip: usize) -> Result<Self, Error>
+        requires valid { skip ≤ n }
+        requires small { n < 1073741824 }
+        ensures cells {
+            (it : _) → result ≡ Ok it → specs.Holds (n - skip) n specs.number (transforms.grid usize_bits signs n skip) it
+        }
+        ensures told { (error : _) → result ≡ Err error → specs.size_fault (n - skip) n ≡ Some error }
+    {
+        let rows = n - skip;
+        let Some(cells) = rows.checked_mul(n) else { return Err(Error::Shape); };
+        let mut out = Vec::with_capacity(cells);
+        let mut i = 0usize;
+        while i < rows {
+            let mut j = 0usize;
+            while j < n {
+                out.push(transform_entry(signs, n, skip, i, j));
+                j += 1;
+            }
+            i += 1;
+        }
+        Ok(Self { height: rows, width: n, values: out })
+    }
+
+    /// Unnormalized Sylvester matrix. The order must be a positive power of two.
+    pub fn hadamard(n: usize) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it → (transforms.power usize_bits n ≡ true) × (n < 1073741824)
+              × specs.Holds n n specs.number (transforms.hadamard usize_bits) it
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → (specs.needs (transforms.power usize_bits n && ltb n 1073741824) ≡ Some error)
+                ⊎ (specs.size_fault n n ≡ Some error)
+        }
+    {
+        if n.count_ones() != 1 || n >= 1073741824 { return Err(Error::Shape); }
+        Self::transform(true, n, 0)
+    }
+
+    /// Orthonormal contrasts. With full=true the constant row comes first.
+    pub fn helmert(n: usize, full: bool) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it → (0 < n) × (n < 1073741824)
+              × specs.Holds (n - cond full 0 1) n specs.number (λ i j. transforms.helmert n (i + cond full 0 1) j) it
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → (specs.needs (ltb 0 n && ltb n 1073741824) ≡ Some error)
+                ⊎ (specs.size_fault (n - cond full 0 1) n ≡ Some error)
+        }
+    {
+        if n == 0 || n >= 1073741824 { return Err(Error::Shape); }
+        Self::transform(false, n, if full { 0 } else { 1 })
+    }
 }

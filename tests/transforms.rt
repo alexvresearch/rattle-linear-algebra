@@ -1,0 +1,55 @@
+use linear_algebra::{ComplexMatrix, DftScale, Error, Matrix};
+
+fn show(name: &str, n: usize, matrix: &Matrix) {
+    print!("transform {} {} {} {}", name, n, matrix.rows(), matrix.cols());
+    for k in 0..matrix.data().len() { print!(" {:e}", matrix.data()[k]); }
+    println!("");
+}
+
+fn fourier(name: &str, mode: DftScale) {
+    for n in [0usize, 1, 2, 3, 4, 5, 8] {
+        let matrix = ComplexMatrix::dft(n, mode).unwrap();
+        print!("transform {} {} {} {}", name, n, matrix.real().rows(), matrix.real().cols());
+        for plane in [matrix.real(), matrix.imag()] {
+            for k in 0..plane.data().len() { print!(" {:e}", plane.data()[k]); }
+        }
+        println!("");
+    }
+    for n in [1073741824usize, 4294967296] {
+        assert_eq!(ComplexMatrix::dft(n, mode).unwrap_err(), Error::Shape);
+        println!("reject {} {}", name, n);
+    }
+}
+
+fn main() {
+    for n in [1usize, 2, 4, 8] {
+        let h = Matrix::hadamard(n).unwrap();
+        assert_eq!(h.multiply(&h.transpose()).unwrap(), Matrix::identity(n).unwrap().scale(n as f64));
+        show("hadamard", n, &h);
+    }
+    for n in [0usize, 3, 5, 6, 1073741824, 4294967296] {
+        assert_eq!(Matrix::hadamard(n).unwrap_err(), Error::Shape);
+        println!("reject hadamard {}", n);
+    }
+    for n in [1usize, 2, 3, 4, 5, 8] {
+        let full = Matrix::helmert(n, true).unwrap();
+        let reduced = Matrix::helmert(n, false).unwrap();
+        assert_eq!(reduced.data(), &full.data()[n..]);
+        let gram = full.multiply(&full.transpose()).unwrap();
+        assert!(gram.subtract(&Matrix::identity(n).unwrap()).unwrap().norm() < 1e-12);
+        show("helmert_full", n, &full);
+        show("helmert_reduced", n, &reduced);
+    }
+    for n in [0usize, 1073741824, 4294967296] {
+        assert_eq!(Matrix::helmert(n, true).unwrap_err(), Error::Shape);
+        assert_eq!(Matrix::helmert(n, false).unwrap_err(), Error::Shape);
+        println!("reject helmert_full {}", n);
+        println!("reject helmert_reduced {}", n);
+    }
+    fourier("dft_none", DftScale::Unscaled);
+    fourier("dft_sqrt", DftScale::SqrtN);
+    fourier("dft_n", DftScale::N);
+    let forward = ComplexMatrix::dft(4, DftScale::Unscaled).unwrap();
+    assert!((forward.imag().get(1, 1).unwrap() + 1.0).abs() < 1e-12);
+    println!("ok transform rejections");
+}

@@ -2,6 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.linear_algebra.crate.given {𝓁} as goal
 use Rattle.linear_algebra.specs as specs
+use Rattle.linear_algebra.specs.Fourier as fourier
 use Rattle.matrices.specs as tables
 from Rattle.matrices.specs.Cells use Filled
 use Rattle.squares.specs as fits
@@ -742,5 +743,20 @@ impl-ComplexMatrix-cholesky = record {
     long : (length now.r ≡ now.i * now.n + now.j) × (length now.s ≡ now.i * now.n + now.j);
     finite : checked.Finite now.r × checked.Finite now.s;
     done : herm.Prefix (clu.pair now.self.now.real now.self.now.imag) now.n (now.i * now.n + now.j) now.r now.s;
+  };
+}
+
+
+abbrev pub dft_plane : goal.dft_plane-given {0}
+dft_plane = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    done : Filled now.n tables.number (fourier.grid now.n now.by now.imag) now.i 0 now.out;
+  };
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    done : Filled now.n tables.number (fourier.grid now.n now.by now.imag) now.i now.j now.out;
   };
 }

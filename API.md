@@ -19,6 +19,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Matrices](#matrix) and [errors](#errors) | `Matrix`, `dot`, `norm`, `Error` |
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
+| Unreleased | [Transform matrices](#transform-matrices) | `Matrix`, `ComplexMatrix`, `DftScale` |
 | Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
 | Unreleased | [Expert solve](#expert-solve) | `solve_expert` |
 | Unreleased | [Complete pivoting](#complete-pivoting) | `FullPivLu` |
@@ -69,6 +70,27 @@ row exists. Without proofs nothing checks it.
 Two functions work on slices. `dot(a, b)` adds the products from left to right
 and returns `Shape` if the lengths differ. `norm(values)` is the Euclidean
 length. Both can overflow for very large numbers.
+
+## Transform matrices
+
+These [constructors](tests/transforms.rt) return dense matrices.
+
+| Call | Result |
+| --- | --- |
+| `Matrix::hadamard(n)` | Sylvester matrix of order `n`. Its entries are ±1 and its rows have squared length `n`. The order must be a positive power of two. |
+| `Matrix::helmert(n, true)` | An orthonormal basis for positive `n`. The first row is constant at 1/√n. Row `k > 0` starts with `k` ones followed by `-k` and zeros, all divided by √(k(k+1)). |
+| `Matrix::helmert(n, false)` | The same contrasts with the first row removed. At order one the result has zero rows and one column. |
+| `ComplexMatrix::dft(n, scale)` | Forward Fourier matrix with entry exp(−2πi·row·col/n) divided by the selected scale. Order zero returns an empty 0 × 0 matrix. |
+
+Choose `DftScale::Unscaled`, `DftScale::SqrtN` or `DftScale::N` to divide by
+1, √n or n. The implementation reduces the index product modulo n before
+converting to floating point. The DFT checks both planes for nonfinite
+results and returns `Error::NonFinite` on failure.
+
+Invalid orders and orders of 2³⁰ or larger return `Error::Shape`. That
+limit keeps a square plane of eight-byte cells within the signed 64-bit
+byte range. Available memory can impose a much lower limit. Each plane
+uses quadratic storage.
 
 ## Complex matrices
 

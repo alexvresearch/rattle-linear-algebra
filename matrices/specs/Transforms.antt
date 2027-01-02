@@ -1,0 +1,29 @@
+mod Transforms where
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌+◌, ◌-◌
+from Rattle.core.specs.Numbers.Bits use count_ones
+from Rattle.matrices.specs use Grid, nought, number, one
+from RattleIeee.Arithmetic use div, mul, sqrt, sub
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, binary64
+from RattleIntegers.Integer use pos
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond
+
+abbrev pub power : ℕ → ℕ → Bool
+power bits n = eqb (count_ones bits n) 1
+
+abbrev pub hadamard : ℕ → Grid
+hadamard bits i j = cond (eqb (count_ones bits (bit_and i j) % 2) 0) one (sub binary64 nought one)
+
+abbrev pub real : ℕ → Float
+real n = of_int binary64 (pos n)
+
+abbrev pub helmert : ℕ → Grid
+helmert n k j =
+    let weight = sqrt binary64 (mul binary64 (real k) (real (k + 1))) in
+    cond (eqb k 0) (div binary64 one (sqrt binary64 (real n)))
+      (cond (ltb j k) (div binary64 one weight)
+        (cond (eqb j k) (div binary64 (sub binary64 nought (real k)) weight) nought))
+
+abbrev pub grid : ℕ → Bool → ℕ → ℕ → Grid
+grid bits signs n skip i j = cond signs (hadamard bits i j) (helmert n (i + skip) j)

@@ -1,7 +1,8 @@
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, usize_bits
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.matrices.crate.needs {𝓁} as goal
 use Rattle.matrices.specs as specs
+use Rattle.matrices.specs.Transforms as transforms
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
@@ -684,4 +685,20 @@ impl-Matrix-trace-loop-i-preserved known =
             (known.new.ensures.value
               ∙ ap specs.number (sym (seen self.values known.deref.result.now (i * self.width + i) known.element-value.value known.deref.ensures.value known.element-value.is)))
         ∙ sym (ap (specs.summed (λ i. specs.cell self i i)) next);
+    }
+
+pub impl-Matrix-2-transform-loop-j-preserved : goal.impl-Matrix-2-transform-loop-j-preserved-goal
+impl-Matrix-2-transform-loop-j-preserved known =
+    let args = known.args in
+    let grid = transforms.grid usize_bits args.signs args.n args.skip in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let test = known.loop-j-test.is in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. Filled args.n specs.number grid i it known.borrow-push.new) (sym next)
+        (subst (Filled args.n specs.number grid i (suc j)) (sym known.push.ensures.value)
+          (filled-cell args.n specs.number grid i j known.loop-j.out known.transform_entry.result test
+            known.loop-j.invariant.done known.transform_entry.ensures.value));
     }

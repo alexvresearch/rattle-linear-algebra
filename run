@@ -54,6 +54,7 @@ case "${1-example}" in
         compile tests/expert_solve.rt "$1"
         compile tests/pivoted_qr.rt "$1"
         compile tests/sylvester.rt "$1"
+        compile tests/transforms.rt "$1"
         compile tests/bases.rt "$1"
         compile tests/toeplitz.rt "$1"
         compile tests/hermitian.rt "$1"
