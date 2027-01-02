@@ -32,6 +32,8 @@ ghost { use Rattle.linear_algebra.specs.FullPivot as full };
 ghost { use Rattle.linear_algebra.specs.Expert as expert };
 ghost { use Rattle.linear_algebra.specs.PivotedQr as cpqr };
 ghost { use Rattle.linear_algebra.specs.Sylvester as syl };
+ghost { use Rattle.linear_algebra.specs.Eigenvectors as vectors };
+ghost { use Rattle.spectra.specs as spectral };
 ghost { from Rattle.matrices.specs.Cells use Filled };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { use Rattle.pivots.specs as perm };
@@ -2691,4 +2693,416 @@ fn structure_matches(paired: bool, adjoint: bool, tol: Entry, diagonal: bool, a:
     let same = as_number(x.0) == as_number(y.0) && as_number(x.1) == as_number(y.1);
     let exact = as_number(tol.0) == as_number(0.) && as_number(tol.1) == as_number(0.);
     same || if exact { diagonal && !adjoint } else { structure_near(paired, tol, x, y) }
+}
+
+/// Ordinary eigenvectors of a real square matrix, in real Schur block order.
+#[derive(Clone, Debug, Drop)]
+pub struct NonsymmetricEigen {
+    form: Schur,
+    left: ComplexMatrix,
+    right: ComplexMatrix,
+}
+
+impl NonsymmetricEigen {
+    /// Use at most `budget` double-shift sweeps. Requires well separated
+    /// computed roots. A repeated root or a singular block gives Singular.
+    pub fn new(a: &Matrix, budget: usize) -> Result<Self, Error>
+        ensures formed {
+            (it : _) → result ≡ Ok it → spectral.SchurOf a.now budget it.form
+        }
+        ensures columns {
+            (it : _) → result ≡ Ok it
+              → (length it.form.values ≡ a.now.height)
+              × vectors.Unit a.now.height it.left.real it.left.imag
+              × vectors.Unit a.now.height it.right.real it.right.imag
+        }
+        ensures residuals {
+            (it : _) → result ≡ Ok it
+              → vectors.Verified a.now.values it.left.real.values it.left.imag.values it.form.values
+                  a.now.height (vectors.scale a.now it.form.t) true
+              × vectors.Verified a.now.values it.right.real.values it.right.imag.values it.form.values
+                  a.now.height (vectors.scale a.now it.form.t) false
+        }
+    {
+        let form = Schur::new(a, budget)?;
+        let n = a.rows();
+        let roots = form.eigenvalues();
+        if roots.len() != n { return Err(Error::Shape); }
+        if a.cols() != n { return Err(Error::Shape); }
+        let scale = eigen_scale(a, form.t());
+        if !cx_finite(scale) || !full_nonzero(scale) { return Err(Error::NonFinite); }
+        eigen_separated(roots, scale)?;
+        let tt = form.t().transpose();
+        let left = eigen_side(&tt, form.z(), roots, n, scale, true)?;
+        let right = eigen_side(form.t(), form.z(), roots, n, scale, false)?;
+        let l = eigen_verified(a.data(), left.real.data(), left.imag.data(), roots, n, scale, true);
+        if !l { return Err(Error::NoConvergence); }
+        let r = eigen_verified(a.data(), right.real.data(), right.imag.data(), roots, n, scale, false);
+        if !r { return Err(Error::NoConvergence); }
+        Ok(Self { form, left, right })
+    }
+
+    /// Real and imaginary parts. Positive imaginary part first in each pair.
+    pub fn eigenvalues(&self) -> &[(f64, f64)]
+        ensures { result.now ≡ self.now.form.values }
+    { self.form.eigenvalues() }
+
+    /// Column j satisfies Aᵀ u ≈ conjugate(λ[j]) u.
+    pub fn left(&self) -> &ComplexMatrix
+        ensures { result.now ≡ self.now.left }
+    { &self.left }
+
+    /// Column j satisfies A v ≈ λ[j] v.
+    pub fn right(&self) -> &ComplexMatrix
+        ensures { result.now ≡ self.now.right }
+    { &self.right }
+}
+
+/// A common scale for A, T and the roots. Use one for the zero matrix.
+fn eigen_scale(a: &Matrix, t: &Matrix) -> f64
+    ensures { tables.number result ≡ vectors.scale a.now t.now }
+{
+    let h = expert_peak(a.data());
+    let k = expert_peak(t.data());
+    if full_larger(h, k) { return k; }
+    if full_nonzero(h) { return h; }
+    1.0
+}
+
+fn eigen_side(t: &Matrix, z: &Matrix, roots: &[Entry], n: usize, scale: f64, left: bool) -> Result<ComplexMatrix, Error>
+    ensures columns { (it : _) → result ≡ Ok it → vectors.Unit n it.real it.imag }
+{
+    if t.rows() != n || t.cols() != n { return Err(Error::Shape); }
+    if roots.len() != n { return Err(Error::Shape); }
+    let table = sylvester_divided(t.data(), scale);
+    let zeros = t.scale(0.0);
+    let mut r = zeros.data().to_vec();
+    let mut s = zeros.data().to_vec();
+    let mut j = 0usize;
+    while j < n {
+        let root = eigen_root(roots, j, scale, left);
+        let empty = sylvester_line(zeros.data(), n, n, j);
+        let v = eigen_column(&table, n, j, root, left, &empty)?;
+        let column = eigen_turn(z, v, n)?;
+        let mut i = 0usize;
+        while i < n {
+            cpqr_put(&mut r, n, n, i, j, column.0[i]);
+            cpqr_put(&mut s, n, n, i, j, column.1[i]);
+            i += 1;
+        }
+        j += 1;
+    }
+    let real = Matrix::new(n, n, r)?;
+    let imag = Matrix::new(n, n, s)?;
+    let out = ComplexMatrix::new(real, imag)?;
+    eigen_checked(out, n)
+}
+
+/// Validate every root before the first substitution. Check finiteness
+/// before comparing any pair so a later invalid value cannot be masked.
+fn eigen_separated(roots: &[Entry], scale: f64) -> Result<(), Error> {
+    let mut i = 0usize;
+    while i < roots.len() {
+        let value = roots[i];
+        if !cx_finite(value.0) || !cx_finite(value.1) { return Err(Error::NonFinite); }
+        i += 1;
+    }
+    let mut j = 0usize;
+    while j < roots.len() {
+        let root = eigen_root(roots, j, scale, false);
+        let mut k = 0usize;
+        while k < j {
+            let other = eigen_root(roots, k, scale, false);
+            let dx = as_number(root.0) - as_number(other.0);
+            let dy = as_number(root.1) - as_number(other.1);
+            if dx.abs().max(dy.abs()) <= as_number(1e-12) { return Err(Error::Singular); }
+            k += 1;
+        }
+        j += 1;
+    }
+    Ok(())
+}
+
+fn eigen_value(roots: &[Entry], j: usize) -> Entry
+    requires inside { j < length roots.now }
+    ensures { result ≡ spectral.value roots.now j }
+{
+    roots[j]
+}
+
+fn eigen_root(roots: &[Entry], j: usize, scale: f64, left: bool) -> Entry
+    requires inside { j < length roots.now }
+    ensures { clu.point result.0 result.1 ≡ vectors.root roots.now j (tables.number scale) left }
+{
+    let value = eigen_value(roots, j);
+    let p = full_quotient(value.0, scale);
+    let q = full_quotient(value.1, scale);
+    (p, structure_reflect(left, q))
+}
+
+/// Divide only by a finite nonzero complex number. The scaled division
+/// normalizes the denominator before forming its squared norm.
+fn eigen_divide(x: Entry, b: Entry) -> Result<Entry, Error>
+    ensures quotient {
+        (it : _) → result ≡ Ok it
+          → clu.point it.0 it.1 ≡ clu.quotient (clu.point x.0 x.1) (clu.point b.0 b.1)
+    }
+{
+    if !cx_finite(b.0) || !cx_finite(b.1) { return Err(Error::NonFinite); }
+    if !(as_number(0.0) < cx_score(b)) { return Err(Error::Singular); }
+    let out = cx_div(x, b);
+    if !cx_finite(out.0) || !cx_finite(out.1) { return Err(Error::NonFinite); }
+    Ok(out)
+}
+
+/// The unsolved entries of the vector are zero. Subtracting the whole
+/// row therefore includes exactly the already solved contributions.
+fn eigen_rhs(t: &[f64], n: usize, i: usize, r: &[f64], s: &[f64]) -> Entry
+    requires table { (length t.now ≡ n * n) × (length r.now ≡ n) × (length s.now ≡ n) }
+    requires inside { i < n }
+    ensures value {
+        clu.point result.0 result.1 ≡ (expert.residual n t.now r.now i tables.nought n,
+                                       expert.residual n t.now s.now i tables.nought n)
+    }
+{
+    (expert_residual(t, r, n, i, 0.0), expert_residual(t, s, n, i, 0.0))
+}
+
+/// Solve [d b; c d] [x; y] = [f; g]. Use the negative determinant so
+/// each numerator needs a single complex multiply-subtract.
+fn eigen_pair(d: Entry, b: f64, c: f64, f: Entry, g: Entry) -> Result<(Entry, Entry), Error> {
+    let det = cx_minus((plain(as_number(b) * as_number(c)), 0.0), d, d);
+    let bg = (plain(as_number(b) * as_number(g.0)), plain(as_number(b) * as_number(g.1)));
+    let cf = (plain(as_number(c) * as_number(f.0)), plain(as_number(c) * as_number(f.1)));
+    let x = eigen_divide(cx_minus(bg, d, f), det)?;
+    let y = eigen_divide(cx_minus(cf, d, g), det)?;
+    Ok((x, y))
+}
+
+/// The Schur diagonal has equal real parts in a conjugate block. Set one
+/// component to one and divide by the larger coupling for the other.
+fn eigen_seed(b: f64, c: f64, w: f64) -> Result<(Entry, Entry), Error> {
+    if !full_nonzero(w) { return Err(Error::Singular); }
+    if full_larger(b, c) {
+        if !full_nonzero(c) { return Err(Error::Singular); }
+        return Ok(((0.0, full_quotient(w, c)), (1.0, 0.0)));
+    }
+    if !full_nonzero(b) { return Err(Error::Singular); }
+    Ok(((1.0, 0.0), (0.0, full_quotient(w, b))))
+}
+
+fn eigen_link(t: &[f64], n: usize, i: usize, k: usize, left: bool) -> bool
+    requires table { length t.now ≡ n * n }
+    requires inside { (i < n) × (k < n) }
+{
+    if left { full_nonzero(cpqr_cell(t, n, n, i, k)) }
+    else { full_nonzero(cpqr_cell(t, n, n, k, i)) }
+}
+
+/// The block containing j seeds the vector. Solve toward the top in T
+/// and toward the bottom in Tᵀ. Skip the other side of the seed entirely.
+fn eigen_column(t: &[f64], n: usize, j: usize, root: Entry, left: bool, empty: &[f64]) -> Result<Planes, Error>
+    requires table { (length t.now ≡ n * n) × (length empty.now ≡ n) }
+    requires inside { j < n }
+{
+    let mut r = empty.to_vec();
+    let mut s = empty.to_vec();
+    let mut step = 0usize;
+    while step < n {
+        let i = if left { step } else { n - 1 - step };
+        let mut second = false;
+        if i > 0 {
+            second = eigen_link(t, n, i - 1, i, left);
+        }
+        if !second {
+            let k = i + 1;
+            let mut pair = false;
+            if k < n { pair = eigen_link(t, n, i, k, left); }
+            let a = cpqr_cell(t, n, n, i, i);
+            let d = (plain(as_number(a) - as_number(root.0)), structure_reflect(true, root.1));
+            if pair {
+                if k >= n { return Err(Error::Shape); }
+                let b = cpqr_cell(t, n, n, i, k);
+                let c = cpqr_cell(t, n, n, k, i);
+                if i == j || k == j {
+                    let seed = eigen_seed(b, c, root.1)?;
+                    r[i] = seed.0.0;
+                    s[i] = seed.0.1;
+                    r[k] = seed.1.0;
+                    s[k] = seed.1.1;
+                } else if (left && j < i) || (!left && k < j) {
+                    let f = eigen_rhs(t, n, i, &r, &s);
+                    let g = eigen_rhs(t, n, k, &r, &s);
+                    let pair = eigen_pair(d, b, c, f, g)?;
+                    r[i] = pair.0.0;
+                    s[i] = pair.0.1;
+                    r[k] = pair.1.0;
+                    s[k] = pair.1.1;
+                }
+            } else if i == j {
+                if full_nonzero(root.1) { return Err(Error::Singular); }
+                r[i] = 1.0;
+            } else if (left && j < i) || (!left && i < j) {
+                let rhs = eigen_rhs(t, n, i, &r, &s);
+                let x = eigen_divide(rhs, d)?;
+                r[i] = x.0;
+                s[i] = x.1;
+            }
+        }
+        step += 1;
+    }
+    Ok((r, s))
+}
+
+/// Scale the column before applying the orthogonal basis, then normalize
+/// the actual output with a sequence of two-argument hypotenuses.
+fn eigen_turn(z: &Matrix, v: Planes, n: usize) -> Result<Planes, Error>
+    ensures size { (it : _) → result ≡ Ok it → (length it.0 ≡ n) × (length it.1 ≡ n) }
+{
+    if !finite_plane(&v.0) || !finite_plane(&v.1) { return Err(Error::NonFinite); }
+    let scale = plain(cx_score((expert_peak(&v.0), expert_peak(&v.1))));
+    if !full_nonzero(scale) { return Err(Error::Singular); }
+    let real = Matrix::new(n, 1, sylvester_divided(&v.0, scale))?;
+    let imag = Matrix::new(n, 1, sylvester_divided(&v.1, scale))?;
+    let x = z.multiply(&real)?;
+    let y = z.multiply(&imag)?;
+    let r = x.data();
+    let s = y.data();
+    if r.len() != n || s.len() != n { return Err(Error::Shape); }
+    let size = cpqr_reach(cpqr_norm(r, n, 1, 0, 0), cpqr_norm(s, n, 1, 0, 0));
+    if !cx_finite(size) { return Err(Error::NonFinite); }
+    if !full_nonzero(size) { return Err(Error::Singular); }
+    Ok((sylvester_divided(r, size), sylvester_divided(s, size)))
+}
+
+/// Read the original coefficient matrix directly. Left vectors use Aᵀ.
+fn eigen_entry(a: &[f64], n: usize, i: usize, k: usize, left: bool) -> f64
+    requires table { length a.now ≡ n * n }
+    requires inside { (i < n) × (k < n) }
+    ensures { tables.number result ≡ vectors.entry a.now n i k left }
+{
+    if left { cpqr_cell(a, n, n, k, i) } else { cpqr_cell(a, n, n, i, k) }
+}
+
+/// Start at the appropriate component of λ v, then subtract the products
+/// from the stored output column in increasing row order.
+fn eigen_component(a: &[f64], x: &[f64], n: usize, i: usize, j: usize, left: bool, b: f64) -> MaybeNan<f64>
+    requires table { (length a.now ≡ n * n) × (length x.now ≡ n * n) }
+    requires inside { (i < n) × (j < n) }
+    ensures { result ≡ vectors.component a.now x.now n i j left (tables.number b) n }
+{
+    let mut sum = as_number(b);
+    let mut k = 0usize;
+    while k < n {
+        let coefficient = eigen_entry(a, n, i, k, left);
+        let value = cpqr_cell(x, n, n, k, j);
+        let next = expert_term(sum, coefficient, value);
+        sum = next;
+        k += 1;
+    }
+    sum
+}
+
+fn eigen_match(a: &[f64], r: &[f64], s: &[f64], n: usize, i: usize, j: usize, left: bool, root: Entry) -> bool
+    requires table { (length a.now ≡ n * n) × (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    requires inside { (i < n) × (j < n) }
+    ensures { result ≡ vectors.matches a.now r.now s.now n i j left (clu.point root.0 root.1) }
+{
+    let cell = (cpqr_cell(r, n, n, i, j), cpqr_cell(s, n, n, i, j));
+    let neg = cx_minus((0.0, 0.0), root, cell);
+    let x = eigen_component(a, r, n, i, j, left, structure_reflect(true, neg.0));
+    let y = eigen_component(a, s, n, i, j, left, structure_reflect(true, neg.1));
+    x.abs() <= as_number(1e-10) && y.abs() <= as_number(1e-10)
+}
+
+fn eigen_rows(a: &[f64], r: &[f64], s: &[f64], n: usize, j: usize, left: bool, root: Entry) -> bool
+    requires table { (length a.now ≡ n * n) × (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    requires inside { j < n }
+    ensures { result ≡ vectors.rows a.now r.now s.now n j left (clu.point root.0 root.1) n }
+{
+    let mut valid = true;
+    let mut i = 0usize;
+    while i < n {
+        let cell = eigen_match(a, r, s, n, i, j, left, root);
+        let both = expert_both(valid, cell);
+        valid = both;
+        i += 1;
+    }
+    valid
+}
+
+fn eigen_equations(a: &[f64], r: &[f64], s: &[f64], roots: &[Entry], n: usize, scale: f64, left: bool) -> bool
+    requires table { (length a.now ≡ n * n) × (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    requires values { length roots.now ≡ n }
+    ensures { result ≡ vectors.equations a.now r.now s.now roots.now n (tables.number scale) left n }
+{
+    let mut valid = true;
+    let mut j = 0usize;
+    while j < n {
+        let root = eigen_root(roots, j, scale, left);
+        let column = eigen_rows(a, r, s, n, j, left, root);
+        let both = expert_both(valid, column);
+        valid = both;
+        j += 1;
+    }
+    valid
+}
+
+/// Divide A once per side. The success contract records every division
+/// and the residual comparison on the final stored columns.
+fn eigen_verified(a: &[f64], r: &[f64], s: &[f64], roots: &[Entry], n: usize, scale: f64, left: bool) -> bool
+    requires table { (length a.now ≡ n * n) × (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    requires values { length roots.now ≡ n }
+    ensures yes {
+        result ≡ true → vectors.Verified a.now r.now s.now roots.now n (tables.number scale) left
+    }
+{
+    let input = sylvester_divided(a, scale);
+    let passed = eigen_equations(&input, r, s, roots, n, scale, left);
+    passed
+}
+
+fn eigen_near_unit(h: f64) -> bool
+    ensures { result ≡ vectors.near (tables.number h) }
+{
+    (as_number(h) - as_number(1.0)).abs() <= as_number(1e-10)
+}
+
+fn eigen_unit(r: &[f64], s: &[f64], n: usize, j: usize) -> bool
+    requires table { (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    requires inside { j < n }
+    ensures { result ≡ vectors.unit r.now s.now n j }
+{
+    let x = cpqr_norm(r, n, n, 0, j);
+    let y = cpqr_norm(s, n, n, 0, j);
+    eigen_near_unit(cpqr_reach(x, y))
+}
+
+fn eigen_units(r: &[f64], s: &[f64], n: usize) -> bool
+    requires table { (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    ensures { result ≡ vectors.units r.now s.now n n }
+{
+    let mut valid = true;
+    let mut j = 0usize;
+    while j < n {
+        let column = eigen_unit(r, s, n, j);
+        let both = expert_both(valid, column);
+        valid = both;
+        j += 1;
+    }
+    valid
+}
+
+fn eigen_checked(v: ComplexMatrix, n: usize) -> Result<ComplexMatrix, Error>
+    ensures columns { (it : _) → result ≡ Ok it → vectors.Unit n it.real it.imag }
+{
+    let m = v.real.rows();
+    if m != n { return Err(Error::Shape); }
+    let width = v.real.cols();
+    if width != n { return Err(Error::Shape); }
+    let r = v.real.data();
+    let s = v.imag.data();
+    let valid = eigen_units(r, s, n);
+    if !valid { return Err(Error::NoConvergence); }
+    Ok(v)
 }

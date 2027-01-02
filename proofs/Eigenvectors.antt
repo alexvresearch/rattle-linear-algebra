@@ -1,0 +1,126 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Eigenvectors {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.Eigenvectors as v
+use Rattle.linear_algebra.specs.ComplexLu as z
+use Rattle.linear_algebra.specs.Expert as e
+use Rattle.matrices.specs as t
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read
+from RattleGenerated.Prelude use Err, Ok
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc
+from native.List use length-append, length-set
+from std.Bool use ◌&&◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, sym, subst
+
+pub ruleset default_tactic = (auto, length-append, length-set)
+
+pub eigen_units-loop-j-preserved : goal.eigen_units-loop-j-preserved-goal
+eigen_units-loop-j-preserved known =
+    let a = known.args in
+    let next : known.j.result ≡ suc known.loop-j.j = omega only known.j.is in
+    let step = v.units a.r.now a.s.now a.n in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      done = known.expert_both-both.ensures.value
+        ∙ ap₂ (λ p q. p && q) known.loop-j.invariant.done known.eigen_unit-column.ensures.value
+        ∙ sym (ap step next);
+    }
+
+pub eigen_units-returns : goal.eigen_units-returns-goal
+eigen_units-returns known =
+    let a = known.args in
+    let end : known.loop-j.j ≡ a.n = omega only (known.loop-j-test.is, known.loop-j.invariant.inside) in
+    known.loop-j.invariant.done ∙ ap (v.units a.r.now a.s.now a.n) end
+
+pub eigen_checked-returns-clause-columns : goal.eigen_checked-returns-clause-columns-goal
+eigen_checked-returns-clause-columns known it is =
+    let x = known.args.v in
+    let n = known.args.n in
+    let valid = sym (ap₂ (λ r s. v.units r s n n) known.data-r.ensures.value known.data-s.ensures.value)
+        ∙ sym known.eigen_units-valid.ensures.value ∙ known.if-not-valid.is in
+    let built : v.Unit n x.real x.imag =
+        ( sym known.rows-m.ensures.value ∙ known.if-m-n.is
+        , sym known.cols-width.ensures.value ∙ known.if-width-n.is
+        , valid ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ n ≡ n
+        | Ok z ↦ v.Unit n z.real z.imag
+        ]) is built
+
+pub eigen_value-returns : goal.eigen_value-returns-goal
+eigen_value-returns known =
+    sym (read known.args.roots.now known.args.j known.element-roots.value (t.nought, t.nought) known.element-roots.is)
+
+pub eigen_component-loop-k-preserved : goal.eigen_component-loop-k-preserved-goal
+eigen_component-loop-k-preserved known =
+    let a = known.args in
+    let k = known.loop-k.k in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let step = v.component a.a.now a.x.now a.n a.i a.j a.left (t.number a.b) in
+    record {
+      inside = omega only (known.loop-k-test.is, next);
+      done = known.expert_term-next.ensures.value
+        ∙ ap₂ (λ h x. e.term h x (t.number known.cpqr_cell-value.result))
+            known.loop-k.invariant.done known.eigen_entry-coefficient.ensures.value
+        ∙ ap (e.term (step k) (v.entry a.a.now a.n a.i k a.left)) known.cpqr_cell-value.ensures.value
+        ∙ sym (ap step next);
+    }
+
+pub eigen_component-returns : goal.eigen_component-returns-goal
+eigen_component-returns known =
+    let a = known.args in
+    let end : known.loop-k.k ≡ a.n = omega only (known.loop-k-test.is, known.loop-k.invariant.inside) in
+    known.loop-k.invariant.done ∙ ap (v.component a.a.now a.x.now a.n a.i a.j a.left (t.number a.b)) end
+
+pub eigen_rows-loop-i-preserved : goal.eigen_rows-loop-i-preserved-goal
+eigen_rows-loop-i-preserved known =
+    let a = known.args in
+    let next : known.i.result ≡ suc known.loop-i.i = omega only known.i.is in
+    let step = v.rows a.a.now a.r.now a.s.now a.n a.j a.left (z.point a.root.0 a.root.1) in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      done = known.expert_both-both.ensures.value
+        ∙ ap₂ (λ p q. p && q) known.loop-i.invariant.done known.eigen_match-cell.ensures.value
+        ∙ sym (ap step next);
+    }
+
+pub eigen_rows-returns : goal.eigen_rows-returns-goal
+eigen_rows-returns known =
+    let a = known.args in
+    let end : known.loop-i.i ≡ a.n = omega only (known.loop-i-test.is, known.loop-i.invariant.inside) in
+    known.loop-i.invariant.done
+        ∙ ap (v.rows a.a.now a.r.now a.s.now a.n a.j a.left (z.point a.root.0 a.root.1)) end
+
+pub eigen_equations-loop-j-preserved : goal.eigen_equations-loop-j-preserved-goal
+eigen_equations-loop-j-preserved known =
+    let a = known.args in
+    let j = known.loop-j.j in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let step = v.equations a.a.now a.r.now a.s.now a.roots.now a.n (t.number a.scale) a.left in
+    let column = known.eigen_rows-column.ensures.value
+        ∙ ap (λ w. v.rows a.a.now a.r.now a.s.now a.n j a.left w a.n) known.eigen_root-root.ensures.value in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      done = known.expert_both-both.ensures.value
+        ∙ ap₂ (λ p q. p && q) known.loop-j.invariant.done column
+        ∙ sym (ap step next);
+    }
+
+pub eigen_equations-returns : goal.eigen_equations-returns-goal
+eigen_equations-returns known =
+    let a = known.args in
+    let end : known.loop-j.j ≡ a.n = omega only (known.loop-j-test.is, known.loop-j.invariant.inside) in
+    known.loop-j.invariant.done
+        ∙ ap (v.equations a.a.now a.r.now a.s.now a.roots.now a.n (t.number a.scale) a.left) end
+
+pub eigen_verified-returns-clause-yes : goal.eigen_verified-returns-clause-yes-goal
+eigen_verified-returns-clause-yes known passed =
+    let a = known.args in
+    let matched = known.eigen_equations-passed.ensures.value
+        ∙ ap (λ input. v.equations input a.r.now a.s.now a.roots.now a.n (t.number a.scale) a.left a.n)
+            known.deref.ensures.value in
+    ( known.sylvester_divided-input.result
+    , known.sylvester_divided-input.ensures.long
+    , known.sylvester_divided-input.ensures.values
+    , sym matched ∙ passed )

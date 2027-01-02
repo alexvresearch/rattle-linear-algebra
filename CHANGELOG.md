@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Compute [left and right eigenvectors](API.md#nonsymmetric-eigenvectors)
+  of real nonsymmetric matrices with separated roots, including complex
+  conjugate pairs.
+
 - Build [polynomial companions, Fiedler distance and Leslie population matrices](API.md#polynomial-distance-and-population-matrices)
   directly from slices of coefficients.
 

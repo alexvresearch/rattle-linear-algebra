@@ -1,0 +1,80 @@
+-- Column norms in the two finite planes. The model uses the same rounded
+-- hypotenuse operations as the pivoted QR norms.
+mod Eigenvectors where
+use Rattle.matrices.specs as t
+use Rattle.spectra.specs as spectral
+use Rattle.linear_algebra.specs.Expert as expert
+use Rattle.linear_algebra.specs.FullPivot as full
+use Rattle.linear_algebra.specs.ComplexLu as z
+use Rattle.linear_algebra.specs.Structure as structure
+from native.List use length
+use Rattle.linear_algebra.specs.PivotedQr as qr
+from Rattle.matrices.types use Matrix
+from Rattle.core.specs.Numbers.F64 use abs
+from Prim.Native.Nat use ℕ, suc, zero, ◌<◌
+from RattleIeee.Arithmetic use sub
+from RattleIeee.Compare use le
+from RattleIeee.Bits use of_bits
+from RattleIeee.Float use Float, binary64
+from std.Bool use Bool, true, cond, ◌&&◌
+from std.List use List
+from std.Path use ◌≡◌
+
+-- Absolute tolerance 1e-10 on the norm.
+abbrev pub near : Float → Bool
+near h = le (abs (sub binary64 h t.one)) (of_bits binary64 4457293557087583675)
+
+abbrev pub unit : List Float → List Float → ℕ → ℕ → Bool
+unit r s n j = near (qr.reach (qr.size n (qr.values n r) 0 j) (qr.size n (qr.values n s) 0 j))
+
+abbrev pub units : List Float → List Float → ℕ → ℕ → Bool
+units r s n zero = true
+units r s n (suc j) = units r s n j && unit r s n j
+
+abbrev pub Unit : ℕ → Matrix → Matrix → Type 0
+Unit n r s = (r.height ≡ n) × (r.width ≡ n) × (units r.values s.values n n ≡ true)
+
+-- Common scale for the Schur form, the original matrix and all eigenvalues.
+abbrev pub scale : Matrix → Matrix → Float
+scale a h =
+    let x = expert.peak a.values (length a.values) in
+    let y = expert.peak h.values (length h.values) in
+    cond (full.larger x y) y (cond (full.nonzero x) x t.one)
+
+abbrev pub root : spectral.Values → ℕ → Float → Bool → z.Z
+root roots j d left =
+    let pair = spectral.value roots j in
+    (full.ratio (t.number pair.0) d, structure.reflected left (full.ratio (t.number pair.1) d))
+
+abbrev pub entry : List Float → ℕ → ℕ → ℕ → Bool → Float
+entry a n i k left = cond left (qr.values n a k i) (qr.values n a i k)
+
+-- One real or imaginary component of (λ I − A) v or (conj(λ) I − Aᵀ) u.
+abbrev pub component : List Float → List Float → ℕ → ℕ → ℕ → Bool → Float → ℕ → Float
+component a x n i j left b zero = b
+component a x n i j left b (suc k) =
+    expert.term (component a x n i j left b k) (entry a n i k left) (qr.values n x k j)
+
+abbrev pub matches : List Float → List Float → List Float → ℕ → ℕ → ℕ → Bool → z.Z → Bool
+matches a r s n i j left value =
+    let neg = z.minus (t.nought, t.nought) value (z.cells n r s i j) in
+    let x = component a r n i j left (structure.reflected true neg.0) n in
+    let y = component a s n i j left (structure.reflected true neg.1) n in
+    let tol = of_bits binary64 4457293557087583675 in
+    le (abs x) tol && le (abs y) tol
+
+abbrev pub rows : List Float → List Float → List Float → ℕ → ℕ → Bool → z.Z → ℕ → Bool
+rows a r s n j left value zero = true
+rows a r s n j left value (suc i) =
+    rows a r s n j left value i && matches a r s n i j left value
+
+abbrev pub equations : List Float → List Float → List Float → spectral.Values → ℕ → Float → Bool → ℕ → Bool
+equations a r s roots n d left zero = true
+equations a r s roots n d left (suc j) =
+    equations a r s roots n d left j && rows a r s n j left (root roots j d left) n
+
+abbrev pub Verified : List Float → List Float → List Float → spectral.Values → ℕ → Float → Bool → Type 0
+Verified a r s roots n d left =
+    (input : List Float) × (length input ≡ length a)
+      × ((k : ℕ) → k < length a → t.number (t.item input k) ≡ full.ratio (t.number (t.item a k)) d)
+      × (equations input r s roots n d left n ≡ true)

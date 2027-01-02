@@ -1,0 +1,120 @@
+use linear_algebra::{ComplexMatrix, Error, Matrix, NonsymmetricEigen, Schur};
+
+fn cells(a: &Matrix) {
+    for k in 0..a.data().len() { print!(" {:e}", a.data()[k]); }
+}
+
+fn check(a: &Matrix, v: &ComplexMatrix, values: &[(f64, f64)], left: bool) {
+    let n = a.rows();
+    assert_eq!(v.real().rows(), n);
+    assert_eq!(v.real().cols(), n);
+    assert_eq!(v.imag().rows(), n);
+    assert_eq!(v.imag().cols(), n);
+    let x = v.real().data();
+    let y = v.imag().data();
+    let mut size = 0.0f64;
+    for k in 0..a.data().len() {
+        size = size.max(a.data()[k].abs());
+        print!(" {:e} {:e}", x[k], y[k]);
+    }
+    for j in 0..n {
+        let mut squared = 0.0f64;
+        let (p, q) = values[j];
+        let w = if left { -q } else { q };
+        for i in 0..n {
+            let mut r = 0.0f64;
+            let mut s = 0.0f64;
+            for k in 0..n {
+                let b = a.data()[if left { k*n+i } else { i*n+k }];
+                r += b * x[k*n+j];
+                s += b * y[k*n+j];
+            }
+            let u = x[i*n+j];
+            let t = y[i*n+j];
+            squared += u*u + t*t;
+            assert!((r - (p*u - w*t)).abs() <= 1e-11 * size);
+            assert!((s - (p*t + w*u)).abs() <= 1e-11 * size);
+            if q == 0.0 { assert_eq!(t, 0.0); }
+            if q < 0.0 {
+                assert_eq!(u, x[i*n+j-1]);
+                assert_eq!(t, -y[i*n+j-1]);
+            }
+        }
+        assert!((squared - 1.0).abs() < 1e-12);
+    }
+}
+
+fn case(label: &str, n: usize, a: &[f64], budget: usize) {
+    let matrix = Matrix::new(n, n, a.to_vec()).unwrap();
+    let form = Schur::new(&matrix, budget).unwrap();
+    let result = NonsymmetricEigen::new(&matrix, budget).unwrap();
+    let l = result.left();
+    let r = result.right();
+    print!("eig {} {} {} {} {} {}", label, n, l.real().rows(), l.real().cols(), r.real().rows(), r.real().cols());
+    cells(&matrix);
+    assert_eq!(result.eigenvalues().len(), n);
+    for root in form.eigenvalues() { print!(" {:e} {:e}", root.0, root.1); }
+    for j in 0..n {
+        let value = result.eigenvalues()[j];
+        assert_eq!(value, form.eigenvalues()[j]);
+        print!(" {:e} {:e}", value.0, value.1);
+    }
+    check(&matrix, l, result.eigenvalues(), true);
+    check(&matrix, r, result.eigenvalues(), false);
+    println!("");
+}
+
+fn reject(label: &str, rows: usize, cols: usize, a: &[f64], budget: usize, expected: Error) {
+    let matrix = Matrix::new(rows, cols, a.to_vec()).unwrap();
+    let error = NonsymmetricEigen::new(&matrix, budget).unwrap_err();
+    assert_eq!(error, expected);
+    print!("reject {} {:?} {} {}", label, error, rows, cols);
+    cells(&matrix);
+    println!("");
+}
+
+fn main() {
+    case("empty", 0, &[], 0);
+    case("zero", 1, &[0.], 0);
+    case("scalar", 1, &[-2.], 0);
+    case("triangle", 2, &[1., 8., 0., 3.], 0);
+    case("tiny", 2, &[1e-150, 8e-150, 0., 3e-150], 0);
+    case("huge", 2, &[1e150, 8e150, 0., 3e150], 0);
+    case("rotation", 2, &[0., -1., 1., 0.], 0);
+    case("unequal", 2, &[3., 8., -2., 3.], 0);
+    case("first", 3, &[1., 2., 3., -2., 1., 4., 0., 0., 5.], 0);
+    case("last", 3, &[4., 1., 2., 0., 2., 1., 0., -1., 2.], 0);
+    case("pairs", 4, &[
+        1., 4., 3., 2.,
+        -1., 1., 5., 6.,
+        0., 0., 2., -3.,
+        0., 0., 1., 2.], 0);
+    case("mixed", 6, &[
+        7., 1., -2., 1., 3., 1.,
+        0., 1., 4., 3., 2., 4.,
+        0., -1., 1., 5., 6., 2.,
+        0., 0., 0., 2., -3., -1.,
+        0., 0., 0., 1., 2., 1.,
+        0., 0., 0., 0., 0., 0.], 0);
+    let dense = [
+        3., -2., 1., 4., 2.,
+        1., 2., 0., 1., -3.,
+        5., 3., 1., 2., 1.,
+        -2., 1., 2., 0., 4.,
+        3., 2., 4., 1., 0.];
+    case("dense", 5, &dense, 200);
+
+    reject("wide", 1, 2, &[1., 2.], 0, Error::Shape);
+    reject("nan", 1, 1, &[f64::NAN], 0, Error::NonFinite);
+    reject("inf", 1, 1, &[f64::INFINITY], 0, Error::NonFinite);
+    reject("repeated", 2, 2, &[3., 0., 0., 3.], 0, Error::Singular);
+    reject("jordan", 2, 2, &[3., 1., 0., 3.], 0, Error::Singular);
+    reject("close", 2, 2, &[1., 1., 0., 1.00000000000001], 0, Error::Singular);
+    reject("repeated_pair", 4, 4, &[
+        1., 4., 3., 2.,
+        -1., 1., 5., 6.,
+        0., 0., 1., -4.,
+        0., 0., 1., 1.], 0, Error::Singular);
+    reject("budget", 5, 5, &dense, 0, Error::NoConvergence);
+    println!("ok eigenvectors");
+}

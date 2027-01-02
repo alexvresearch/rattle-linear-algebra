@@ -4,6 +4,7 @@ use Rattle.linear_algebra.crate.given {𝓁} as goal
 use Rattle.linear_algebra.specs as specs
 use Rattle.linear_algebra.specs.Fourier as fourier
 use Rattle.linear_algebra.specs.Structure as structure
+use Rattle.linear_algebra.specs.Eigenvectors as vectors
 use Rattle.matrices.specs as tables
 from Rattle.matrices.specs.Cells use Filled
 use Rattle.squares.specs as fits
@@ -797,5 +798,88 @@ structure_row = record {
     inside : now.j ≤ now.n;
     done : now.valid ≡ structure.row (clu.cells now.n now.r.now now.s.now) now.paired now.adjoint
         (clu.point now.tol.0 now.tol.1) now.i now.j;
+  };
+}
+
+abbrev pub eigen_side : goal.eigen_side-given {0}
+eigen_side = record {
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    real : length now.r ≡ now.n * now.n;
+    imag : length now.s ≡ now.n * now.n;
+  };
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    column : now.j < now.n;
+    real : length now.r ≡ now.n * now.n;
+    imag : length now.s ≡ now.n * now.n;
+  };
+}
+
+abbrev pub eigen_separated : goal.eigen_separated-given {0}
+eigen_separated = record {
+  loop-i-measure = λ now. length now.roots - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.roots.now;
+  };
+  loop-j-measure = λ now. length now.roots - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ length now.roots.now;
+  };
+  loop-k-measure = λ now. now.j - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.j;
+    column : now.j < length now.roots.now;
+  };
+}
+
+abbrev pub eigen_column : goal.eigen_column-given {0}
+eigen_column = record {
+  loop-step-measure = λ now. now.n - now.step;
+  loop-step = λ now. record {
+    inside : now.step ≤ now.n;
+    real : length now.r ≡ now.n;
+    imag : length now.s ≡ now.n;
+  };
+}
+
+abbrev pub eigen_component : goal.eigen_component-given {0}
+eigen_component = record {
+  loop-k-measure = λ now. now.n - now.k;
+  loop-k = λ now. record {
+    inside : now.k ≤ now.n;
+    done : now.sum ≡ vectors.component now.a.now now.x.now now.n now.i now.j now.left
+        (tables.number now.b) now.k;
+  };
+}
+
+abbrev pub eigen_rows : goal.eigen_rows-given {0}
+eigen_rows = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    done : now.valid ≡ vectors.rows now.a.now now.r.now now.s.now now.n now.j now.left
+        (clu.point now.root.0 now.root.1) now.i;
+  };
+}
+
+abbrev pub eigen_equations : goal.eigen_equations-given {0}
+eigen_equations = record {
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    done : now.valid ≡ vectors.equations now.a.now now.r.now now.s.now now.roots.now now.n
+        (tables.number now.scale) now.left now.j;
+  };
+}
+
+abbrev pub eigen_units : goal.eigen_units-given {0}
+eigen_units = record {
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    done : now.valid ≡ vectors.units now.r.now now.s.now now.n now.j;
   };
 }

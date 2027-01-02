@@ -36,6 +36,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
 | main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
 | main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
+| Unreleased | [Nonsymmetric eigenvectors](#nonsymmetric-eigenvectors) | `NonsymmetricEigen` |
 | Unreleased | [Real Sylvester equation](#real-sylvester-equation) | `solve_sylvester` |
 | Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form), [order two](#square-root-at-order-two) and [order three](#square-root-at-order-three) | `Schur` |
 | Unreleased | [Logarithm near the identity](#logarithm-near-the-identity) | `Schur` |
@@ -1020,7 +1021,8 @@ roots is split into two rows. [`schur_values`](#real-schur-eigenvalues)
 checks this for the returned `T`, and its reading is what `eigenvalues()` gives.
 
 The order of the eigenvalues is the order in which they converged. There is no
-reordering, and no eigenvectors are computed. The error is `Shape` for a
+reordering. For both sets of eigenvectors use [NonsymmetricEigen](#nonsymmetric-eigenvectors).
+The error is `Shape` for a
 nonsquare matrix, `NonFinite` for a nonfinite input or result and
 `NoConvergence` when a block of three or more rows is left after the last
 sweep. A budget of 30 sweeps per row was enough for every matrix in the tests.
@@ -1028,6 +1030,59 @@ sweep. A budget of 30 sweeps per row was enough for every matrix in the tests.
 The contract gives each rotation in order, in both tables. It gives no bound
 on rounding. The [tests](spectra/tests/main.rt) rebuild 240 awkward matrices of
 up to 19 rows from `Z T Zᵀ`, within 5e-14 of the largest entry.
+
+### Nonsymmetric eigenvectors
+
+`NonsymmetricEigen::new(&a, budget)` (unreleased) computes the ordinary
+left and right eigenvectors of a real square matrix with well separated
+eigenvalues. It uses the same sweep budget and order as [real Schur
+form](#real-schur-form).
+
+```rust
+use linear_algebra::{Matrix, NonsymmetricEigen};
+
+let a = Matrix::new(2, 2, vec![1., 8., 0., 3.]).unwrap();
+let eig = NonsymmetricEigen::new(&a, 0).unwrap();
+assert_eq!(eig.eigenvalues()[1], (3., 0.));
+let v = eig.right().real().data();
+// The second right eigenvector is proportional to (4, 1).
+assert!((v[1] - 4. * v[3]).abs() < 1e-12);
+```
+
+- `eigenvalues()` returns one `(real, imaginary)` pair per row in Schur
+  order. A conjugate pair starts with the positive imaginary part.
+- `right()` returns a `&ComplexMatrix` whose column v at index j satisfies
+  A v ≈ λⱼ v. `left()` returns a `&ComplexMatrix` whose corresponding
+  column u satisfies Aᵀ u ≈ conjugate(λⱼ) u, or uᴴ A ≈ λⱼ uᴴ.
+- Each column has Euclidean norm one up to rounding. Signs and complex
+  phases are arbitrary. A 0 × 0 input gives empty planes and values.
+
+The solver traverses the diagonal blocks of T backwards for right vectors
+and those of Tᵀ forwards for left vectors. It solves one or two equations
+at a time, applies Z and normalizes both planes together. After the Schur
+reduction this takes O(n³) work and O(n²) space.
+
+The working scale is the largest absolute entry of A or T, or one if
+both are zero. After Schur reduction the solver checks all roots for
+finiteness, then checks separation before solving either side. Two
+computed roots within 1e-12 in both scaled components give `Singular`,
+as does a zero divisor. Repeated and defective spectra are unsupported.
+Rounding may split a multiple root enough to evade this test. A large spread in
+magnitudes can hide small couplings, and growth during substitution can
+overflow. Nonfinite arithmetic gives `NonFinite`. The usual Schur errors
+apply. A column whose norm differs from one by more than 1e-10 or whose
+real or imaginary residual component exceeds 1e-10 at the working scale
+gives `NoConvergence`.
+
+The success contract relates the ordered values to the Schur reduction
+and covers dimensions, finite planes, rounded column norms and the
+residual bound on the stored vectors. For each row the check starts
+with the scaled eigenvalue times the vector entry, then subtracts the
+scaled matrix products in increasing index order. It uses Aᵀ and the
+conjugated eigenvalue on the left. The bound applies to these rounded
+operations. Small residuals cannot guarantee accurate eigenvectors for
+ill-conditioned problems. See the [caller](tests/eigenvectors.rt) for mixed blocks, a
+dense reduction and failure cases.
 
 ### Square root from a Schur form
 
