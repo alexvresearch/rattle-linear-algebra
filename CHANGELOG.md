@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Solve all three [symmetric definite eigenproblems](API.md#symmetric-definite-eigenproblems)
+  with `DefiniteEigen`, including metric-normalized columns.
+
 - Compute [principal angles](API.md#principal-angles) between real column
   spaces, including rank-deficient inputs.
 

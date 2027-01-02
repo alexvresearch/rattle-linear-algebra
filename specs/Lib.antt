@@ -11,6 +11,7 @@ pub mod PivotedQr
 pub mod Sylvester
 pub mod Eigenvectors
 pub mod Angles
+pub mod Definite
 use Rattle.squares.specs as fits
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from Rattle.matrices.specs use Grid, cell, number, needs, size_fault

@@ -30,6 +30,7 @@ under Rosetta on an Apple M4 Pro.
 | [Nonsymmetric eigenvectors](API.md#nonsymmetric-eigenvectors) | Normalized left and right columns in real Schur order, including conjugate pairs | Requires separated roots. No repeated or defective spectra or condition estimates. |
 | [Isolated Hessenberg blocks](API.md#isolated-hessenberg-blocks) | Real or complex eigenvalues of arbitrary isolated 1 × 1 and 2 × 2 blocks | Larger active blocks return `NoConvergence`. |
 | [Real Schur eigenvalues](API.md#real-schur-eigenvalues) | Real values and conjugate pairs in block order | Requires a matrix already in standard real Schur form. |
+| [Symmetric definite eigenproblems](API.md#symmetric-definite-eigenproblems) | All three real forms with ordered values and metric-normalized columns | Requires positive definite B. Full spectrum only. |
 | Eigenvalues | [Symmetric matrices](API.md#eigenvalues), with optional vectors or a value interval | Interval queries still compute the full spectrum. This took 3.4 times as long as NumPy. |
 | [Real matrix exponential](API.md#real-matrix-exponential) | Scaling, a degree-three Padé solve and squaring | At most 32 halvings to reach a computed Frobenius norm of 1/64 or less. |
 | [Matrix square roots](API.md#symmetric-square-root) | Principal root of a real symmetric positive semidefinite matrix | Rejects any negative computed eigenvalue, including small negatives from rounding. |

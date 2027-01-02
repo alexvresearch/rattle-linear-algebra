@@ -6,6 +6,7 @@ use Rattle.linear_algebra.specs.Fourier as fourier
 use Rattle.linear_algebra.specs.Structure as structure
 use Rattle.linear_algebra.specs.Eigenvectors as vectors
 use Rattle.linear_algebra.specs.Angles as angles
+use Rattle.linear_algebra.specs.Definite as definite
 use Rattle.matrices.specs as tables
 from Rattle.matrices.specs.Cells use Filled
 use Rattle.squares.specs as fits
@@ -893,5 +894,19 @@ angle_list = record {
     long : length now.out ≡ now.k;
     done : (l : ℕ) → l < now.k → tables.number (tables.item now.out l)
       ≡ angles.angle now.c.now now.s.now l;
+  };
+}
+
+abbrev pub definite_mirror : goal.definite_mirror-given {0}
+definite_mirror = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    done : Filled now.n (λ value. value) (definite.lower (tables.cells now.n now.cells.now)) now.i 0 now.out;
+  };
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    done : Filled now.n (λ value. value) (definite.lower (tables.cells now.n now.cells.now)) now.i now.j now.out;
   };
 }

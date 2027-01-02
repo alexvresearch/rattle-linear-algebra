@@ -1,0 +1,81 @@
+use linear_algebra::{DefiniteEigen, Error, Lu, Matrix};
+
+fn mirror(n: usize, cells: &[f64]) -> Matrix {
+    let mut full = cells.to_vec();
+    for i in 0..n {
+        for j in 0..i { full[j*n+i] = cells[i*n+j]; }
+    }
+    Matrix::new(n, n, full).unwrap()
+}
+
+fn case(label: &str, n: usize, a: &[f64], b: &[f64]) {
+    let input = Matrix::new(n, n, a.to_vec()).unwrap();
+    let metric = Matrix::new(n, n, b.to_vec()).unwrap();
+    let full = mirror(n, a);
+    let weight = mirror(n, b);
+    for kind in 1usize..4 {
+        let result = DefiniteEigen::new(&input, &metric, kind).unwrap();
+        let d = result.values();
+        let x = result.vectors();
+        assert_eq!(d.len(), n);
+        assert_eq!(x.rows(), n);
+        assert_eq!(x.cols(), n);
+        let bx = weight.multiply(x).unwrap();
+        let ax = full.multiply(x).unwrap();
+        let left = if kind == 2 { full.multiply(&bx).unwrap() }
+                   else if kind == 3 { weight.multiply(&ax).unwrap() }
+                   else { ax };
+        let right = if kind == 1 { &bx } else { x };
+        let test = if kind == 3 { Lu::new(&weight).unwrap().solve_matrix(x).unwrap() }
+                   else { bx.clone() };
+        let gram = x.transpose().multiply(&test).unwrap();
+        for j in 0..n {
+            if j > 0 { assert!(d[j-1] <= d[j]); }
+            for i in 0..n {
+                let k = i*n+j;
+                assert!((left.data()[k] - d[j]*right.data()[k]).abs() < 1e-10);
+                let unit = if i == j { 1.0 } else { 0.0 };
+                assert!((gram.data()[k] - unit).abs() < 1e-11);
+            }
+        }
+        print!("definite {} {} {}", label, kind, n);
+        for k in 0..a.len() { print!(" {:e}", a[k]); }
+        for k in 0..b.len() { print!(" {:e}", b[k]); }
+        for k in 0..n { print!(" {:e}", d[k]); }
+        for k in 0..x.data().len() { print!(" {:e}", x.data()[k]); }
+        println!("");
+    }
+}
+
+fn reject(label: &str, a: &Matrix, b: &Matrix, kind: usize, expected: Error) {
+    let error = DefiniteEigen::new(a, b, kind).unwrap_err();
+    assert_eq!(error, expected);
+    println!("reject {} {:?}", label, error);
+}
+
+fn main() {
+    case("noncommuting", 3, &[3., -1., 2., -1., 4., 0., 2., 0., -2.],
+         &[4., 2., -2., 2., 5., 1., -2., 1., 3.]);
+    case("diagonal", 2, &[6., 0., 0., -4.], &[4., 0., 0., 9.]);
+    case("repeated", 3, &[2., 0., 0., 0., 2., 0., 0., 0., 7.],
+         &[4., 0., 0., 0., 4., 0., 0., 0., 1.]);
+    case("lower", 2, &[2., 500., 1., 4.], &[3., -50., -1., 3.]);
+    case("scalar", 1, &[9.], &[4.]);
+    case("empty", 0, &[], &[]);
+    let eye = Matrix::identity(2).unwrap();
+    let wide = Matrix::new(1, 2, vec![1., 2.]).unwrap();
+    reject("wide", &wide, &eye, 1, Error::Shape);
+    reject("metric", &eye, &wide, 2, Error::Shape);
+    reject("size", &eye, &Matrix::identity(1).unwrap(), 3, Error::Shape);
+    reject("kind", &eye, &eye, 4, Error::Shape);
+    reject("zero", &eye, &mirror(2, &[1., 1., 1., 1.]), 1, Error::NotPositive);
+    reject("indefinite", &eye, &mirror(2, &[1., 2., 2., 1.]), 2, Error::NotPositive);
+    reject("nan", &eye, &mirror(2, &[1., 0., f64::NAN, 1.]), 3, Error::NonFinite);
+    reject("inf", &eye, &mirror(2, &[1., 0., 0., f64::INFINITY]), 1, Error::NonFinite);
+    reject("input", &mirror(2, &[1., 0., 0., f64::NAN]), &eye, 2, Error::NonFinite);
+    let upper = Matrix::new(2, 2, vec![1., f64::NAN, 0., 1.]).unwrap();
+    assert_eq!(DefiniteEigen::new(&upper, &eye, 1).unwrap_err(), Error::NonFinite);
+    assert_eq!(DefiniteEigen::new(&eye, &upper, 2).unwrap_err(), Error::NonFinite);
+    assert_eq!(DefiniteEigen::new(&eye, &eye, 0).unwrap_err(), Error::Shape);
+    println!("ok definite");
+}

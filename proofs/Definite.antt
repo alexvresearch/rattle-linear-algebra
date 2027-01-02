@@ -1,0 +1,115 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Definite {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.Definite as s
+use Rattle.matrices.specs as t
+use Rattle.spectra.specs as spectral
+use Rattle.factors.specs as checked
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read
+from Rattle.matrices.specs.Cells use Filled, filled-cell
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Err, Ok
+from RattleIeee.Compare use lt
+from native.List use length-append
+from native.Bool use ltb-eq-true_iff, ltb-eq-false_iff
+from std.Bool use cond, false
+from std.Logic use inl, inr
+from std.Path use ◌≡◌, ◌∙◌, ap, subst, sym
+
+pub ruleset default_tactic = (auto, length-append)
+
+pub definite_mirror-loop-j-preserved : goal.definite_mirror-loop-j-preserved-goal
+definite_mirror-loop-j-preserved known =
+    let n = known.rows-n.result in
+    let cells = known.data-cells.result.now in
+    let grid = t.cells n cells in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let test = known.loop-j-test.is in
+    let choice : known.if-i-j.value ≡ s.lower grid i j = elim known.if-i-j.branch [
+      | inl way ↦
+          way.value-is ∙ sym (read cells (j * n + i) way.element-cells.value t.nought way.element-cells.is)
+            ∙ sym (ap (λ it. cond it (grid j i) (grid i j)) ((ltb-eq-true_iff i j).1 way.if-i-j.is))
+      | inr way ↦
+          way.value-is ∙ sym (read cells (i * n + j) way.element-cells.value t.nought way.element-cells.is)
+            ∙ sym (ap (λ it. cond it (grid j i) (grid i j)) ((ltb-eq-false_iff i j).1 way.if-i-j.is))
+      ] in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. Filled n (λ value. value) (s.lower grid) i it known.borrow-push.new) (sym next)
+        (subst (Filled n (λ value. value) (s.lower grid) i (suc j)) (sym known.push.ensures.value)
+          (filled-cell n (λ value. value) (s.lower grid) i j known.loop-j.out known.if-i-j.value test
+            known.loop-j.invariant.done choice));
+    }
+
+pub definite_factor-returns-clause-factor : goal.definite_factor-returns-clause-factor-goal
+definite_factor-returns-clause-factor known it is =
+    let b = known.args.b.now in
+    let f = known.in_ok-factor.field-0 in
+    let l = known.in_ok-l.field-0 in
+    let factor = known.new-factor.ensures.factors f known.in_ok-factor.is in
+    let kept = known.new-l.ensures.kept l known.in_ok-l.is in
+    let size = known.size-n.ensures.value ∙ factor.0 in
+    let cells = kept.2 ∙ all_equal same-number _ _ known.to_vec.ensures.value ∙ known.data.ensures.value in
+    let built : s.Factor b l =
+      ( kept.0 ∙ size, kept.1 ∙ size
+      , subst (λ n. checked.Factors (t.cell b) n (n * n) l.values) factor.0
+          (subst (checked.Factors (t.cell b) f.size (f.size * f.size)) (sym cells) factor.1) ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ b.height ≡ b.height
+        | Ok z ↦ s.Factor b z
+        ]) is built
+
+pub impl-DefiniteEigen-new-returns-clause-computed : goal.impl-DefiniteEigen-new-returns-clause-computed-goal
+impl-DefiniteEigen-new-returns-clause-computed known it is =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let kind = known.args.kind in
+    let full = known.in_ok-full.field-0 in
+    let l = known.in_ok-l.field-0 in
+    let across = known.transpose-across.result in
+    let c = known.in_ok-c.field-0 in
+    let standard = known.in_ok-standard.field-0 in
+    let y = known.vectors.result.now in
+    let x = known.in_ok-vectors.field-0 in
+    let d = known.to_vec-values.result in
+    let same = all_equal same-number _ _ known.to_vec-values.ensures.value ∙ known.values.ensures.value in
+    let rows = known.rows-n.ensures.value in
+    let built : s.Computed kind a b d x =
+      ( full, l, across, c, y
+      , known.definite_mirror-full.ensures.mirrored full known.in_ok-full.is
+      , known.definite_factor-l.ensures.factor l known.in_ok-l.is
+      , known.transpose-across.ensures.value
+      , known.definite_reduce-c.ensures.reduced c known.in_ok-c.is
+      , subst checked.Finite known.data-2.ensures.value
+          (known.finite_plane-2.ensures.yes known.if-not-finite_plane-2.is)
+      , sym known.rows-2.ensures.value ∙ known.if-rows-n.is ∙ rows
+      , subst (λ v. spectral.Found c d v) (sym known.vectors.ensures.value)
+          (subst (λ ds. spectral.Found c ds standard.vectors) (sym same)
+            (known.new-standard.ensures.found standard known.in_ok-standard.is))
+      , known.definite_recover-vectors.ensures.recovered x known.in_ok-vectors.is
+      , sym known.len.ensures.value ∙ known.if-len-n.is ∙ rows
+      , sym known.rows-else-len-n.ensures.value ∙ known.if-rows-n-else-len-n.is ∙ rows
+      , sym known.cols-else-rows-n.ensures.value ∙ known.if-cols-n.is ∙ rows
+      , subst checked.Finite known.data-3.ensures.value
+          (known.finite_plane-3.ensures.yes known.if-not-finite_plane-3.is) ) in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ a.height ≡ a.height
+        | Ok z ↦ s.Computed kind a b z.values z.vectors
+        ]) is built
+
+pub impl-DefiniteEigen-new-returns-clause-sorted : goal.impl-DefiniteEigen-new-returns-clause-sorted-goal
+impl-DefiniteEigen-new-returns-clause-sorted known it is j k less inside =
+    let standard = known.in_ok-standard.field-0 in
+    let same = all_equal same-number _ _ known.to_vec-values.ensures.value ∙ known.values.ensures.value in
+    let size = sym known.rows-2.ensures.value ∙ known.if-rows-n.is ∙ known.rows-n.ensures.value in
+    let ordered = known.new-standard.ensures.sorted standard known.in_ok-standard.is j k less
+          (subst (λ n. k < n) (sym size) inside) in
+    let built = subst (λ d. lt (t.item d k) (t.item d j) ≡ false) (sym same) ordered in
+    subst (λ o. elim o as (λ _. Type 0) [
+        | Err _ ↦ k ≡ k
+        | Ok z ↦ lt (t.item z.values k) (t.item z.values j) ≡ false
+        ]) is built

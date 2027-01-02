@@ -36,6 +36,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
 | main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
 | main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
+| Unreleased | [Symmetric definite eigenproblems](#symmetric-definite-eigenproblems) | `DefiniteEigen` |
 | Unreleased | [Nonsymmetric eigenvectors](#nonsymmetric-eigenvectors) | `NonsymmetricEigen` |
 | Unreleased | [Real Sylvester equation](#real-sylvester-equation) | `solve_sylvester` |
 | Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form), [order two](#square-root-at-order-two) and [order three](#square-root-at-order-three) | `Schur` |
@@ -1396,6 +1397,37 @@ or a 2 × 2 block that fails the rules above. Comparisons are exact, with
 either sign of zero accepted. Checking the whole input takes O(n²) time.
 The output uses O(n) space. Reducing a general [Hessenberg matrix](#hessenberg-reduction)
 to Schur form remains separate work.
+
+## Symmetric definite eigenproblems
+
+Unreleased. `DefiniteEigen::new(&a, &b, kind)` uses the lower triangles
+of two real symmetric matrices of the same size. B must be positive
+definite. `values()` gives all eigenvalues in ascending order, including
+repeats. Column j of `vectors()` belongs to value j.
+
+| `kind` | Equation | Normalization | Reduced matrix for B = LLᵀ | Recover X from reduced columns Y |
+| --- | --- | --- | --- | --- |
+| 1 | Ax = λBx | XᵀBX ≈ I | L⁻¹AL⁻ᵀ | Solve LᵀX = Y |
+| 2 | ABx = λx | XᵀBX ≈ I | LᵀAL | Solve LᵀX = Y |
+| 3 | BAx = λx | XᵀB⁻¹X ≈ I | LᵀAL | X = LY |
+
+For A = diag(6, −4) and B = diag(4, 9), type 1 gives −4/9 and 3/2.
+Types 2 and 3 both give −36 and 24, with different column lengths.
+The [caller](tests/definite.rt) checks the equations and the full
+normalization matrix, including a pair for which AB and BA differ.
+
+A problem number outside 1 through 3, unequal sizes or a nonsquare
+matrix gives `Shape`. Both inputs must be finite, including their unused
+upper triangles. Nonfinite input gives `NonFinite`. A nonpositive or
+nonfinite computed Cholesky pivot gives `NotPositive`. Empty pairs
+return an empty spectrum and a 0 × 0 basis.
+
+The solver uses triangular solves for type 1 and forms no inverse.
+The contracts describe the rounded reduction, [symmetric eigensolver](#eigenvalues)
+and column recovery, including finite results and ordering. Accuracy
+depends on conditioning. The symmetric iteration can return
+`NoConvergence`. Repeated values can give different bases of the same
+eigenspace.
 
 ## Eigenvalues
 

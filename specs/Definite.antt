@@ -1,0 +1,47 @@
+-- The rounded congruence, standard symmetric decomposition and change of
+-- coordinates. These describe operations, without a real-arithmetic bound.
+mod Definite where
+use Rattle.matrices.specs as t
+use Rattle.factors.specs as f
+use Rattle.singular.specs as sv
+use Rattle.spectra.specs as spectral
+from Rattle.matrices.types use Matrix
+from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌≤◌
+from RattleIeee.Float use Float
+from native.Bool use ltb
+from native.List use length
+from std.Bool use cond, true, false
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub lower : t.Grid → t.Grid
+lower grid i j = cond (ltb i j) (grid j i) (grid i j)
+
+abbrev pub Mirror : Matrix → Matrix → Type 0
+Mirror a full = t.Holds a.height a.height (λ x. x)
+    (lower (t.cell a)) full
+
+abbrev pub Factor : Matrix → Matrix → Type 0
+Factor b l =
+    (l.height ≡ b.height) × (l.width ≡ b.height)
+      × f.Factors (t.cell b) b.height (b.height * b.height) l.values
+
+abbrev pub Reduced : ℕ → Matrix → Matrix → Matrix → Matrix → Type 0
+Reduced kind a l across c =
+    ((kind < 2) × ((half flipped : Matrix) × f.DenseResult false l a half
+       × sv.Flipped half flipped × f.DenseResult false l flipped c))
+    ⊎ ((2 ≤ kind) × ((half : Matrix) × sv.Times across a half × sv.Times half l c))
+
+abbrev pub Recovered : ℕ → Matrix → Matrix → Matrix → Matrix → Type 0
+Recovered kind l across y x =
+    ((kind < 3) × f.DenseResult true across y x)
+    ⊎ ((3 ≤ kind) × sv.Times l y x)
+
+abbrev pub Computed : ℕ → Matrix → Matrix → List Float → Matrix → Type 0
+Computed kind a b d x =
+    (full l across c y : Matrix) × Mirror a full × Factor b l × sv.Flipped l across
+      × Reduced kind full l across c × f.Finite c.values × (c.height ≡ a.height)
+      × spectral.Found c d y × Recovered kind l across y x
+      × (length d ≡ a.height) × (x.height ≡ a.height) × (x.width ≡ a.height)
+      × f.Finite x.values

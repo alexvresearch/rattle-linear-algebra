@@ -55,6 +55,7 @@ case "${1-example}" in
         compile tests/pivoted_qr.rt "$1"
         compile tests/sylvester.rt "$1"
         compile tests/eigenvectors.rt "$1"
+        compile tests/definite.rt "$1"
         compile tests/models.rt "$1"
         compile tests/transforms.rt "$1"
         compile tests/bases.rt "$1"

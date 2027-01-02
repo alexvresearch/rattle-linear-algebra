@@ -34,6 +34,8 @@ ghost { use Rattle.linear_algebra.specs.PivotedQr as cpqr };
 ghost { use Rattle.linear_algebra.specs.Sylvester as syl };
 ghost { use Rattle.linear_algebra.specs.Eigenvectors as vectors };
 ghost { use Rattle.linear_algebra.specs.Angles as angles };
+ghost { use Rattle.linear_algebra.specs.Definite as definite };
+ghost { from RattleIeee.Compare use lt };
 ghost { use Rattle.spectra.specs as spectral };
 ghost { from Rattle.matrices.specs.Cells use Filled };
 ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
@@ -3207,4 +3209,126 @@ fn angle_reverse(n: usize, k: usize) -> usize
     ensures { result ≡ n - 1 - k }
 {
     n - 1 - k
+}
+
+/// Eigenvalues and columns of a real symmetric definite pair.
+#[derive(Clone, Debug, Drop)]
+pub struct DefiniteEigen {
+    values: Vec<f64>,
+    vectors: Matrix,
+    ghost paired: { (vectors.width ≡ length values) × (vectors.height ≡ length values) },
+}
+
+impl DefiniteEigen {
+    /// Use the lower triangles of finite square matrices A and B, with B
+    /// positive definite. Choose 1 for Ax = λBx, 2 for ABx = λx or 3 for
+    /// BAx = λx. Other problem numbers give Error::Shape.
+    pub fn new(a: &Matrix, b: &Matrix, kind: usize) -> Result<Self, Error>
+        ensures valid {
+            (it : _) → result ≡ Ok it → (1 ≤ kind) × (kind ≤ 3)
+              × (a.now.height ≡ a.now.width) × (b.now.height ≡ b.now.width)
+              × (a.now.height ≡ b.now.height) × checked.Finite a.now.values × checked.Finite b.now.values
+        }
+        ensures computed { (it : _) → result ≡ Ok it → definite.Computed kind a.now b.now it.values it.vectors }
+        ensures sorted {
+            (it : _) → result ≡ Ok it → (j k : ℕ) → j < k → k < a.now.height
+              → lt (tables.item it.values k) (tables.item it.values j) ≡ false
+        }
+        ensures finite {
+            (it : _) → result ≡ Ok it → (k : ℕ) → k < a.now.height → is_finite (tables.item it.values k) ≡ true
+        }
+    {
+        let n = a.rows();
+        if kind < 1 || kind > 3 || n != a.cols() || n != b.rows() || n != b.cols() {
+            return Err(Error::Shape);
+        }
+        if !finite_plane(a.data()) || !finite_plane(b.data()) {
+            return Err(Error::NonFinite);
+        }
+        let l = definite_factor(b)?;
+        let across = l.transpose();
+        let full = definite_mirror(a)?;
+        let c = definite_reduce(kind, &full, &l, &across)?;
+        if c.rows() != n {
+            return Err(Error::Shape);
+        }
+        if !finite_plane(c.data()) {
+            return Err(Error::NonFinite);
+        }
+        let standard = Eigen::new(&c)?;
+        let values = standard.values().to_vec();
+        let vectors = definite_recover(kind, &l, &across, standard.vectors())?;
+        if values.len() != n || vectors.rows() != n || vectors.cols() != n {
+            return Err(Error::Shape);
+        }
+        if !finite_plane(vectors.data()) {
+            return Err(Error::NonFinite);
+        }
+        Ok(Self { values, vectors })
+    }
+
+    /// Eigenvalues in ascending order.
+    pub fn values(&self) -> &[f64]
+        ensures { result.now ≡ self.now.values }
+    { &self.values }
+
+    /// Columns are orthonormal in B for types 1 and 2, in B⁻¹ for type 3.
+    pub fn vectors(&self) -> &Matrix
+        ensures { result.now ≡ self.now.vectors }
+    { &self.vectors }
+}
+
+fn definite_factor(b: &Matrix) -> Result<Matrix, Error>
+    ensures factor { (it : _) → result ≡ Ok it → definite.Factor b.now it }
+{
+    let factor = Cholesky::new(b)?;
+    let n = factor.size();
+    let l = Matrix::new(n, n, factor.data().to_vec())?;
+    Ok(l)
+}
+
+fn definite_mirror(a: &Matrix) -> Result<Matrix, Error>
+    requires square { a.now.height ≡ a.now.width }
+    ensures mirrored { (it : _) → result ≡ Ok it → definite.Mirror a.now it }
+{
+    let n = a.rows();
+    let cells = a.data();
+    let mut out = Vec::with_capacity(cells.len());
+    let mut i = 0usize;
+    while i < n {
+        let mut j = 0usize;
+        while j < n {
+            out.push(if i < j { cells[j*n+i] } else { cells[i*n+j] });
+            j += 1;
+        }
+        i += 1;
+    }
+    let full = Matrix::new(n, n, out)?;
+    Ok(full)
+}
+
+fn definite_reduce(kind: usize, a: &Matrix, l: &Matrix, across: &Matrix) -> Result<Matrix, Error>
+    ensures reduced { (it : _) → result ≡ Ok it → definite.Reduced kind a.now l.now across.now it }
+{
+    if kind < 2 {
+        // Solve twice to form L⁻¹ A L⁻ᵀ without an inverse.
+        let half = solve_lower_matrix(l, a)?;
+        let flipped = half.transpose();
+        let c = solve_lower_matrix(l, &flipped)?;
+        return Ok(c);
+    }
+    let half = across.multiply(a)?;
+    let c = half.multiply(l)?;
+    Ok(c)
+}
+
+fn definite_recover(kind: usize, l: &Matrix, across: &Matrix, y: &Matrix) -> Result<Matrix, Error>
+    ensures recovered { (it : _) → result ≡ Ok it → definite.Recovered kind l.now across.now y.now it }
+{
+    if kind < 3 {
+        let x = solve_upper_matrix(across, y)?;
+        return Ok(x);
+    }
+    let x = l.multiply(y)?;
+    Ok(x)
 }
