@@ -12,6 +12,7 @@ under Rosetta on an Apple M4 Pro.
 | Area | Supported today | Limits |
 | --- | --- | --- |
 | Matrices | Dense `f64` matrices, products, sums, trace, norms and [read-only views](API.md#matrix-views) | One thread. Views support vector and matrix products and [single-response fits](examples/fit_view.rt). Reusable QR takes a dense matrix or [blocks of rows](API.md#blocked-qr). |
+| [Polynomial, distance and population matrices](API.md#polynomial-distance-and-population-matrices) | Ordinary and Fiedler companions, pairwise absolute differences and Leslie matrices | Dense storage for real data. Nonfinite inputs and results are rejected. |
 | [Transform matrices](API.md#transform-matrices) | Sylvester Hadamard, full and reduced Helmert, and forward DFT with three scales | Dense storage. Hadamard orders must be positive powers of two. |
 | Systems | LU with row swaps and [optional finite result checks](API.md#square-systems), an [expert solve](API.md#expert-solve) with error estimates, Cholesky, inverse, determinant | LU uses six-column panels. The expert solve forms the full inverse and does not equilibrate. The [production forecast](benches/workload-tuning.md) still runs faster in SciPy. |
 | [General bands](API.md#general-bands) | Reusable pivoted LU for native rows or [SciPy band tables](API.md#import-a-scipy-band-table) with optional whole-table finite checks and multiple target columns | The upper factor reserves room for fill from row swaps. |

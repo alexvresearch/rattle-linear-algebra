@@ -19,6 +19,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | v0.2.1 | [Matrices](#matrix) and [errors](#errors) | `Matrix`, `dot`, `norm`, `Error` |
 | v0.2.1 | [Square systems](#square-systems) | `Lu`, `determinant`, `Cholesky` |
 | v0.2.1 | [Least squares](#least-squares) and decompositions | `least_squares`, `Triangle`, `Svd`, `Eigen` |
+| Unreleased | [Polynomial, distance and population matrices](#polynomial-distance-and-population-matrices) | `Matrix` |
 | Unreleased | [Transform matrices](#transform-matrices) | `Matrix`, `ComplexMatrix`, `DftScale` |
 | Unreleased | [Complex products and adjoints](#complex-matrices) | `ComplexMatrix` |
 | Unreleased | [Expert solve](#expert-solve) | `solve_expert` |
@@ -70,6 +71,49 @@ row exists. Without proofs nothing checks it.
 Two functions work on slices. `dot(a, b)` adds the products from left to right
 and returns `Shape` if the lengths differ. `norm(values)` is the Euclidean
 length. Both can overflow for very large numbers.
+
+## Polynomial, distance and population matrices
+
+These [constructors](tests/models.rt) take `&[f64]` slices and return
+`Result<Matrix, Error>`. Each result is dense and square.
+
+| Call | Result |
+| --- | --- |
+| `Matrix::companion(a)` | For a degree-`n` polynomial, row zero contains `-a[j + 1] / a[0]` and the first subdiagonal contains ones. Requires at least two coefficients. |
+| `Matrix::fiedler_companion(a)` | A pentadiagonal companion of the same order. Empty input and nonzero constants give a 0 × 0 matrix. |
+| `Matrix::fiedler(a)` | The absolute difference between `a[i]` and `a[j]` at row `i`, column `j`. Empty input gives a 0 × 0 matrix. |
+| `Matrix::leslie(f, s)` | Fecundities `f` in row zero and survival coefficients `s` on the first subdiagonal. Requires at least two age classes and exactly one fewer survival coefficient. |
+
+Both companions take coefficients in descending powers. For example,
+`[1., -3., 2.]` represents x² − 3x + 2. Both forms give rows
+`[3., -2.]` and `[1., 0.]`, with eigenvalues 1 and 2. At larger orders
+the Fiedler layout keeps the nonzeros within two places of the diagonal.
+For `[2., -4., 6., -8., 10.]` its rows are
+
+```text
+ 2  -3   1   0
+ 1   0   0   0
+ 0   4   0  -5
+ 0   1   0   0
+```
+
+For a Leslie matrix, `apply` maps a column of age counts to counts in the
+next period. Signed coefficients are allowed. The constructor leaves
+biological constraints such as survival between zero and one to the caller.
+
+A zero leading coefficient, invalid lengths or an order of 2³⁰ or larger
+give `Error::Shape`. All four constructors reject nonfinite inputs and
+nonfinite results with `Error::NonFinite`. Even finite coefficients can
+overflow during division or subtraction. The contracts specify the
+rounded entries and their positions. They make no numerical guarantees
+about roots computed from a companion.
+
+Two edge cases differ from SciPy 1.18.1's
+[`fiedler_companion`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.linalg.fiedler_companion.html).
+For an empty slice Rattle returns a 0 × 0 matrix, while SciPy returns a
+one-dimensional empty array. For `[-0.0, 5.0]` Rattle rejects the zero
+leading coefficient with `Error::Shape`. SciPy returns a 1 × 1 matrix
+containing positive infinity.
 
 ## Transform matrices
 

@@ -3,14 +3,18 @@ mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.matrices.crate.needs {𝓁} as goal
 use Rattle.matrices.specs as specs
 use Rattle.matrices.specs.Transforms as transforms
+use Rattle.matrices.specs.Models as models
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.matrices.types use Matrix, Model
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
-from Rattle.matrices.specs.Cells use Filled, filled-cell, filled-line
+from Rattle.matrices.specs.Cells use Filled, filled-cell, filled-line, in-table
 from RattleGenerated.Prelude use Some
-from RattleIeee.Arithmetic use add, mul, sub
-from RattleIeee.Float use Float, binary64
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Float use Float, binary64, neg
 from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
 from native.List use
     drop, drop-take, get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-append_right, get_or-drop, get_or-replicate,
@@ -702,3 +706,127 @@ impl-Matrix-2-transform-loop-j-preserved known =
           (filled-cell args.n specs.number grid i j known.loop-j.out known.transform_entry.result test
             known.loop-j.invariant.done known.transform_entry.ensures.value));
     }
+
+pub model_finite-returns-then-not-is_finite-clause-no : goal.model_finite-returns-then-not-is_finite-clause-no-goal
+model_finite-returns-then-not-is_finite-clause-no known _ =
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let cell = read cells k known.element-cells.value known.element-cells.is in
+    (k, at_bound cells k known.element-cells.is, ap is_finite cell ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is)
+
+pub model_finite-loop-k-preserved : goal.model_finite-loop-k-preserved-goal
+model_finite-loop-k-preserved known =
+    let old = known.loop-k.invariant in
+    let k = known.loop-k.k in
+    let cells = known.args.cells.now in
+    let next : known.k.result ≡ suc k = omega only known.k.is in
+    let inside = at_bound cells k known.element-cells.is in
+    let cell = read cells k known.element-cells.value known.element-cells.is in
+    record {
+      inside = omega only (inside, next);
+      done = λ l less. elim (before-or-at l k (omega only (less, next))) [
+        | inl under ↦ old.done l under
+        | inr same ↦
+            ap (λ it. is_finite (specs.item cells it)) same ∙ ap is_finite cell ∙ sym known.is_finite.ensures.value ∙ known.if-not-is_finite.is
+        ];
+    }
+
+pub impl-Matrix-3-model-loop-j-preserved : goal.impl-Matrix-3-model-loop-j-preserved-goal
+impl-Matrix-3-model-loop-j-preserved known =
+    let args = known.args in
+    let grid = models.grid args.kind args.a.now args.b.now in
+    let i = known.loop-i.i in
+    let j = known.loop-j.j in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let test = known.loop-j-test.is in
+    record {
+      inside = omega only (test, next);
+      done = subst (λ it. Filled args.n specs.number grid i it known.borrow-push.new) (sym next)
+        (subst (Filled args.n specs.number grid i (suc j)) (sym known.push.ensures.value)
+          (filled-cell args.n specs.number grid i j known.loop-j.out known.model_entry.result test
+            known.loop-j.invariant.done known.model_entry.ensures.value));
+    }
+
+pub model_coefficient-returns : goal.model_coefficient-returns-goal
+model_coefficient-returns known =
+    let a = known.args.a.now in
+    let numerator = read a known.args.k known.element-a.value known.element-a.is in
+    let denominator = read a 0 known.element-a-2.value known.element-a-2.is in
+    known.plain.ensures.value
+      ∙ ap₂ (div binary64)
+          (ap (λ x. specs.number (neg x)) (known.new.ensures.value ∙ ap specs.number (sym numerator)))
+          (known.new-2.ensures.value ∙ ap specs.number (sym denominator))
+
+pub model_entry-returns-then-i-eq0-2 : goal.model_entry-returns-then-i-eq0-2-goal
+model_entry-returns-then-i-eq0-2 known =
+    let args = known.args in
+    let cell = read args.a.now args.j known.element-a.value known.element-a.is in
+    ap specs.number (sym cell)
+      ∙ sym (ap (λ i. models.population args.a.now args.b.now i args.j) known.if-i-eq0-in-Population.is)
+      ∙ sym (ap (λ kind. models.grid kind args.a.now args.b.now args.i args.j) known.in-Population.is)
+
+pub model_entry-returns : goal.model_entry-returns-goal
+model_entry-returns known =
+    let args = known.args in
+    let i = args.i in
+    let j = args.j in
+    let a = args.a.now in
+    let b = args.b.now in
+    let grid : Model → Float = λ kind. models.grid kind a b i j in
+    elim known.match-kind.branch [
+      | inl way ↦
+          let unit : specs.number way.if-i-j.value ≡ specs.unit i (j + 1) = elim way.if-i-j.branch [
+            | inl hit ↦ ap specs.number hit.value-is ∙ sym (ap (λ t. cond t specs.one specs.nought) ((eqb-eq-true_iff i (j + 1)).1 hit.if-i-j.is))
+            | inr miss ↦ ap specs.number miss.value-is ∙ sym (ap (λ t. cond t specs.one specs.nought) ((eqb-eq-false_iff i (j + 1)).1 miss.if-i-j.is))
+            ] in
+          ap specs.number way.value-is ∙ unit
+            ∙ sym (ap (λ t. cond t (models.coefficient a (j + 1)) (specs.unit i (j + 1)))
+                ((eqb-eq-false_iff i 0).1 way.if-i-eq0.is))
+            ∙ sym (ap grid way.in-Companion.is)
+      | inr rest ↦ elim rest [
+        | inl way ↦ ap specs.number way.value-is ∙ way.banded_entry.ensures.value ∙ sym (ap grid way.in-Banded.is)
+        | inr other ↦ elim other [
+          | inl way ↦
+              let row = read a i way.element-a.value way.element-a.is in
+              let col = read a j way.element-a-2.value way.element-a-2.is in
+              ap specs.number way.value-is ∙ way.plain.ensures.value ∙ way.abs.ensures.value
+                ∙ ap abs (ap₂ (sub binary64)
+                    (way.new.ensures.value ∙ ap specs.number (sym row))
+                    (way.new-in-Distance.ensures.value ∙ ap specs.number (sym col)))
+                ∙ sym (ap grid way.in-Distance.is)
+          | inr way ↦
+              let survival = way.if-i-j-in-Population in
+              let cell : specs.number survival.value ≡ cond (eqb i (j + 1)) (specs.number (specs.item b j)) specs.nought =
+                elim survival.branch [
+                  | inl hit ↦
+                      let value = read b j hit.element-b.value hit.element-b.is in
+                      ap specs.number (hit.value-is ∙ sym value)
+                        ∙ sym (ap (λ t. cond t (specs.number (specs.item b j)) specs.nought)
+                            ((eqb-eq-true_iff i (j + 1)).1 hit.if-i-j-in-Population.is))
+                  | inr miss ↦
+                      ap specs.number miss.value-is
+                        ∙ sym (ap (λ t. cond t (specs.number (specs.item b j)) specs.nought)
+                            ((eqb-eq-false_iff i (j + 1)).1 miss.if-i-j-in-Population.is))
+                  ] in
+              ap specs.number way.value-is ∙ cell
+                ∙ sym (ap (λ t. cond t (specs.number (specs.item a j))
+                    (cond (eqb i (j + 1)) (specs.number (specs.item b j)) specs.nought))
+                    ((eqb-eq-false_iff i 0).1 way.if-i-eq0-in-Population.is))
+                ∙ sym (ap grid way.in-Population.is)
+          ]
+        ]
+      ]
+
+pub impl-Matrix-3-model-returns-then-not-model_finite-3-clause-told :
+    goal.impl-Matrix-3-model-returns-then-not-model_finite-3-clause-told-goal
+impl-Matrix-3-model-returns-then-not-model_finite-3-clause-told known error is =
+    let args = known.args in
+    let n = args.n in
+    let grid = models.grid args.kind args.a.now args.b.now in
+    let matrix : Matrix = record { height = n; width = n; values = known.loop-i.out; } in
+    let full : known.loop-i.i ≡ n = omega only (known.loop-i.invariant.inside, known.loop-i-test.is) in
+    let done = subst (λ rows. Filled n specs.number grid rows 0 matrix.values) full known.loop-i.invariant.done in
+    let held : specs.Holds n n specs.number grid matrix =
+      (refl, refl, λ i j row col. done.1 i j col (let at = in-table n n i j row col in omega only at)) in
+    let bad = subst models.Broken known.deref.ensures.value (known.model_finite-3.ensures.no known.if-not-model_finite-3.is) in
+    inr (inr (grind only is, inr (inr (matrix, held, bad))))

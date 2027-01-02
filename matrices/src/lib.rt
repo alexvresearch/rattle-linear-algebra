@@ -11,8 +11,10 @@ use std::num::MaybeNan;
 use std::num::casts::FloatCast;
 
 ghost { use Rattle.matrices.specs.Transforms as transforms };
+ghost { use Rattle.matrices.specs.Models as models };
+ghost { from std.List use [] };
 ghost { from native.Bool use ltb };
-ghost { from std.Bool use cond, true, ◌&&◌ };
+ghost { from std.Bool use cond, false, true, ◌&&◌ };
 ghost { from std.Logic use ◌⊎◌ };
 
 ghost { from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌, ◌+◌, ◌*◌, ◌<◌ };
@@ -485,5 +487,162 @@ impl Matrix {
     {
         if n == 0 || n >= 1073741824 { return Err(Error::Shape); }
         Self::transform(false, n, if full { 0 } else { 1 })
+    }
+}
+
+fn model_finite(cells: &[f64]) -> bool
+    ensures yes { result ≡ true → models.Finite cells.now }
+    ensures no { result ≡ false → models.Broken cells.now }
+{
+    let mut k = 0usize;
+    while k < cells.len() {
+        if !cells[k].is_finite() { return false; }
+        k += 1;
+    }
+    true
+}
+
+fn model_coefficient(a: &[f64], k: usize) -> f64
+    requires inside { k < length a.now }
+    ensures { specs.number result ≡ models.coefficient a.now k }
+{
+    plain(-MaybeNan::new(a[k]) / MaybeNan::new(a[0]))
+}
+
+#[derive(Clone, Copy, Drop)]
+enum Model {
+    Companion,
+    Banded,
+    Distance,
+    Population,
+}
+
+// Each even row carries a pair of normalized coefficients. At the left
+// boundary the first coefficient and the first unit both use column zero.
+fn banded_entry(a: &[f64], i: usize, j: usize) -> f64
+    requires row { i + 1 < length a.now }
+    requires col { j + 1 < length a.now }
+    ensures { specs.number result ≡ models.banded a.now i j }
+{
+    if i % 2 == 0 {
+        let left = if i == 0 { 0 } else { i - 1 };
+        if j == left { return model_coefficient(a, i + 1); }
+        if j == i + 1 { return model_coefficient(a, j + 1); }
+        if j == i + 2 { return 1.0; }
+        return 0.0;
+    }
+    let left = if i < 2 { 0 } else { i - 2 };
+    if j == left { 1.0 } else { 0.0 }
+}
+
+fn model_entry(kind: Model, a: &[f64], b: &[f64], n: usize, i: usize, j: usize) -> f64
+    requires size { models.Size kind n a.now b.now }
+    requires inside { (i < n) × (j < n) }
+    ensures { specs.number result ≡ models.grid kind a.now b.now i j }
+{
+    match kind {
+        Model::Companion => {
+            if i == 0 { return model_coefficient(a, j + 1); }
+            if i == j + 1 { 1.0 } else { 0.0 }
+        }
+        Model::Banded => banded_entry(a, i, j),
+        Model::Distance => plain((MaybeNan::new(a[i]) - MaybeNan::new(a[j])).abs()),
+        Model::Population => {
+            if i == 0 { return a[j]; }
+            if i == j + 1 { b[j] } else { 0.0 }
+        }
+    }
+}
+
+impl Matrix {
+    fn model(kind: Model, a: &[f64], b: &[f64], n: usize) -> Result<Self, Error>
+        requires size { models.Size kind n a.now b.now }
+        ensures cells {
+            (it : _) → result ≡ Ok it → models.Built a.now b.now n (models.grid kind a.now b.now) it
+        }
+        ensures told {
+            (error : _) → result ≡ Err error → models.Failed a.now b.now n (models.grid kind a.now b.now) error
+        }
+    {
+        if n >= 1073741824 { return Err(Error::Shape); }
+        let Some(cells) = n.checked_mul(n) else { return Err(Error::Shape); };
+        if !model_finite(a) { return Err(Error::NonFinite); }
+        if !model_finite(b) { return Err(Error::NonFinite); }
+        let mut out = Vec::with_capacity(cells);
+        let mut i = 0usize;
+        while i < n {
+            let mut j = 0usize;
+            while j < n {
+                out.push(model_entry(kind, a, b, n, i, j));
+                j += 1;
+            }
+            i += 1;
+        }
+        let matrix = Self { height: n, width: n, values: out };
+        if !model_finite(&matrix.values) { return Err(Error::NonFinite); }
+        Ok(matrix)
+    }
+
+    /// Companion of a polynomial in descending powers, of degree at least one.
+    pub fn companion(a: &[f64]) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it → (1 < length a.now) × (models.leading_zero a.now ≡ false)
+              × models.Built a.now [] (length a.now - 1) (models.companion a.now) it
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → (specs.needs (ltb 1 (length a.now)) ≡ Some error)
+                ⊎ (models.Zero a.now error
+                  ⊎ models.Failed a.now [] (length a.now - 1) (models.companion a.now) error)
+        }
+    {
+        if a.len() < 2 { return Err(Error::Shape); }
+        if a[0] == 0.0 { return Err(Error::Shape); }
+        Self::model(Model::Companion, a, &[], a.len() - 1)
+    }
+
+    /// Pentadiagonal companion. Empty and constant polynomials give order zero.
+    pub fn fiedler_companion(a: &[f64]) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it → ((length a.now ≡ 0) ⊎ (models.leading_zero a.now ≡ false))
+              × models.Built a.now [] (length a.now - 1) (models.banded a.now) it
+        }
+        ensures told {
+            (error : _) → result ≡ Err error
+              → models.Zero a.now error
+                ⊎ models.Failed a.now [] (length a.now - 1) (models.banded a.now) error
+        }
+    {
+        if a.len() == 0 { return Self::model(Model::Banded, a, &[], 0); }
+        if a[0] == 0.0 { return Err(Error::Shape); }
+        Self::model(Model::Banded, a, &[], a.len() - 1)
+    }
+
+    /// Pairwise absolute differences in the given order.
+    pub fn fiedler(a: &[f64]) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it → models.Built a.now [] (length a.now) (models.distance a.now) it
+        }
+        ensures told {
+            (error : _) → result ≡ Err error → models.Failed a.now [] (length a.now) (models.distance a.now) error
+        }
+    {
+        Self::model(Model::Distance, a, &[], a.len())
+    }
+
+    /// Age classes with fecundities across the top and survival on the first subdiagonal.
+    pub fn leslie(f: &[f64], s: &[f64]) -> Result<Self, Error>
+        ensures cells {
+            (it : _) → result ≡ Ok it → (1 < length f.now) × (length s.now ≡ length f.now - 1)
+              × models.Built f.now s.now (length f.now) (models.population f.now s.now) it
+        }
+        ensures told {
+            (error : _) → result ≡ Err error → models.InvalidLeslie f.now s.now error
+              ⊎ models.Failed f.now s.now (length f.now) (models.population f.now s.now) error
+        }
+    {
+        if f.len() < 2 { return Err(Error::Shape); }
+        if s.len() != f.len() - 1 { return Err(Error::Shape); }
+        Self::model(Model::Population, f, s, f.len())
     }
 }

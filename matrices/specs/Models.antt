@@ -1,0 +1,85 @@
+mod Models where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.matrices.specs use Grid, Holds, item, minus, needs, nought, number, one, size_fault
+from Rattle.matrices.types use Error, Matrix, Model
+from Rattle.matrices.types.Error use NonFinite, Shape
+from Rattle.matrices.types.Model use Companion, Banded, Distance, Population
+from RattleGenerated.Prelude use Some
+from RattleIeee.Arithmetic use div
+from RattleIeee.Compare use eq
+from RattleIeee.Float use Float, binary64, neg
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub Finite : List Float → Type 0
+Finite a = (k : ℕ) → k < length a → is_finite (item a k) ≡ true
+
+abbrev pub Broken : List Float → Type 0
+Broken a = (k : ℕ) × (k < length a) × (is_finite (item a k) ≡ false)
+
+abbrev pub leading_zero : List Float → Bool
+leading_zero a = eq (item a 0) nought
+
+abbrev pub coefficient : List Float → ℕ → Float
+coefficient a k = div binary64 (number (neg (number (item a k)))) (number (item a 0))
+
+abbrev pub companion : List Float → Grid
+companion a i j =
+    cond (eqb i 0) (coefficient a (j + 1)) (cond (eqb i (j + 1)) one nought)
+
+-- Every pair of rows places two coefficients and two unit entries,
+-- clipped to the degree of the polynomial.
+abbrev pub banded : List Float → Grid
+banded a i j =
+    cond (eqb (i % 2) 0)
+      (cond (eqb j (i - 1)) (coefficient a (i + 1))
+        (cond (eqb j (i + 1)) (coefficient a (j + 1))
+          (cond (eqb j (i + 2)) one nought)))
+      (cond (eqb j (i - 2)) one nought)
+
+abbrev pub distance : List Float → Grid
+distance a i j = abs (minus (item a i) (item a j))
+
+abbrev pub population : List Float → List Float → Grid
+population a b i j =
+    cond (eqb i 0) (number (item a j))
+      (cond (eqb i (j + 1)) (number (item b j)) nought)
+
+abbrev pub grid : Model → List Float → List Float → Grid
+grid kind a b = elim kind [
+  | Companion ↦ companion a
+  | Banded ↦ banded a
+  | Distance ↦ distance a
+  | Population ↦ population a b
+  ]
+
+abbrev pub Size : Model → ℕ → List Float → List Float → Type 0
+Size kind n a b = elim kind [
+  | Companion ↦ n ≡ length a - 1
+  | Banded ↦ n ≡ length a - 1
+  | Distance ↦ n ≡ length a
+  | Population ↦ (n ≡ length a) × (length b ≡ n - 1)
+  ]
+
+abbrev pub Built : List Float → List Float → ℕ → Grid → Matrix → Type 0
+Built a b n entries matrix =
+    (n < 1073741824) × Finite a × Finite b × Holds n n number entries matrix × Finite matrix.values
+
+abbrev pub Failed : List Float → List Float → ℕ → Grid → Error → Type 0
+Failed a b n entries error =
+    (needs (ltb n 1073741824) ≡ Some error) ⊎ ((size_fault n n ≡ Some error)
+      ⊎ ((error ≡ NonFinite) × (Broken a ⊎ (Broken b
+        ⊎ ((matrix : Matrix) × Holds n n number entries matrix × Broken matrix.values)))))
+
+abbrev pub Zero : List Float → Error → Type 0
+Zero a error = (error ≡ Shape) × (0 < length a) × (leading_zero a ≡ true)
+
+abbrev pub InvalidLeslie : List Float → List Float → Error → Type 0
+InvalidLeslie a b error =
+    (error ≡ Shape) × ((length a < 2) ⊎ ((length b < length a - 1) ⊎ (length a - 1 < length b)))

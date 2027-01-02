@@ -1,5 +1,6 @@
 pub mod Cells
 pub mod Transforms
+pub mod Models
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌^◌
 from Rattle.matrices.types use Error, Matrix
 from Rattle.matrices.types.Error use Shape

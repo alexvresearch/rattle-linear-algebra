@@ -1,0 +1,99 @@
+use linear_algebra::{Error, Matrix};
+
+fn values(xs: &[f64]) {
+    for k in 0..xs.len() { print!(" {:e}", xs[k]); }
+}
+
+fn show(name: &str, case: &str, a: &[f64], b: &[f64], matrix: &Matrix) {
+    print!("model {} {} {} {} {} {}", name, case, matrix.rows(), matrix.cols(), a.len(), b.len());
+    values(a);
+    values(b);
+    values(matrix.data());
+    println!("");
+}
+
+fn reject(name: &str, case: &str, a: &[f64], b: &[f64], result: Result<Matrix, Error>, error: Error) {
+    assert_eq!(result.unwrap_err(), error);
+    let kind = if error == Error::Shape { "Shape" } else { "NonFinite" };
+    print!("reject {} {} {} {} {}", name, case, kind, a.len(), b.len());
+    values(a);
+    values(b);
+    println!("");
+}
+
+fn roots(matrix: &Matrix) {
+    // For a 2 × 2 matrix the characteristic polynomial is x² - tr(A)x + det(A).
+    let m = matrix.data();
+    assert_eq!(matrix.trace().unwrap(), 3.0);
+    assert_eq!(m[0] * m[3] - m[1] * m[2], 2.0);
+}
+
+fn companions(case: &str, a: &[f64]) {
+    let ordinary = Matrix::companion(a).unwrap();
+    let banded = Matrix::fiedler_companion(a).unwrap();
+    assert_eq!(ordinary.rows(), a.len() - 1);
+    assert_eq!(banded.rows(), ordinary.rows());
+    assert_eq!(banded.cols(), ordinary.cols());
+    show("companion", case, a, &[], &ordinary);
+    show("fiedler_companion", case, a, &[], &banded);
+}
+
+fn invalid_polynomial(case: &str, a: &[f64], error: Error) {
+    reject("companion", case, a, &[], Matrix::companion(a), error);
+    reject("fiedler_companion", case, a, &[], Matrix::fiedler_companion(a), error);
+}
+
+fn population(case: &str, f: &[f64], s: &[f64], error: Error) {
+    reject("leslie", case, f, s, Matrix::leslie(f, s), error);
+}
+
+fn main() {
+    let a = [1., -3., 2.];
+    let ordinary = Matrix::companion(&a).unwrap();
+    roots(&ordinary);
+    assert_eq!(ordinary.data(), &[3., -2., 1., 0.][..]);
+    roots(&Matrix::fiedler_companion(&a).unwrap());
+    companions("roots", &a);
+    companions("deg1", &[2., -9.]);
+    companions("deg2", &[-3., 4., 7.]);
+    companions("deg3", &[4., -2., 3., 6.]);
+    companions("deg4", &[5., 3., 0., -9., 8.]);
+    companions("deg5", &[-2., -6., 4., 1., -8., 9.]);
+    companions("deg6", &[3., -5., 7., 2., -11., 4., 13.]);
+    companions("repeated", &[2., -6., 6., -2.]);
+    reject("companion", "empty", &[], &[], Matrix::companion(&[]), Error::Shape);
+    reject("companion", "constant", &[4.], &[], Matrix::companion(&[4.]), Error::Shape);
+    show("fiedler_companion", "empty", &[], &[], &Matrix::fiedler_companion(&[]).unwrap());
+    show("fiedler_companion", "constant", &[4.], &[], &Matrix::fiedler_companion(&[4.]).unwrap());
+    invalid_polynomial("zero", &[0., 1., -2.], Error::Shape);
+    invalid_polynomial("negzero", &[-0., 5.], Error::Shape);
+    invalid_polynomial("nan", &[1., f64::NAN, 0.], Error::NonFinite);
+    invalid_polynomial("inf", &[f64::INFINITY, 0.], Error::NonFinite);
+    invalid_polynomial("overflow", &[0.25, 1e308], Error::NonFinite);
+
+    let points = [-3., 1., 1., 0.5, -7.];
+    let distance = Matrix::fiedler(&points).unwrap();
+    assert_eq!(distance, distance.transpose());
+    assert_eq!(distance.get(1, 2), Some(0.));
+    show("fiedler", "repeated", &points, &[], &distance);
+    show("fiedler", "empty", &[], &[], &Matrix::fiedler(&[]).unwrap());
+    show("fiedler", "one", &[-1.], &[], &Matrix::fiedler(&[-1.]).unwrap());
+    let bad = [0., f64::NAN];
+    reject("fiedler", "nan", &bad, &[], Matrix::fiedler(&bad), Error::NonFinite);
+    let far = [-1e308, 1e308];
+    reject("fiedler", "overflow", &far, &[], Matrix::fiedler(&far), Error::NonFinite);
+
+    let f = [0., 2., 1., 0.];
+    let s = [0.75, 0.5, 0.25];
+    let ages = Matrix::leslie(&f, &s).unwrap();
+    assert_eq!(ages.apply(&[20., 8., 4., 3.]).unwrap(), vec![20., 15., 4., 1.]);
+    show("leslie", "ages", &f, &s, &ages);
+    show("leslie", "signed", &[-1., 3.], &[-0.5], &Matrix::leslie(&[-1., 3.], &[-0.5]).unwrap());
+    population("empty", &[], &[], Error::Shape);
+    population("one", &[2.], &[], Error::Shape);
+    population("short", &f, &[0.5], Error::Shape);
+    population("long", &[0., 1.], &s, Error::Shape);
+    population("nan", &[f64::NAN, 1.], &[0.5], Error::NonFinite);
+    population("inf", &[1., 2.], &[-f64::INFINITY], Error::NonFinite);
+    println!("ok model matrices");
+}

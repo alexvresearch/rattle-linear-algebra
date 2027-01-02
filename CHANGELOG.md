@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Build [polynomial companions, Fiedler distance and Leslie population matrices](API.md#polynomial-distance-and-population-matrices)
+  directly from slices of coefficients.
+
 - Construct [Hadamard, full or reduced Helmert and forward Fourier matrices](API.md#transform-matrices)
   with three choices of Fourier normalization.
 
