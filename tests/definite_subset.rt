@@ -1,0 +1,104 @@
+use linear_algebra::{DefiniteEigen, DefiniteSubset, Error, Lu, Matrix};
+
+fn check(label: &str, kind: usize, a: &Matrix, b: &Matrix, full: &DefiniteEigen,
+         mode: &str, low: f64, high: f64, first: usize, end: usize, selected: DefiniteSubset) {
+    let n = a.rows();
+    let m = end - first;
+    let d = selected.values();
+    let x = selected.vectors();
+    assert_eq!(d.len(), m);
+    assert_eq!(x.rows(), n);
+    assert_eq!(x.cols(), m);
+    for j in 0..m {
+        assert_eq!(d[j], full.values()[first+j]);
+        for i in 0..n {
+            assert_eq!(x.data()[i*m+j], full.vectors().data()[i*n+first+j]);
+        }
+    }
+    if m > 0 {
+        let bx = b.multiply(x).unwrap();
+        let ax = a.multiply(x).unwrap();
+        let left = if kind == 2 { a.multiply(&bx).unwrap() }
+                   else if kind == 3 { b.multiply(&ax).unwrap() }
+                   else { ax };
+        let right = if kind == 1 { &bx } else { x };
+        let test = if kind == 3 { Lu::new(b).unwrap().solve_matrix(x).unwrap() }
+                   else { bx.clone() };
+        let gram = x.transpose().multiply(&test).unwrap();
+        for j in 0..m {
+            for i in 0..n {
+                let k = i*m+j;
+                assert!((left.data()[k] - d[j]*right.data()[k]).abs() < 1e-10);
+            }
+            for i in 0..m {
+                let unit = if i == j { 1.0 } else { 0.0 };
+                assert!((gram.data()[i*m+j] - unit).abs() < 1e-11);
+            }
+        }
+    }
+    print!("subset {} {} {} {} {:e} {:e} {}", label, kind, n, mode, low, high, m);
+    for k in 0..a.data().len() { print!(" {:e}", a.data()[k]); }
+    for k in 0..b.data().len() { print!(" {:e}", b.data()[k]); }
+    for k in 0..m { print!(" {:e}", d[k]); }
+    for k in 0..x.data().len() { print!(" {:e}", x.data()[k]); }
+    println!("");
+}
+
+fn reject(label: &str, result: Result<DefiniteSubset, Error>) {
+    let error = result.unwrap_err();
+    assert_eq!(error, Error::Shape);
+    println!("reject {} {:?}", label, error);
+}
+
+fn main() {
+    let a = Matrix::new(3, 3, vec![3., -1., 2., -1., 4., 0., 2., 0., -2.]).unwrap();
+    let b = Matrix::new(3, 3, vec![4., 2., -2., 2., 5., 1., -2., 1., 3.]).unwrap();
+    let r = Matrix::new(3, 3, vec![2., 0., 0., 0., 2., 0., 0., 0., 7.]).unwrap();
+    let s = Matrix::new(3, 3, vec![4., 0., 0., 0., 4., 0., 0., 0., 1.]).unwrap();
+    let p = Matrix::new(1, 1, vec![9.]).unwrap();
+    let q = Matrix::new(1, 1, vec![4.]).unwrap();
+    let empty = Matrix::identity(0).unwrap();
+    let inf = f64::INFINITY;
+    for kind in 1usize..4 {
+        let full = DefiniteEigen::new(&a, &b, kind).unwrap();
+        check("noncommuting", kind, &a, &b, &full, "index", 1., 2., 1, 3,
+              full.subset_by_index(1, 2).unwrap());
+        check("noncommuting", kind, &a, &b, &full, "value", -inf, 0., 0, 1,
+              full.subset_by_value(-inf, 0.).unwrap());
+
+        let pair = DefiniteEigen::new(&r, &s, kind).unwrap();
+        let t = if kind == 1 { 0.5 } else { 7.0 };
+        let split = if kind == 1 { 2usize } else { 1usize };
+        check("repeated", kind, &r, &s, &pair, "index", 1., 1., 1, 2,
+              pair.subset_by_index(1, 1).unwrap());
+        check("repeated", kind, &r, &s, &pair, "value", -inf, t, 0, split,
+              pair.subset_by_value(-inf, t).unwrap());
+        check("repeated", kind, &r, &s, &pair, "value", t, inf, split, 3,
+              pair.subset_by_value(t, inf).unwrap());
+        check("repeated", kind, &r, &s, &pair, "value", -inf, 8., 0, 3,
+              pair.subset_by_value(-inf, 8.).unwrap());
+        check("repeated", kind, &r, &s, &pair, "value", 8., inf, 3, 3,
+              pair.subset_by_value(8., inf).unwrap());
+        check("repeated", kind, &r, &s, &pair, "value", 9., inf, 3, 3,
+              pair.subset_by_value(9., inf).unwrap());
+        check("repeated", kind, &r, &s, &pair, "value", -inf, inf, 0, 3,
+              pair.subset_by_value(-inf, inf).unwrap());
+
+        let one = DefiniteEigen::new(&p, &q, kind).unwrap();
+        check("scalar", kind, &p, &q, &one, "index", 0., 0., 0, 1,
+              one.subset_by_index(0, 0).unwrap());
+        let none = DefiniteEigen::new(&empty, &empty, kind).unwrap();
+        check("empty", kind, &empty, &empty, &none, "value", -inf, inf, 0, 0,
+              none.subset_by_value(-inf, inf).unwrap());
+        assert_eq!(none.subset_by_index(0, 0).unwrap_err(), Error::Shape);
+    }
+
+    let full = DefiniteEigen::new(&r, &s, 1).unwrap();
+    reject("reversed_index", full.subset_by_index(2, 1));
+    reject("outside_index", full.subset_by_index(0, 3));
+    reject("equal_value", full.subset_by_value(1., 1.));
+    reject("reversed_value", full.subset_by_value(2., 1.));
+    reject("nan_low", full.subset_by_value(f64::NAN, 1.));
+    reject("nan_high", full.subset_by_value(1., f64::NAN));
+    println!("ok subset");
+}

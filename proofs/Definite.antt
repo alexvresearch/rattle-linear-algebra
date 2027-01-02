@@ -5,7 +5,7 @@ use Rattle.linear_algebra.specs.Definite as s
 use Rattle.matrices.specs as t
 use Rattle.spectra.specs as spectral
 use Rattle.factors.specs as checked
-from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read
+from Rattle.linear_algebra.crate.proofs.ComplexFactor {𝓁} use read, longer-by
 from Rattle.matrices.specs.Cells use Filled, filled-cell
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Traits.Clone use all_equal, same as same-number
@@ -16,7 +16,7 @@ from native.List use length-append
 from native.Bool use ltb-eq-true_iff, ltb-eq-false_iff
 from std.Bool use cond, false
 from std.Logic use inl, inr
-from std.Path use ◌≡◌, ◌∙◌, ap, subst, sym
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, subst, sym
 
 pub ruleset default_tactic = (auto, length-append)
 
@@ -113,3 +113,29 @@ impl-DefiniteEigen-new-returns-clause-sorted known it is j k less inside =
         | Err _ ↦ k ≡ k
         | Ok z ↦ lt (t.item z.values k) (t.item z.values j) ≡ false
         ]) is built
+
+pub definite_rank-loop-i-preserved : goal.definite_rank-loop-i-preserved-goal
+definite_rank-loop-i-preserved known =
+    let a = known.args in
+    let i = known.loop-i.i in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    let value = sym (read a.values.now i known.element-values.value t.nought known.element-values.is) in
+    let step = known.definite_weight-add.ensures.value ∙ ap (λ x. s.weight x a.bound) value in
+    record {
+      inside = omega;
+      small = omega;
+      done = known.count.is ∙ ap₂ (λ x y. x + y) known.loop-i.invariant.done step
+        ∙ sym (ap (s.rank a.values.now a.bound) next);
+    }
+
+pub definite_values-loop-i-preserved : goal.definite_values-loop-i-preserved-goal
+definite_values-loop-i-preserved known =
+    let a = known.args in
+    let cells = a.cells.now in
+    let i = known.loop-i.i in
+    let old = known.loop-i.invariant in
+    let value = sym (read cells (a.first + i) known.element-cells.value t.nought known.element-cells.is) in
+    let more = longer-by t.nought (λ k x. x ≡ t.item cells (a.first + k)) known.loop-i.out
+        known.borrow-push.new known.element-cells.value i known.i.result known.i.is
+        known.push.ensures.value old.long old.done value in
+    record { inside = omega; long = more.0; done = more.1; }

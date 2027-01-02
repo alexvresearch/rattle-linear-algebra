@@ -3276,6 +3276,109 @@ impl DefiniteEigen {
     pub fn vectors(&self) -> &Matrix
         ensures { result.now ≡ self.now.vectors }
     { &self.vectors }
+
+    /// Select both endpoints of a zero-based index interval.
+    pub fn subset_by_index(&self, low: usize, high: usize) -> Result<DefiniteSubset, Error>
+        ensures selected {
+            (it : _) → result ≡ Ok it → (low ≤ high) × (high < length self.now.values)
+              × definite.Window self.now.values self.now.vectors low (high + 1 - low) it.values it.vectors
+        }
+        ensures told {
+            (error : _) → result ≡ Err error → (needs false ≡ Some error)
+              × ((high < low) ⊎ (length self.now.values ≤ high))
+        }
+    {
+        if low > high || high >= self.values.len() {
+            return Err(Error::Shape);
+        }
+        Ok(self.window(low, high + 1 - low))
+    }
+
+    /// Keep the computed values in (low, high] and their corresponding columns.
+    pub fn subset_by_value(&self, low: f64, high: f64) -> Result<DefiniteSubset, Error>
+        ensures selected {
+            (it : _) → result ≡ Ok it → (lt low high ≡ true)
+              × definite.Window self.now.values self.now.vectors
+                (definite.rank self.now.values low (length self.now.values))
+                (definite.rank self.now.values high (length self.now.values)
+                   - definite.rank self.now.values low (length self.now.values)) it.values it.vectors
+        }
+        ensures told {
+            (error : _) → result ≡ Err error → (needs false ≡ Some error) × (lt low high ≡ false)
+        }
+    {
+        if !(low < high) {
+            return Err(Error::Shape);
+        }
+        let first = definite_rank(&self.values, low);
+        let end = definite_rank(&self.values, high);
+        let width = if first < end { end - first } else { 0usize };
+        Ok(self.window(first, width))
+    }
+
+    fn window(&self, first: usize, width: usize) -> DefiniteSubset
+        requires fits { first + width ≤ length self.now.values }
+        ensures { definite.Window self.now.values self.now.vectors first width result.values result.vectors }
+    {
+        let values = definite_values(&self.values, first, width);
+        let view = MatrixView::new(&self.vectors);
+        let Ok(columns) = view.slice(0, first, view.rows(), width) else { unreachable!() };
+        let vectors = columns.to_matrix();
+        DefiniteSubset { values, vectors }
+    }
+}
+
+/// Selected eigenpairs in the original order, with one column per value.
+#[derive(Clone, Debug, Drop)]
+pub struct DefiniteSubset {
+    values: Vec<f64>,
+    vectors: Matrix,
+    ghost paired: { vectors.width ≡ length values },
+}
+
+impl DefiniteSubset {
+    pub fn values(&self) -> &[f64]
+        ensures { result.now ≡ self.now.values }
+    { &self.values }
+
+    pub fn vectors(&self) -> &Matrix
+        ensures { result.now ≡ self.now.vectors }
+    { &self.vectors }
+}
+
+fn definite_weight(value: f64, bound: f64) -> usize
+    ensures value { result ≡ definite.weight value bound }
+    ensures small { result ≤ 1 }
+{
+    if value <= bound { 1 } else { 0 }
+}
+
+fn definite_rank(values: &[f64], bound: f64) -> usize
+    ensures rank { result ≡ definite.rank values.now bound (length values.now) }
+    ensures inside { result ≤ length values.now }
+{
+    let mut count = 0usize;
+    let mut i = 0usize;
+    while i < values.len() {
+        let add = definite_weight(values[i], bound);
+        count += add;
+        i += 1;
+    }
+    count
+}
+
+fn definite_values(cells: &[f64], first: usize, width: usize) -> Vec<f64>
+    requires fits { first + width ≤ length cells.now }
+    ensures long { length result ≡ width }
+    ensures cells { (j : ℕ) → j < width → tables.item result j ≡ tables.item cells.now (first + j) }
+{
+    let mut out = Vec::with_capacity(width);
+    let mut i = 0usize;
+    while i < width {
+        out.push(cells[first + i]);
+        i += 1;
+    }
+    out
 }
 
 fn definite_factor(b: &Matrix) -> Result<Matrix, Error>

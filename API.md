@@ -36,7 +36,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | main | [Triangular bands](#triangular-bands) | `pack_lower_band`, `pack_upper_band`, `solve_lower_band`, `solve_upper_band` |
 | main | [Singular values](#singular-values) and [symmetric spectra](#eigenvalues) | `SingularValues`, `symmetric_values`, `symmetric_values_in`, `symmetric_sqrt` |
 | main | [Nonsymmetric spectra](#hessenberg-reduction) | `Hessenberg`, `Schur`, `hessenberg_values`, `schur_values` |
-| Unreleased | [Symmetric definite eigenproblems](#symmetric-definite-eigenproblems) | `DefiniteEigen` |
+| Unreleased | [Symmetric definite eigenproblems](#symmetric-definite-eigenproblems) | `DefiniteEigen`, `DefiniteSubset` |
 | Unreleased | [Nonsymmetric eigenvectors](#nonsymmetric-eigenvectors) | `NonsymmetricEigen` |
 | Unreleased | [Real Sylvester equation](#real-sylvester-equation) | `solve_sylvester` |
 | Unreleased | [Square root from a Schur form](#square-root-from-a-schur-form), [order two](#square-root-at-order-two) and [order three](#square-root-at-order-three) | `Schur` |
@@ -1415,6 +1415,22 @@ For A = diag(6, −4) and B = diag(4, 9), type 1 gives −4/9 and 3/2.
 Types 2 and 3 both give −36 and 24, with different column lengths.
 The [caller](tests/definite.rt) checks the equations and the full
 normalization matrix, including a pair for which AB and BA differ.
+
+Select from a completed decomposition with either method below. Both
+return `Result<DefiniteSubset, Error>` and preserve the computed order.
+For m matches, `values()` has length m and `vectors()` is n × m.
+Each selected column is copied from the same position as its value.
+
+| Method | Selection | Returns `Shape` when |
+| --- | --- | --- |
+| `subset_by_index(low, high)` | Zero-based positions low through high, inclusive | low > high or high ≥ n |
+| `subset_by_value(low, high)` | Every computed λ with low < λ ≤ high | low ≥ high or either bound is NaN |
+
+For computed values [2, 2, 7], index bounds (1, 2) give [2, 7].
+The interval (2, +∞] gives [7], and (−∞, 2] keeps both copies of 2.
+Infinite endpoints are allowed. A valid interval with no matches gives
+an n × 0 matrix. The [subset caller](tests/definite_subset.rt) checks
+both selections against the original columns for all three forms.
 
 A problem number outside 1 through 3, unequal sizes or a nonsquare
 matrix gives `Shape`. Both inputs must be finite, including their unused

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Select paired values and vector columns from [symmetric definite eigenproblems](API.md#symmetric-definite-eigenproblems) by inclusive index range or by value in (low, high].
+
 ## 0.3.0
 
 - Solve all three [symmetric definite eigenproblems](API.md#symmetric-definite-eigenproblems)

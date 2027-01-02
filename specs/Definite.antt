@@ -6,8 +6,9 @@ use Rattle.factors.specs as f
 use Rattle.singular.specs as sv
 use Rattle.spectra.specs as spectral
 from Rattle.matrices.types use Matrix
-from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use zero, suc, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
 from RattleIeee.Float use Float
+from RattleIeee.Compare use le
 from native.Bool use ltb
 from native.List use length
 from std.Bool use cond, true, false
@@ -45,3 +46,17 @@ Computed kind a b d x =
       × spectral.Found c d y × Recovered kind l across y x
       × (length d ≡ a.height) × (x.height ≡ a.height) × (x.width ≡ a.height)
       × f.Finite x.values
+
+-- Rank counts the entire prefix at or below a bound, including ties.
+abbrev pub weight : Float → Float → ℕ
+weight x bound = cond (le x bound) 1 0
+
+abbrev pub rank : List Float → Float → ℕ → ℕ
+rank d bound zero = 0
+rank d bound (suc i) = rank d bound i + weight (t.item d i) bound
+
+abbrev pub Window : List Float → Matrix → ℕ → ℕ → List Float → Matrix → Type 0
+Window d x first width values vectors =
+    (length values ≡ width)
+      × ((j : ℕ) → j < width → t.item values j ≡ t.item d (first + j))
+      × t.Holds x.height width (λ v. v) (λ i j. t.cell x i (first + j)) vectors

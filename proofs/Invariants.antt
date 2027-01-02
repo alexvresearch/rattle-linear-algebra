@@ -910,3 +910,23 @@ definite_mirror = record {
     done : Filled now.n (λ value. value) (definite.lower (tables.cells now.n now.cells.now)) now.i now.j now.out;
   };
 }
+
+abbrev pub definite_rank : goal.definite_rank-given {0}
+definite_rank = record {
+  loop-i-measure = λ now. length now.values - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ length now.values.now;
+    small : now.count ≤ now.i;
+    done : now.count ≡ definite.rank now.values.now now.bound now.i;
+  };
+}
+
+abbrev pub definite_values : goal.definite_values-given {0}
+definite_values = record {
+  loop-i-measure = λ now. now.width - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.width;
+    long : length now.out ≡ now.i;
+    done : (j : ℕ) → j < now.i → tables.item now.out j ≡ tables.item now.cells.now (now.first + j);
+  };
+}
