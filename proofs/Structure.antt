@@ -7,10 +7,13 @@ use Rattle.linear_algebra.specs.ComplexLu as z
 from Rattle.matrices.types.Error use Shape
 from RattleGenerated.Prelude use Err, Ok
 from Rattle.core.specs.Lemmas.Auto use auto
+from RattleIeee.Compare use eq
+from RattleIeee.Float use Float, fin, inf, nan
 from Prim.Native.Nat use ℕ, suc, ◌<◌, ◌≤◌, ◌-◌
 from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff, ltb, ltb-eq-true_iff, ltb-eq-false_iff
 from std.Bool use Bool, cond, true, false, ◌&&◌
-from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, sym
+from std.Logic use inl, inr
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, refl, sym
 
 from native.List use length-append
 pub ruleset default_tactic = (auto, length-append)
@@ -23,8 +26,61 @@ pub structure_height-returns-clause-chosen : goal.structure_height-returns-claus
 structure_height-returns-clause-chosen known =
     sym (ap (λ flag. cond flag 0 known.args.m) ((eqb-eq-false_iff known.args.n 0).1 known.if-n-eq0.is))
 
+-- Canonicalizing a NaN cannot change its comparison with zero.
+zero-test : (x : Float) → eq x t.nought ≡ eq (t.number x) t.nought
+zero-test (fin _ _ _) = refl
+zero-test (inf _) = refl
+zero-test (nan _ _ _) = refl
+
+-- A cell already inside the band cannot change either maximum.
+held : (old i j : ℕ) → i - j ≤ old → st.extend old i j ≡ old
+held old i j bound =
+    ap (λ flag. cond flag (i - j) old) ((ltb-eq-false_iff old (i - j)).1 bound)
+
+keep : (flag : Bool) (band : st.Band) → cond flag band band ≡ band
+keep true band = refl
+keep false band = refl
+
+within : (band : st.Band) (i j : ℕ) (x y : Float)
+    → i - j ≤ band.0 → j - i ≤ band.1 → st.widen band i j x y ≡ band
+within band i j x y low high =
+    let empty = eq x t.nought && eq y t.nought in
+    ap₂ (λ l u. cond empty band (l, u)) (held band.0 i j low) (held band.1 j i high)
+      ∙ keep empty band
+
+both-zero : (band : st.Band) (i j : ℕ) (x y : Float)
+    → eq x t.nought ≡ true → eq y t.nought ≡ true
+    → st.widen band i j (t.number x) (t.number y) ≡ band
+both-zero band i j x y left right =
+    ap (λ flag. cond flag band (st.extend band.0 i j, st.extend band.1 j i))
+      (ap₂ (λ p q. p && q) (sym (zero-test x) ∙ left) (sym (zero-test y) ∙ right))
+
 pub structure_across-loop-j-preserved : goal.structure_across-loop-j-preserved-goal
 structure_across-loop-j-preserved known =
+    let a = known.args in
+    let i = a.i in
+    let j = known.loop-j.j in
+    let band = known.loop-j.band in
+    let x = known.cpqr_cell-x.result in
+    let y = known.cpqr_cell-y.result in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let step = st.across a.r.now a.s.now a.n i a.start in
+    let unchanged : st.widen band i j (t.number x) (t.number y) ≡ band =
+        elim known.after-if-j-i-2.branch [
+          | inl covered ↦ within band i j (t.number x) (t.number y) (grind auto) (grind auto)
+          | inr empty ↦ both-zero band i j x y (grind auto) (grind auto)
+          ] in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      done = sym unchanged
+        ∙ ap₂ (st.widen band i j) known.cpqr_cell-x.ensures.value known.cpqr_cell-y.ensures.value
+        ∙ ap (λ previous. st.widen previous i j (t.number (t.cells a.n a.r.now i j))
+            (t.number (t.cells a.n a.s.now i j))) known.loop-j.invariant.done
+        ∙ sym (ap step next);
+    }
+
+pub structure_across-loop-j-preserved-2 : goal.structure_across-loop-j-preserved-2-goal
+structure_across-loop-j-preserved-2 known =
     let a = known.args in
     let j = known.loop-j.j in
     let next : known.j.result ≡ suc j = omega only known.j.is in

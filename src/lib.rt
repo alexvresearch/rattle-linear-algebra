@@ -2512,6 +2512,10 @@ fn structure_across(r: &[f64], s: &[f64], m: usize, n: usize, i: usize, start: P
     while j < n {
         let x = cpqr_cell(r, m, n, i, j);
         let y = cpqr_cell(s, m, n, i, j);
+        if (j <= i && i - j <= band.0) || (i < j && j - i <= band.1) || (x == 0.0 && y == 0.0) {
+            j += 1;
+            continue;
+        }
         let next = structure_widen(band, i, j, x, y);
         band = next;
         j += 1;

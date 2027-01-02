@@ -63,6 +63,16 @@ fn reject(label: &str, x: f64, y: f64) {
 }
 
 fn main() {
+    // Both widths grow after the first nonzero row. Only the NaN reaches
+    // the third superdiagonal, and neither signed zero widens the band.
+    let mixed = Matrix::new(4, 6, vec![
+         0., 0., 0., 0., 0., -0.,
+         1., 0., 1., 0., 0.,  0.,
+         0., 0., 0., 0., 0., f64::NAN,
+        -0., 1., 0., 1., 0.,  0.
+    ]).unwrap();
+    assert_eq!(bandwidth(&mixed), (2, 3));
+
     complex("c_hermitian", pair(2, 2, vec![1., 0., 0., 2.], vec![0., 1., -1., 0.]),
             0., 0., (1, 1), (0, 1, 0, 1));
     complex("c_symmetric", pair(2, 2, vec![1., 2., 2., 1.], vec![0., 1., 1., -0.]),
