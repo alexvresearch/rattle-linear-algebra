@@ -16,6 +16,7 @@ use std::num::MaybeNan;
 use std::num::casts::FloatCast;
 
 ghost { use Rattle.linear_algebra.specs.Fourier as fourier };
+ghost { use Rattle.linear_algebra.specs.Structure as structure };
 
 ghost { use Rattle.squares.specs as fits };
 ghost { use Rattle.factors.specs as checked };
@@ -2459,4 +2460,235 @@ impl ComplexMatrix {
         let imag = dft_plane(n, by, true)?;
         Self::new(real, imag)
     }
+}
+
+/// Lower and upper bandwidth of a rectangular matrix. The same plane
+/// serves for both zero tests on real input.
+pub fn bandwidth(a: &Matrix) -> (usize, usize)
+    ensures { result ≡ structure.bandwidth a.now a.now }
+{
+    structure_bands(a.data(), a.data(), a.rows(), a.cols())
+}
+
+impl ComplexMatrix {
+    /// A nonzero in either plane contributes to the bandwidth.
+    pub fn bandwidth(&self) -> (usize, usize)
+        ensures { result ≡ structure.bandwidth self.now.real self.now.imag }
+    {
+        structure_bands(self.real.data(), self.imag.data(), self.real.rows(), self.real.cols())
+    }
+}
+
+fn structure_gap(i: usize, j: usize) -> usize
+    ensures { result ≡ i - j }
+{
+    if j < i { return i - j; }
+    0
+}
+
+fn structure_extend(old: usize, i: usize, j: usize) -> usize
+    ensures { result ≡ structure.extend old i j }
+{
+    let gap = structure_gap(i, j);
+    if old < gap { gap } else { old }
+}
+
+fn structure_widen(band: Place, i: usize, j: usize, x: f64, y: f64) -> Place
+    ensures { result ≡ structure.widen band i j (tables.number x) (tables.number y) }
+{
+    let empty = as_number(x) == as_number(0.) && as_number(y) == as_number(0.);
+    if empty { band } else { (structure_extend(band.0, i, j), structure_extend(band.1, j, i)) }
+}
+
+fn structure_across(r: &[f64], s: &[f64], m: usize, n: usize, i: usize, start: Place) -> Place
+    requires table { (length r.now ≡ m * n) × (length s.now ≡ m * n) }
+    requires inside { i < m }
+    ensures { result ≡ structure.across r.now s.now n i start n }
+{
+    let mut band = start;
+    let mut j = 0usize;
+    while j < n {
+        let x = cpqr_cell(r, m, n, i, j);
+        let y = cpqr_cell(s, m, n, i, j);
+        let next = structure_widen(band, i, j, x, y);
+        band = next;
+        j += 1;
+    }
+    band
+}
+
+fn structure_height(m: usize, n: usize) -> usize
+    ensures chosen { result ≡ cond (structure.empty n) 0 m }
+    ensures inside { result ≤ m }
+{
+    if n == 0 { return 0; }
+    m
+}
+
+fn structure_bands(r: &[f64], s: &[f64], m: usize, n: usize) -> Place
+    requires table { (length r.now ≡ m * n) × (length s.now ≡ m * n) }
+    ensures { result ≡ structure.bands r.now s.now n (cond (structure.empty n) 0 m) }
+{
+    let end = structure_height(m, n);
+    let mut band = (0usize, 0usize);
+    let mut i = 0usize;
+    while i < end {
+        let next = structure_across(r, s, m, n, i, band);
+        band = next;
+        i += 1;
+    }
+    band
+}
+
+/// Compare a real matrix with its transpose, ignoring the diagonal.
+pub fn issymmetric(a: &Matrix) -> Result<bool, Error>
+    ensures { result ≡ structure.answer a.now a.now false false (tables.nought, tables.nought) }
+{
+    issymmetric_tol(a, 0., 0.)
+}
+
+/// Real Hermitian symmetry is ordinary symmetry.
+pub fn ishermitian(a: &Matrix) -> Result<bool, Error>
+    ensures { result ≡ structure.answer a.now a.now false false (tables.nought, tables.nought) }
+{
+    issymmetric(a)
+}
+
+/// Test both directions of |x - y| <= atol + rtol * |y|.
+pub fn issymmetric_tol(a: &Matrix, atol: f64, rtol: f64) -> Result<bool, Error>
+    ensures { result ≡ structure.answer a.now a.now false false (clu.point atol rtol) }
+{
+    structure_check(a, a, false, false, (atol, rtol))
+}
+
+/// Compare a real matrix with its adjoint at the given tolerances.
+pub fn ishermitian_tol(a: &Matrix, atol: f64, rtol: f64) -> Result<bool, Error>
+    ensures { result ≡ structure.answer a.now a.now false false (clu.point atol rtol) }
+{
+    issymmetric_tol(a, atol, rtol)
+}
+
+impl ComplexMatrix {
+    /// Compare with the transpose, without conjugation.
+    pub fn issymmetric(&self) -> Result<bool, Error>
+        ensures { result ≡ structure.answer self.now.real self.now.imag true false (tables.nought, tables.nought) }
+    {
+        self.issymmetric_tol(0., 0.)
+    }
+
+    /// Compare with the adjoint, including the diagonal.
+    pub fn ishermitian(&self) -> Result<bool, Error>
+        ensures { result ≡ structure.answer self.now.real self.now.imag true true (tables.nought, tables.nought) }
+    {
+        self.ishermitian_tol(0., 0.)
+    }
+
+    /// Compare with the transpose using complex magnitudes.
+    pub fn issymmetric_tol(&self, atol: f64, rtol: f64) -> Result<bool, Error>
+        ensures { result ≡ structure.answer self.now.real self.now.imag true false (clu.point atol rtol) }
+    {
+        structure_check(&self.real, &self.imag, true, false, (atol, rtol))
+    }
+
+    /// Compare with the adjoint using complex magnitudes.
+    pub fn ishermitian_tol(&self, atol: f64, rtol: f64) -> Result<bool, Error>
+        ensures { result ≡ structure.answer self.now.real self.now.imag true true (clu.point atol rtol) }
+    {
+        structure_check(&self.real, &self.imag, true, true, (atol, rtol))
+    }
+}
+
+fn structure_check(r: &Matrix, s: &Matrix, paired: bool, adjoint: bool, tol: Entry) -> Result<bool, Error>
+    requires shape { (r.now.height ≡ s.now.height) × (r.now.width ≡ s.now.width) }
+    ensures { result ≡ structure.answer r.now s.now paired adjoint (clu.point tol.0 tol.1) }
+{
+    let m = r.rows();
+    let n = r.cols();
+    if m != n { return Err(Error::Shape); }
+    let answer = structure_rows(r.data(), s.data(), n, paired, adjoint, tol);
+    Ok(answer)
+}
+
+fn structure_rows(r: &[f64], s: &[f64], n: usize, paired: bool, adjoint: bool, tol: Entry) -> bool
+    requires square { (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    ensures { result ≡ structure.rows (clu.cells n r.now s.now) paired adjoint (clu.point tol.0 tol.1) n n }
+{
+    let mut valid = true;
+    let mut i = 0usize;
+    while i < n {
+        let row = structure_row(r, s, n, i, paired, adjoint, tol);
+        let both = expert_both(valid, row);
+        valid = both;
+        i += 1;
+    }
+    valid
+}
+
+fn structure_row(r: &[f64], s: &[f64], n: usize, i: usize, paired: bool, adjoint: bool, tol: Entry) -> bool
+    requires square { (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    requires inside { i < n }
+    ensures { result ≡ structure.row (clu.cells n r.now s.now) paired adjoint (clu.point tol.0 tol.1) i n }
+{
+    let mut valid = true;
+    let mut j = 0usize;
+    while j < n {
+        let cell = structure_cell(r, s, n, i, j, paired, adjoint, tol);
+        let both = expert_both(valid, cell);
+        valid = both;
+        j += 1;
+    }
+    valid
+}
+
+fn structure_cell(r: &[f64], s: &[f64], n: usize, i: usize, j: usize, paired: bool, adjoint: bool, tol: Entry) -> bool
+    requires square { (length r.now ≡ n * n) × (length s.now ≡ n * n) }
+    requires inside { (i < n) × (j < n) }
+    ensures {
+        result ≡ structure.matches paired adjoint (clu.point tol.0 tol.1) (structure.same_index i j)
+            (clu.cells n r.now s.now i j) (clu.cells n r.now s.now j i)
+    }
+{
+    let x = (cpqr_cell(r, n, n, i, j), cpqr_cell(s, n, n, i, j));
+    let y = (cpqr_cell(r, n, n, j, i), cpqr_cell(s, n, n, j, i));
+    structure_matches(paired, adjoint, tol, i == j, x, y)
+}
+
+fn structure_imag(paired: bool, y: f64) -> f64
+    ensures { tables.number result ≡ cond paired (tables.number y) tables.nought }
+{
+    if paired { y } else { 0. }
+}
+
+fn structure_reflect(adjoint: bool, y: f64) -> f64
+    ensures { tables.number result ≡ structure.reflected adjoint (tables.number y) }
+{
+    if adjoint { plain(as_number(0.) - as_number(y)) } else { y }
+}
+
+fn structure_magnitude(paired: bool, x: f64, y: f64) -> MaybeNan<f64>
+    ensures { result ≡ structure.magnitude paired (tables.number x) (tables.number y) }
+{
+    if paired { as_number(cpqr_reach(x, y)) } else { as_number(x).abs() }
+}
+
+fn structure_near(paired: bool, tol: Entry, x: Entry, y: Entry) -> bool
+    ensures { result ≡ structure.near paired (clu.point tol.0 tol.1) (clu.point x.0 x.1) (clu.point y.0 y.1) }
+{
+    let dx = plain(as_number(x.0) - as_number(y.0));
+    let dy = plain(as_number(x.1) - as_number(y.1));
+    let distance = structure_magnitude(paired, dx, dy);
+    let size = structure_magnitude(paired, y.0, y.1);
+    cx_finite(y.0) && distance <= as_number(tol.0) + as_number(tol.1) * size
+}
+
+fn structure_matches(paired: bool, adjoint: bool, tol: Entry, diagonal: bool, a: Entry, b: Entry) -> bool
+    ensures {
+        result ≡ structure.matches paired adjoint (clu.point tol.0 tol.1) diagonal (clu.point a.0 a.1) (clu.point b.0 b.1)
+    }
+{
+    let x = (a.0, structure_imag(paired, a.1));
+    let y = (b.0, structure_reflect(adjoint, structure_imag(paired, b.1)));
+    let same = as_number(x.0) == as_number(y.0) && as_number(x.1) == as_number(y.1);
+    let exact = as_number(tol.0) == as_number(0.) && as_number(tol.1) == as_number(0.);
+    same || if exact { diagonal && !adjoint } else { structure_near(paired, tol, x, y) }
 }

@@ -27,6 +27,9 @@
 - Solve a real symmetric Toeplitz system from its first column with
   [`solve_toeplitz`](API.md#symmetric-toeplitz-systems).
 
+- Inspect [bandwidth, symmetry and Hermitian symmetry](API.md#matrix-structure)
+  on real and complex matrices, with optional comparison tolerances.
+
 - Factor a Hermitian positive definite matrix into L and its adjoint with
   [`ComplexMatrix::cholesky`](API.md#hermitian-cholesky).
 

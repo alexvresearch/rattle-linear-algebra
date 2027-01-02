@@ -1,0 +1,130 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Structure {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.linear_algebra.crate.needs {𝓁} as goal
+use Rattle.linear_algebra.specs.Structure as st
+use Rattle.matrices.specs as t
+use Rattle.linear_algebra.specs.ComplexLu as z
+from Rattle.matrices.types.Error use Shape
+from RattleGenerated.Prelude use Err, Ok
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ, suc, ◌<◌, ◌≤◌, ◌-◌
+from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff, ltb, ltb-eq-true_iff, ltb-eq-false_iff
+from std.Bool use Bool, cond, true, false, ◌&&◌
+from std.Path use ◌≡◌, ◌∙◌, ap, ap₂, sym
+
+from native.List use length-append
+pub ruleset default_tactic = (auto, length-append)
+
+pub structure_height-returns-then-n-eq0-clause-chosen : goal.structure_height-returns-then-n-eq0-clause-chosen-goal
+structure_height-returns-then-n-eq0-clause-chosen known =
+    sym (ap (λ flag. cond flag 0 known.args.m) ((eqb-eq-true_iff known.args.n 0).1 known.if-n-eq0.is))
+
+pub structure_height-returns-clause-chosen : goal.structure_height-returns-clause-chosen-goal
+structure_height-returns-clause-chosen known =
+    sym (ap (λ flag. cond flag 0 known.args.m) ((eqb-eq-false_iff known.args.n 0).1 known.if-n-eq0.is))
+
+pub structure_across-loop-j-preserved : goal.structure_across-loop-j-preserved-goal
+structure_across-loop-j-preserved known =
+    let a = known.args in
+    let j = known.loop-j.j in
+    let next : known.j.result ≡ suc j = omega only known.j.is in
+    let step = st.across a.r.now a.s.now a.n a.i a.start in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      done = known.structure_widen-next.ensures.value
+        ∙ ap₂ (st.widen known.loop-j.band a.i j) known.cpqr_cell-x.ensures.value known.cpqr_cell-y.ensures.value
+        ∙ ap (λ band. st.widen band a.i j (t.number (t.cells a.n a.r.now a.i j))
+            (t.number (t.cells a.n a.s.now a.i j))) known.loop-j.invariant.done
+        ∙ sym (ap step next);
+    }
+
+pub structure_across-returns : goal.structure_across-returns-goal
+structure_across-returns known =
+    let a = known.args in
+    let end : known.loop-j.j ≡ a.n = omega only (known.loop-j-test.is, known.loop-j.invariant.inside) in
+    known.loop-j.invariant.done ∙ ap (st.across a.r.now a.s.now a.n a.i a.start) end
+
+pub structure_bands-loop-i-preserved : goal.structure_bands-loop-i-preserved-goal
+structure_bands-loop-i-preserved known =
+    let a = known.args in
+    let i = known.loop-i.i in
+    let next : known.i.result ≡ suc i = omega only known.i.is in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      done = known.structure_across-next.ensures.value
+        ∙ ap (λ old. st.across a.r.now a.s.now a.n i old a.n) known.loop-i.invariant.done
+        ∙ sym (ap (st.bands a.r.now a.s.now a.n) next);
+    }
+
+pub structure_bands-returns : goal.structure_bands-returns-goal
+structure_bands-returns known =
+    let a = known.args in
+    let end : known.loop-i.i ≡ known.structure_height-end.result =
+        omega only (known.loop-i-test.is, known.loop-i.invariant.inside) in
+    known.loop-i.invariant.done ∙ ap (st.bands a.r.now a.s.now a.n) (end ∙ known.structure_height-end.ensures.chosen)
+
+pub structure_row-loop-j-preserved : goal.structure_row-loop-j-preserved-goal
+structure_row-loop-j-preserved known =
+    let a = known.args in
+    let next : known.j.result ≡ suc known.loop-j.j = omega only known.j.is in
+    let step = st.row (z.cells a.n a.r.now a.s.now) a.paired a.adjoint (z.point a.tol.0 a.tol.1) a.i in
+    record {
+      inside = omega only (known.loop-j-test.is, next);
+      done = known.expert_both-both.ensures.value
+        ∙ ap₂ (λ p q. p && q) known.loop-j.invariant.done known.structure_cell-cell.ensures.value
+        ∙ sym (ap step next);
+    }
+
+pub structure_row-returns : goal.structure_row-returns-goal
+structure_row-returns known =
+    let a = known.args in
+    let end : known.loop-j.j ≡ a.n = omega only (known.loop-j-test.is, known.loop-j.invariant.inside) in
+    known.loop-j.invariant.done
+        ∙ ap (st.row (z.cells a.n a.r.now a.s.now) a.paired a.adjoint (z.point a.tol.0 a.tol.1) a.i) end
+
+pub structure_rows-loop-i-preserved : goal.structure_rows-loop-i-preserved-goal
+structure_rows-loop-i-preserved known =
+    let a = known.args in
+    let next : known.i.result ≡ suc known.loop-i.i = omega only known.i.is in
+    let step = st.rows (z.cells a.n a.r.now a.s.now) a.paired a.adjoint (z.point a.tol.0 a.tol.1) a.n in
+    record {
+      inside = omega only (known.loop-i-test.is, next);
+      done = known.expert_both-both.ensures.value
+        ∙ ap₂ (λ p q. p && q) known.loop-i.invariant.done known.structure_row-row.ensures.value
+        ∙ sym (ap step next);
+    }
+
+pub structure_rows-returns : goal.structure_rows-returns-goal
+structure_rows-returns known =
+    let a = known.args in
+    let end : known.loop-i.i ≡ a.n = omega only (known.loop-i-test.is, known.loop-i.invariant.inside) in
+    known.loop-i.invariant.done
+        ∙ ap (st.rows (z.cells a.n a.r.now a.s.now) a.paired a.adjoint (z.point a.tol.0 a.tol.1) a.n) end
+
+pub structure_check-returns-then-m-n : goal.structure_check-returns-then-m-n-goal
+structure_check-returns-then-m-n known =
+    let a = known.args in
+    let r = a.r.now in
+    let g = z.cells r.width r.values a.s.now.values in
+    let value = st.rows g a.paired a.adjoint (z.point a.tol.0 a.tol.1) r.width r.width in
+    let different : eqb r.height r.width ≡ false =
+        (eqb-eq-false_iff r.height r.width).1
+            (λ same. absurd (omega only (known.rows-m.ensures.value, known.cols-n.ensures.value, known.if-m-n.is, same))) in
+    sym (ap (λ flag. cond flag (Ok value) (Err Shape)) different)
+
+pub structure_check-returns : goal.structure_check-returns-goal
+structure_check-returns known =
+    let a = known.args in
+    let r = a.r.now in
+    let tol = z.point a.tol.0 a.tol.1 in
+    let n = known.cols-n.result in
+    let value = st.rows (z.cells r.width r.values a.s.now.values) a.paired a.adjoint tol r.width r.width in
+    let square = sym known.rows-m.ensures.value ∙ known.if-m-n.is ∙ known.cols-n.ensures.value in
+    let test = (eqb-eq-true_iff r.height r.width).1 square in
+    let same : known.structure_rows-answer.result ≡ value =
+        known.structure_rows-answer.ensures.value
+          ∙ ap₂ (λ xs ys. st.rows (z.cells n xs ys) a.paired a.adjoint tol n n)
+                known.data.ensures.value known.data-2.ensures.value
+          ∙ ap (λ k. st.rows (z.cells k r.values a.s.now.values) a.paired a.adjoint tol k k)
+                known.cols-n.ensures.value in
+    ap Ok same ∙ sym (ap (λ flag. cond flag (Ok value) (Err Shape)) test)

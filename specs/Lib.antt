@@ -1,5 +1,6 @@
 pub mod Copies
 pub mod Fourier
+pub mod Structure
 pub mod Complex
 pub mod ComplexLu
 pub mod Hermitian

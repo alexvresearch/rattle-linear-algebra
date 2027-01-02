@@ -1,0 +1,89 @@
+mod Structure where
+use Rattle.matrices.specs as t
+use Rattle.linear_algebra.specs.PivotedQr as qr
+use Rattle.linear_algebra.specs.ComplexLu as z
+from Rattle.matrices.types use Matrix, Error
+from Rattle.matrices.types.Error use Shape
+from RattleGenerated.Prelude use Err, Ok, Result
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.core.specs.Numbers.F64 use abs
+from Prim.Native.Nat use ℕ, suc, zero, ◌-◌
+from RattleIeee.Arithmetic use add, sub, mul
+from RattleIeee.Compare use eq, le
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List
+
+abbrev pub Band : Type 0
+Band = ℕ × ℕ
+
+-- Natural subtraction clips at zero. Each nonzero cell contributes its
+-- distance on one side of the main diagonal, zero on the other.
+abbrev pub extend : ℕ → ℕ → ℕ → ℕ
+extend old i j = cond (ltb old (i - j)) (i - j) old
+
+abbrev pub widen : Band → ℕ → ℕ → Float → Float → Band
+widen band i j x y =
+    cond (eq x t.nought && eq y t.nought) band
+        (extend band.0 i j, extend band.1 j i)
+
+abbrev pub across : List Float → List Float → ℕ → ℕ → Band → ℕ → Band
+across r s n i start zero = start
+across r s n i start (suc j) =
+    widen (across r s n i start j) i j (qr.values n r i j) (qr.values n s i j)
+
+abbrev pub bands : List Float → List Float → ℕ → ℕ → Band
+bands r s n zero = (0, 0)
+bands r s n (suc i) = across r s n i (bands r s n i) n
+
+abbrev pub bandwidth : Matrix → Matrix → Band
+bandwidth r s = bands r.values s.values r.width (cond (eqb r.width 0) 0 r.height)
+
+abbrev pub empty : ℕ → Bool
+empty n = eqb n 0
+
+-- For real input the second slice aliases the first. Mask that component
+-- before arithmetic. The second point is the (possibly conjugated) transpose.
+abbrev pub reflected : Bool → Float → Float
+reflected adjoint y = cond adjoint (sub binary64 t.nought y) y
+
+abbrev pub magnitude : Bool → Float → Float → Float
+magnitude paired x y = cond paired (qr.reach x y) (abs x)
+
+abbrev pub exact : z.Z → Bool
+exact tol = eq tol.0 t.nought && eq tol.1 t.nought
+
+abbrev pub near : Bool → z.Z → z.Z → z.Z → Bool
+near paired tol x y =
+    let distance = magnitude paired (sub binary64 x.0 y.0) (sub binary64 x.1 y.1) in
+    let size = magnitude paired y.0 y.1 in
+    is_finite y.0 && le distance (add binary64 tol.0 (mul binary64 tol.1 size))
+
+abbrev pub matches : Bool → Bool → z.Z → Bool → z.Z → z.Z → Bool
+matches paired adjoint tol diagonal a b =
+    let x : z.Z = (a.0, cond paired a.1 t.nought) in
+    let y : z.Z = (b.0, reflected adjoint (cond paired b.1 t.nought)) in
+    let same = eq x.0 y.0 && eq x.1 y.1 in
+    same || cond (exact tol) (diagonal && not adjoint) (near paired tol x y)
+
+-- A relative bound uses the magnitude of the reference cell. Both ordered
+-- pairs must pass, including the conjugated comparison on the diagonal.
+abbrev pub row : z.Grid → Bool → Bool → z.Z → ℕ → ℕ → Bool
+row g paired adjoint tol i zero = true
+row g paired adjoint tol i (suc j) =
+    row g paired adjoint tol i j && matches paired adjoint tol (eqb i j) (g i j) (g j i)
+
+abbrev pub rows : z.Grid → Bool → Bool → z.Z → ℕ → ℕ → Bool
+rows g paired adjoint tol n zero = true
+rows g paired adjoint tol n (suc i) =
+    rows g paired adjoint tol n i && row g paired adjoint tol i n
+
+abbrev pub answer : Matrix → Matrix → Bool → Bool → z.Z → Result Bool Error
+answer r s paired adjoint tol =
+    cond (eqb r.height r.width)
+      (Ok (rows (z.cells r.width r.values s.values) paired adjoint tol r.width r.width))
+      (Err Shape)
+
+abbrev pub same_index : ℕ → ℕ → Bool
+same_index = eqb

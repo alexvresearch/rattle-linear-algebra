@@ -1,0 +1,105 @@
+use linear_algebra::{bandwidth, ishermitian, ishermitian_tol, issymmetric, issymmetric_tol, ComplexMatrix, Error, Matrix};
+
+fn status(result: Result<bool, Error>) -> i32 {
+    match result {
+        Ok(value) => if value { 1 } else { 0 },
+        Err(error) => {
+            assert_eq!(error, Error::Shape);
+            -1
+        }
+    }
+}
+
+fn plane(a: &Matrix) {
+    for k in 0..a.data().len() { print!(" {:e}", a.data()[k]); }
+}
+
+fn complex(label: &str, a: ComplexMatrix, atol: f64, rtol: f64, band: (usize, usize), expected: (i32, i32, i32, i32)) {
+    let b = a.bandwidth();
+    let x = status(a.issymmetric());
+    let y = status(a.ishermitian());
+    let u = status(a.issymmetric_tol(atol, rtol));
+    let v = status(a.ishermitian_tol(atol, rtol));
+    assert_eq!(b, band);
+    assert_eq!(x, expected.0);
+    assert_eq!(y, expected.1);
+    assert_eq!(u, expected.2);
+    assert_eq!(v, expected.3);
+    print!("structure {} {} {} {} {} {} {} {} {} {:e} {:e}", label, b.0, b.1, x, y, u, v,
+           a.real().rows(), a.real().cols(), atol, rtol);
+    plane(a.real());
+    plane(a.imag());
+    println!("");
+}
+
+fn pair(m: usize, n: usize, r: Vec<f64>, s: Vec<f64>) -> ComplexMatrix {
+    ComplexMatrix::new(Matrix::new(m, n, r).unwrap(), Matrix::new(m, n, s).unwrap()).unwrap()
+}
+
+fn real(label: &str, a: Matrix, atol: f64, rtol: f64, band: (usize, usize), expected: (i32, i32)) {
+    let b = bandwidth(&a);
+    let x = status(issymmetric(&a));
+    let y = status(ishermitian(&a));
+    let u = status(issymmetric_tol(&a, atol, rtol));
+    let v = status(ishermitian_tol(&a, atol, rtol));
+    assert_eq!(b, band);
+    assert_eq!((x, u), expected);
+    assert_eq!((y, v), expected);
+    print!("structure {} {} {} {} {} {} {} {} {} {:e} {:e}", label, b.0, b.1, x, y, u, v,
+           a.rows(), a.cols(), atol, rtol);
+    plane(&a);
+    println!("");
+}
+
+fn off(x: f64, y: f64) -> Matrix {
+    Matrix::new(2, 2, vec![1., x, y, 2.]).unwrap()
+}
+
+fn reject(label: &str, x: f64, y: f64) {
+    let r = Matrix::new(1, 1, vec![x]).unwrap();
+    let s = Matrix::new(1, 1, vec![y]).unwrap();
+    assert_eq!(ComplexMatrix::new(r, s).unwrap_err(), Error::NonFinite);
+    println!("reject {} NonFinite {:e} {:e}", label, x, y);
+}
+
+fn main() {
+    complex("c_hermitian", pair(2, 2, vec![1., 0., 0., 2.], vec![0., 1., -1., 0.]),
+            0., 0., (1, 1), (0, 1, 0, 1));
+    complex("c_symmetric", pair(2, 2, vec![1., 2., 2., 1.], vec![0., 1., 1., -0.]),
+            1., 0., (1, 1), (1, 0, 1, 0));
+    complex("c_diagonal", pair(1, 1, vec![2.], vec![0.25]), 0.5, 0., (0, 0), (1, 0, 1, 1));
+    complex("c_empty", pair(0, 0, vec![], vec![]), 0., 0., (0, 0), (1, 1, 1, 1));
+    complex("c_norm", pair(2, 2, vec![1., 3., 0., 1.], vec![0., 4., 0., 0.]),
+            4.9, 0., (0, 1), (0, 0, 0, 0));
+    complex("c_edge", pair(2, 2, vec![1., 3., 0., 1.], vec![0., 4., 0., 0.]),
+            5., 0., (0, 1), (0, 0, 1, 1));
+    complex("c_wide", pair(2, 4, vec![0., 0., 0., 0., 1., 0., 0., 0.],
+                          vec![0., 0., 0., 1., 0., 0., 0., 0.]), 0., 0., (1, 3), (-1, -1, -1, -1));
+    complex("c_tall", pair(4, 2, vec![0., 1., 0., 0., 0., 0., 0., 0.],
+                          vec![0., 0., 0., 0., 0., 0., 1., 0.]), 1., 0., (3, 1), (-1, -1, -1, -1));
+    reject("c_nan", f64::NAN, 0.);
+    reject("c_inf", 0., f64::INFINITY);
+
+    real("r_empty", Matrix::new(0, 0, vec![]).unwrap(), 0., 0., (0, 0), (1, 1));
+    real("r_empty_row", Matrix::new(0, 2, vec![]).unwrap(), 0., 0., (0, 0), (-1, -1));
+    real("r_empty_col", Matrix::new(3, 0, vec![]).unwrap(), 0., 0., (0, 0), (-1, -1));
+    real("r_zero", Matrix::new(1, 1, vec![-0.]).unwrap(), 0., 0., (0, 0), (1, 1));
+    real("r_signed", off(-0., 0.), -0., 0., (0, 0), (1, 1));
+    real("r_row", Matrix::new(1, 3, vec![0., 0., 3.]).unwrap(), 0., 0., (0, 2), (-1, -1));
+    real("r_wide", Matrix::new(2, 4, vec![0., 0., 0., 0., 0., 0., 0., 1.]).unwrap(),
+         0., 0., (0, 2), (-1, -1));
+    real("r_tall", Matrix::new(4, 2, vec![0., 0., 0., 0., 0., 0., 0., 1.]).unwrap(),
+         0., 0., (2, 0), (-1, -1));
+    real("r_equal", Matrix::new(3, 3, vec![1., 2., 3., 2., 0., 4., 3., 4., 1.]).unwrap(),
+         0., 0., (2, 2), (1, 1));
+    real("r_abs", off(1., 1.5), 0.5, 0., (1, 1), (0, 1));
+    real("r_relative", off(10., 11.), 0., 0.095, (1, 1), (0, 0));
+    real("r_reverse", off(11., 10.), 0., 0.095, (1, 1), (0, 0));
+    real("r_edge", off(10., 11.), 0., 0.1, (1, 1), (0, 1));
+    real("r_nan_diagonal", Matrix::new(1, 1, vec![f64::NAN]).unwrap(), 0., 0., (0, 0), (1, 1));
+    real("r_nan_tol", Matrix::new(1, 1, vec![f64::NAN]).unwrap(), 0.5, 0., (0, 0), (1, 0));
+    real("r_nan_pair", off(f64::NAN, f64::NAN), 1., 0., (1, 1), (0, 0));
+    real("r_inf_pair", off(f64::INFINITY, f64::INFINITY), 1., 0., (1, 1), (1, 1));
+    real("r_inf_sign", off(f64::INFINITY, f64::NEG_INFINITY), 1., 0., (1, 1), (0, 0));
+    println!("ok structure");
+}

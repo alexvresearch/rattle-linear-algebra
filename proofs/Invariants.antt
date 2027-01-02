@@ -3,6 +3,7 @@ mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.linear_algebra.crate.given {𝓁} as goal
 use Rattle.linear_algebra.specs as specs
 use Rattle.linear_algebra.specs.Fourier as fourier
+use Rattle.linear_algebra.specs.Structure as structure
 use Rattle.matrices.specs as tables
 from Rattle.matrices.specs.Cells use Filled
 use Rattle.squares.specs as fits
@@ -758,5 +759,43 @@ dft_plane = record {
   loop-j = λ now. record {
     inside : now.j ≤ now.n;
     done : Filled now.n tables.number (fourier.grid now.n now.by now.imag) now.i now.j now.out;
+  };
+}
+
+abbrev pub structure_across : goal.structure_across-given {0}
+structure_across = record {
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    done : now.band ≡ structure.across now.r.now now.s.now now.n now.i now.start now.j;
+  };
+}
+
+abbrev pub structure_bands : goal.structure_bands-given {0}
+structure_bands = record {
+  loop-i-measure = λ now. now.end - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.end;
+    done : now.band ≡ structure.bands now.r.now now.s.now now.n now.i;
+  };
+}
+
+abbrev pub structure_rows : goal.structure_rows-given {0}
+structure_rows = record {
+  loop-i-measure = λ now. now.n - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.n;
+    done : now.valid ≡ structure.rows (clu.cells now.n now.r.now now.s.now) now.paired now.adjoint
+        (clu.point now.tol.0 now.tol.1) now.n now.i;
+  };
+}
+
+abbrev pub structure_row : goal.structure_row-given {0}
+structure_row = record {
+  loop-j-measure = λ now. now.n - now.j;
+  loop-j = λ now. record {
+    inside : now.j ≤ now.n;
+    done : now.valid ≡ structure.row (clu.cells now.n now.r.now now.s.now) now.paired now.adjoint
+        (clu.point now.tol.0 now.tol.1) now.i now.j;
   };
 }

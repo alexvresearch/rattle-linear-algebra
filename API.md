@@ -26,6 +26,7 @@ from `linear_algebra`. Main includes all the v0.2.1 names.
 | Unreleased | [Complete pivoting](#complete-pivoting) | `FullPivLu` |
 | Unreleased | [Column-pivoted QR](#column-pivoted-qr) | `PivotedQr` |
 | Unreleased | [Symmetric Toeplitz systems](#symmetric-toeplitz-systems) | `solve_toeplitz` |
+| Unreleased | [Matrix structure](#matrix-structure) | `bandwidth`, `issymmetric`, `ishermitian`, `issymmetric_tol`, `ishermitian_tol`, `ComplexMatrix` |
 | Unreleased | [Hermitian Cholesky](#hermitian-cholesky) | `ComplexMatrix::cholesky` |
 | Unreleased | [Complex square systems](#complex-lu) | `ComplexLu` |
 | main | [Views](#matrix-views) and [repeated fits](#repeated-responses-with-the-same-design) | `MatrixView`, `Qr` |
@@ -164,6 +165,41 @@ column [1 + i, 1] gives real part 0 because 10²⁰ + 1 rounds to 10²⁰ before
 the subtraction. Combining each complex term first would give 1.
 A nonfinite result in either part returns `Error::NonFinite`.
 Use [complex LU](#complex-lu) for square systems.
+
+## Matrix structure
+
+Check the stored entries in both triangles before choosing a solver. The
+[caller](tests/structure.rt) checks real and complex examples.
+
+| Real matrix | Complex matrix | Result |
+| --- | --- | --- |
+| `bandwidth(&a)` | `a.bandwidth()` | `(lower, upper)` as two `usize` values |
+| `issymmetric(&a)` | `a.issymmetric()` | Compare with the transpose |
+| `ishermitian(&a)` | `a.ishermitian()` | Compare with the conjugate transpose |
+| `issymmetric_tol(&a, atol, rtol)` | `a.issymmetric_tol(atol, rtol)` | Compare with the transpose within tolerance |
+| `ishermitian_tol(&a, atol, rtol)` | `a.ishermitian_tol(atol, rtol)` | Compare with the conjugate transpose within tolerance |
+
+Bandwidth counts the furthest occupied diagonal on each side. Either
+component can make a cell nonzero. Both signs of zero count as zero.
+Real NaNs and infinities count as nonzero. An empty matrix gives `(0, 0)`.
+Rectangular matrices include all rows and columns, so the row `[0, 0, 3]`
+gives `(0, 2)`.
+
+Each comparison returns `Result<bool, Error>`. Rectangular inputs return
+`Error::Shape` and the empty square passes. For example, `[[1, i], [-i, 2]]`
+has bandwidth `(1, 1)` and is Hermitian. Its transpose differs from it.
+Exact Hermitian symmetry requires a real diagonal on complex input.
+
+Two zero tolerances select exact comparison. For real matrices the exact
+tests ignore the diagonal. Equal infinities match and off-diagonal NaNs
+fail. `ComplexMatrix::new` already rejects nonfinite components.
+
+With either tolerance nonzero, each ordered pair must compare equal or
+satisfy `|x - y| <= atol + rtol * |y|` for finite reference entry `y`.
+This includes the diagonal, so a real diagonal NaN fails. The bound uses
+complex magnitudes and the Hermitian test conjugates `y` first. Supply
+nonnegative finite tolerances for ordinary use. The library evaluates
+the bound in binary64 without clamping or rejecting tolerance values.
 
 ## Hermitian Cholesky
 

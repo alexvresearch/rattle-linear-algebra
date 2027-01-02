@@ -59,6 +59,7 @@ case "${1-example}" in
         compile tests/bases.rt "$1"
         compile tests/toeplitz.rt "$1"
         compile tests/hermitian.rt "$1"
+        compile tests/structure.rt "$1"
         compile pivots/tests/exponential.rt "$1"
         compile spectra/tests/logarithm.rt "$1"
         ;;
